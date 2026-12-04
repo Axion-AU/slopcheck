@@ -1,0 +1,16 @@
+{
+  "name": "slopcheck",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Free browser-only risk scan for AI-built codebases",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test",
+    "dev": "python3 -m http.server 8788 --directory public",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  }
+}

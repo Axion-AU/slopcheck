@@ -1,0 +1,585 @@
+import { parseRepo, pickFiles, analyse, gradeFor } from '../src/analysis.js';
+
+const API_ROOT = 'https://api.github.com';
+const RAW_ROOT = 'https://raw.githubusercontent.com';
+const MAX_FILE_BYTES = 80 * 1024;
+const MAX_TOTAL_BYTES = 600 * 1024;
+const BATCH_SIZE = 4;
+const GAUGE_CIRCUMFERENCE = 2 * Math.PI * 52;
+
+const form = document.getElementById('scan-form');
+const input = document.getElementById('repo-input');
+const button = document.getElementById('scan-btn');
+const progress = document.getElementById('progress');
+const errorBox = document.getElementById('error');
+const result = document.getElementById('result');
+const resultHeading = document.getElementById('result-heading');
+
+const gauge = document.getElementById('gauge');
+const gaugeFill = document.getElementById('gauge-fill');
+const scoreValue = document.getElementById('score-value');
+const scoreSr = document.getElementById('score-sr');
+const repoLink = document.getElementById('repo-link');
+const repoName = document.getElementById('repo-name');
+const gradeValue = document.getElementById('grade-value');
+const summary = document.getElementById('summary');
+const tally = document.getElementById('tally');
+const coverage = document.getElementById('coverage');
+const findingsWrap = document.getElementById('findings');
+const findingsTitle = document.getElementById('findings-title');
+const share = document.getElementById('share');
+const shareLink = document.getElementById('share-link');
+const copyBtn = document.getElementById('copy-btn');
+const copyStatus = document.getElementById('copy-status');
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let scanning = false;
+let scanToken = 0;
+
+/* helpers */
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function copyText(value, fallback = '') {
+  if (value === null || value === undefined) return fallback;
+  const text = String(value)
+    .replace(/\s*[\u2014\u2013]\s*/g, ', ')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+  return text || fallback;
+}
+
+function setProgress(message) {
+  progress.textContent = message;
+  progress.hidden = false;
+}
+
+function clearProgress() {
+  progress.hidden = true;
+  progress.textContent = '';
+}
+
+function clearError() {
+  errorBox.hidden = true;
+  errorBox.replaceChildren();
+  input.removeAttribute('aria-invalid');
+}
+
+function showError(title, detail) {
+  clearProgress();
+  errorBox.replaceChildren();
+  errorBox.append(el('strong', null, title));
+  if (detail) errorBox.append(el('p', null, detail));
+  errorBox.hidden = false;
+  input.setAttribute('aria-invalid', 'true');
+}
+
+function setBusy(isBusy) {
+  scanning = isBusy;
+  button.disabled = isBusy;
+  button.textContent = isBusy ? 'Scanning…' : 'Scan repo';
+  form.setAttribute('aria-busy', isBusy ? 'true' : 'false');
+}
+
+function numberOr(value, fallback) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function formatGrade(grade) {
+  if (grade === null || grade === undefined) return '';
+  if (typeof grade === 'string' || typeof grade === 'number') return copyText(grade);
+  if (typeof grade === 'object') {
+    const value = grade.label ?? grade.grade ?? grade.name;
+    return value === undefined || value === null ? '' : copyText(value);
+  }
+  return '';
+}
+
+function severityCounts(findings) {
+  const counts = { high: 0, medium: 0, low: 0 };
+  for (const finding of findings) {
+    const severity = String(finding && finding.severity ? finding.severity : '').toLowerCase();
+    if (severity in counts) counts[severity] += 1;
+  }
+  return counts;
+}
+
+function joinCounts(parts) {
+  if (parts.length === 0) return '';
+  if (parts.length === 1) return parts[0];
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+function listSentence(counts) {
+  const parts = [];
+  if (counts.high > 0) parts.push(`${counts.high} high`);
+  if (counts.medium > 0) parts.push(`${counts.medium} medium`);
+  if (counts.low > 0) parts.push(`${counts.low} low`);
+  return joinCounts(parts);
+}
+
+function coverageText(value, sampledCount, totalPaths, bytesRead) {
+  if (typeof value === 'string' && value.trim()) return copyText(value);
+  let sampled = sampledCount;
+  let total = totalPaths;
+  let extra = '';
+  if (value && typeof value === 'object') {
+    sampled = numberOr(
+      value.sampled,
+      numberOr(value.sampledFiles, numberOr(value.filesSampled, numberOr(value.files, sampled)))
+    );
+    total = numberOr(value.total, numberOr(value.totalFiles, numberOr(value.treeFiles, total)));
+    if (value.truncated === true) extra = ' The file tree was truncated by GitHub.';
+  }
+  const kb = Math.round((bytesRead || 0) / 1024);
+  const read = kb > 0 ? ` (${kb} KB read)` : '';
+  return `Sampled ${sampled} of ${total} files${read}.${extra}`;
+}
+
+function pathUrl(owner, repo, branch, path) {
+  const safePath = String(path).split('/').map(encodeURIComponent).join('/');
+  const safeBranch = String(branch || 'HEAD').split('/').map(encodeURIComponent).join('/');
+  return `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/blob/${safeBranch}/${safePath}`;
+}
+
+/* GitHub */
+
+class ScanError extends Error {
+  constructor(title, detail) {
+    super(title);
+    this.title = title;
+    this.detail = detail;
+  }
+}
+
+function errorFromResponse(response, body) {
+  const message = body && typeof body.message === 'string' ? body.message : '';
+  const remaining = response.headers.get('x-ratelimit-remaining');
+  const limited =
+    response.status === 429 ||
+    (response.status === 403 && (remaining === '0' || /rate limit/i.test(message)));
+
+  if (limited) {
+    return new ScanError(
+      'GitHub rate limit reached',
+      'Unauthenticated GitHub allows 60 API requests per hour per IP address. Wait for the hour to reset, or try again from another network.'
+    );
+  }
+  if (response.status === 404) {
+    return new ScanError(
+      'Repository not available',
+      'GitHub returned 404. The repository may be private, renamed or misspelled. Slopcheck can only read public repositories.'
+    );
+  }
+  if (response.status === 409) {
+    return new ScanError(
+      'Repository is empty',
+      'GitHub reports no commits on the default branch, so there is nothing to scan yet.'
+    );
+  }
+  if (response.status === 451) {
+    return new ScanError(
+      'Repository not available',
+      'GitHub will not serve this repository. It may be blocked for legal reasons.'
+    );
+  }
+  const detail = message
+    ? `GitHub returned ${response.status}: ${message}`
+    : `GitHub returned an unexpected error (${response.status}). Try again shortly.`;
+  return new ScanError('GitHub request failed', detail);
+}
+
+async function getJson(url) {
+  let response;
+  try {
+    response = await fetch(url, { headers: { Accept: 'application/vnd.github+json' } });
+  } catch {
+    throw new ScanError(
+      'Could not reach GitHub',
+      'The request failed before a response arrived. Check your connection and try again.'
+    );
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw errorFromResponse(response, body);
+  return body;
+}
+
+async function getRepoMeta(owner, repo) {
+  return getJson(`${API_ROOT}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`);
+}
+
+async function getTree(owner, repo, branch) {
+  const ref = encodeURIComponent(branch || 'HEAD');
+  return getJson(`${API_ROOT}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${ref}?recursive=1`);
+}
+
+async function fetchRawFile(owner, repo, branch, path) {
+  const safePath = String(path).split('/').map(encodeURIComponent).join('/');
+  const safeBranch = String(branch || 'HEAD').split('/').map(encodeURIComponent).join('/');
+  const url = `${RAW_ROOT}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${safeBranch}/${safePath}`;
+  try {
+    const response = await fetch(url, { cache: 'no-store' });
+    if (!response.ok) return null;
+    const buffer = await response.arrayBuffer();
+    if (buffer.byteLength === 0 || buffer.byteLength > MAX_FILE_BYTES) return null;
+    return { path, bytes: buffer.byteLength, text: new TextDecoder('utf-8').decode(buffer) };
+  } catch {
+    return null;
+  }
+}
+
+async function sampleFiles(owner, repo, branch, chosen) {
+  const files = {};
+  let bytesRead = 0;
+  let exceededBudget = false;
+
+  for (let index = 0; index < chosen.length; index += BATCH_SIZE) {
+    const batch = chosen.slice(index, index + BATCH_SIZE);
+    const fetched = await Promise.all(batch.map((path) => fetchRawFile(owner, repo, branch, path)));
+    for (const item of fetched) {
+      if (!item) continue;
+      if (bytesRead + item.bytes > MAX_TOTAL_BYTES) {
+        exceededBudget = true;
+        continue;
+      }
+      files[item.path] = item.text;
+      bytesRead += item.bytes;
+    }
+    if (exceededBudget) break;
+  }
+
+  return { files, bytesRead };
+}
+
+/* rendering */
+
+function renderGauge(score, tone) {
+  const safeScore = Math.min(100, Math.max(0, numberOr(score, 0)));
+  const offset = GAUGE_CIRCUMFERENCE * (1 - safeScore / 100);
+  gaugeFill.style.strokeDashoffset = String(offset);
+  scoreValue.textContent = String(Math.round(safeScore));
+  scoreSr.textContent = `Risk score ${Math.round(safeScore)} out of 100.`;
+  gauge.dataset.band = tone === 'high' ? 'high' : tone === 'medium' ? 'medium' : 'low';
+}
+
+function renderTally(counts) {
+  tally.replaceChildren();
+  const rows = [
+    ['high', 'High'],
+    ['medium', 'Medium'],
+    ['low', 'Low'],
+  ];
+  for (const [key, label] of rows) {
+    const item = el('li');
+    const dot = el('span', `dot ${key}`);
+    dot.setAttribute('aria-hidden', 'true');
+    const count = el('b', null, String(counts[key]));
+    item.append(dot, document.createTextNode(`${label} `), count);
+    tally.append(item);
+  }
+}
+
+function findingRow(label, content) {
+  const row = el('div', 'row');
+  row.append(el('dt', null, label));
+  const value = el('dd');
+  if (content instanceof Node) value.append(content);
+  else value.textContent = content;
+  row.append(value);
+  return row;
+}
+
+function evidenceNode(evidence, owner, repo, branch) {
+  const items = Array.isArray(evidence) ? evidence : [];
+  const list = el('ul', 'evidence-list');
+  for (const raw of items) {
+    const path = typeof raw === 'string' ? raw : raw && typeof raw.path === 'string' ? raw.path : '';
+    if (!path) continue;
+    const item = el('li');
+    const link = el('a', null, path);
+    link.href = pathUrl(owner, repo, branch, path);
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.title = `Open ${path} on GitHub`;
+    item.append(link);
+    list.append(item);
+  }
+  if (list.children.length === 0) {
+    return el('span', 'evidence-empty', 'This finding is an absence, so there is no file to cite.');
+  }
+  return list;
+}
+
+function renderFindings(findings, owner, repo, branch) {
+  findingsWrap.replaceChildren();
+  findingsTitle.textContent = findings.length > 0 ? `Findings (${findings.length})` : 'Findings';
+
+  if (findings.length === 0) {
+    const clean = el('div', 'clean');
+    clean.append(
+      el('strong', null, 'No findings in this sample.'),
+      el(
+        'p',
+        null,
+        'Every check ran against the files that were read and none of them fired. That is not a clean bill of health. The scan reads a sample, and it cannot see how the code behaves. Read what it cannot do before relying on this result.'
+      )
+    );
+    findingsWrap.append(clean);
+    return;
+  }
+
+  const rank = { high: 0, medium: 1, low: 2 };
+  const ordered = findings.slice().sort((a, b) => {
+    const aRank = rank[String(a && a.severity).toLowerCase()] ?? 3;
+    const bRank = rank[String(b && b.severity).toLowerCase()] ?? 3;
+    if (aRank !== bRank) return aRank - bRank;
+    return numberOr(b && b.points, 0) - numberOr(a && a.points, 0);
+  });
+
+  ordered.forEach((finding, index) => {
+    const severity = String(finding && finding.severity ? finding.severity : 'low').toLowerCase();
+    const article = el('article', `finding ${severity}`);
+    const headingId = `finding-title-${index}`;
+    article.setAttribute('aria-labelledby', headingId);
+
+    const head = el('div', 'finding-head');
+    const badge = el('span', `sev ${severity}`, severity === 'high' ? 'High' : severity === 'medium' ? 'Medium' : 'Low');
+    const title = el('h3', null, copyText(finding && finding.title, 'Untitled finding'));
+    title.id = headingId;
+    head.append(badge, title);
+    article.append(head);
+
+    const description = el('dl');
+    description.append(
+      findingRow('What was checked', copyText(finding && finding.checked, 'Not stated.')),
+      findingRow('Why it matters', copyText(finding && finding.why, 'Not stated.')),
+      findingRow('Confidence', copyText(finding && finding.confidence, 'Unknown')),
+      findingRow('Limitation', copyText(finding && finding.limitation, 'Not stated.')),
+      findingRow('Evidence', evidenceNode(finding && finding.evidence, owner, repo, branch))
+    );
+    article.append(description);
+    findingsWrap.append(article);
+  });
+}
+
+function shareUrlFor(owner, repo) {
+  try {
+    const url = new URL(window.location.href);
+    url.search = `?repo=${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+    url.hash = '';
+    return url.toString();
+  } catch {
+    return `?repo=${encodeURIComponent(`${owner}/${repo}`)}`;
+  }
+}
+
+function renderResult({ meta, paths, files, analysis, parsed, bytesRead }) {
+  const findings = Array.isArray(analysis && analysis.findings) ? analysis.findings : [];
+  const counts = severityCounts(findings);
+  const score = numberOr(analysis && analysis.score, 0);
+  const gradeObject =
+    analysis && analysis.grade && typeof analysis.grade === 'object'
+      ? analysis.grade
+      : typeof gradeFor === 'function'
+        ? gradeFor(score)
+        : null;
+  const grade = formatGrade(gradeObject) || '-';
+
+  repoName.textContent = `${parsed.owner}/${parsed.repo}`;
+  repoLink.href = `https://github.com/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`;
+  gradeValue.textContent = grade;
+
+  renderGauge(score, gradeObject && gradeObject.tone);
+  renderTally(counts);
+
+  const gradeLine = copyText(gradeObject && gradeObject.line);
+  const countsSentence =
+    findings.length === 0
+      ? 'No findings in the sampled files.'
+      : `${findings.length} ${findings.length === 1 ? 'finding' : 'findings'} in the sampled files (${listSentence(counts)}), ordered from most to least serious.`;
+  summary.textContent = [gradeLine, countsSentence].filter(Boolean).join(' ');
+
+  const totalPaths = Array.isArray(paths) ? paths.length : 0;
+  coverage.textContent = coverageText(analysis && analysis.coverage, Object.keys(files).length, totalPaths, bytesRead);
+
+  renderFindings(findings, parsed.owner, parsed.repo, meta.default_branch || 'HEAD');
+
+  const url = shareUrlFor(parsed.owner, parsed.repo);
+  shareLink.value = url;
+  copyStatus.textContent = '';
+  copyBtn.textContent = 'Copy link';
+  share.hidden = false;
+  try {
+    window.history.replaceState(null, '', url);
+  } catch {
+    /* History can fail on file://; the scan still works. */
+  }
+
+  result.hidden = false;
+  resultHeading.focus({ preventScroll: true });
+  result.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
+}
+
+/* main flow */
+
+async function runScan(rawInput) {
+  if (scanning) return;
+  clearError();
+  result.hidden = true;
+  setBusy(true);
+  const token = ++scanToken;
+
+  let parsed;
+  try {
+    parsed = typeof parseRepo === 'function' ? parseRepo(String(rawInput || '').trim()) : null;
+  } catch {
+    parsed = null;
+  }
+
+  if (!parsed || !parsed.owner || !parsed.repo) {
+    setBusy(false);
+    showError(
+      'Enter a repository',
+      'Use owner/repository, for example octocat/hello-world, or paste the full GitHub URL.'
+    );
+    input.focus();
+    return;
+  }
+
+  try {
+    setProgress('Contacting GitHub');
+    const meta = await getRepoMeta(parsed.owner, parsed.repo);
+    if (token !== scanToken) return;
+
+    const branch = meta && meta.default_branch ? meta.default_branch : 'HEAD';
+
+    setProgress('Reading the file tree');
+    const tree = await getTree(parsed.owner, parsed.repo, branch);
+    if (token !== scanToken) return;
+
+    const entries = tree && Array.isArray(tree.tree) ? tree.tree : [];
+    const paths = entries
+      .filter((entry) => entry && entry.type === 'blob' && typeof entry.path === 'string')
+      .map((entry) => entry.path);
+
+    if (paths.length === 0) {
+      throw new ScanError(
+        'Repository is empty',
+        'There are no files on the default branch, so there is nothing to scan.'
+      );
+    }
+
+    let chosen = [];
+    try {
+      chosen = typeof pickFiles === 'function' ? pickFiles(paths) : [];
+    } catch {
+      chosen = [];
+    }
+    chosen = Array.isArray(chosen) ? chosen.filter((path) => typeof path === 'string' && path) : [];
+
+    if (chosen.length === 0) {
+      throw new ScanError(
+        'Nothing to sample',
+        'This repository has files, but none that Slopcheck recognises as source or configuration. It may be a data, media or documentation repository.'
+      );
+    }
+
+    setProgress(`Fetching ${chosen.length} sampled ${chosen.length === 1 ? 'file' : 'files'}`);
+    const sampled = await sampleFiles(parsed.owner, parsed.repo, branch, chosen);
+    if (token !== scanToken) return;
+
+    if (Object.keys(sampled.files).length === 0) {
+      throw new ScanError(
+        'Could not read the sampled files',
+        'The files could not be fetched from GitHub. They may have moved, or the raw file host may be busy. Try again in a moment.'
+      );
+    }
+
+    setProgress('Scoring');
+    const metaForAnalysis = { ...(meta || {}), truncated: !!(tree && tree.truncated) };
+    const analysis = analyse({ meta: metaForAnalysis, paths, files: sampled.files });
+    if (token !== scanToken) return;
+
+    renderResult({
+      meta: metaForAnalysis,
+      paths,
+      files: sampled.files,
+      analysis: analysis || {},
+      parsed,
+      bytesRead: sampled.bytesRead,
+    });
+
+    input.value = `${parsed.owner}/${parsed.repo}`;
+    clearProgress();
+  } catch (error) {
+    if (token !== scanToken) return;
+    if (error instanceof ScanError) {
+      showError(error.title, error.detail);
+    } else {
+      console.error(error);
+      showError(
+        'The scan could not finish',
+        'Something failed while reading or scoring this repository. Try again. If it keeps happening, the repository may use a layout Slopcheck does not handle.'
+      );
+    }
+  } finally {
+    if (token === scanToken) setBusy(false);
+  }
+}
+
+/* events */
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  runScan(input.value).catch((error) => {
+    console.error(error);
+    setBusy(false);
+  });
+});
+
+copyBtn.addEventListener('click', async () => {
+  const value = shareLink.value;
+  if (!value) return;
+  let copied = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(value);
+      copied = true;
+    } else {
+      shareLink.focus();
+      shareLink.select();
+      copied = document.execCommand('copy');
+    }
+  } catch {
+    copied = false;
+  }
+  if (copied) {
+    copyStatus.textContent = 'Link copied. Paste it into an email or a proposal.';
+    copyBtn.textContent = 'Copied';
+    window.setTimeout(() => {
+      copyBtn.textContent = 'Copy link';
+    }, 2400);
+  } else {
+    shareLink.focus();
+    shareLink.select();
+    copyStatus.textContent = 'Select the link and copy it from the field.';
+  }
+});
+
+input.addEventListener('input', () => {
+  if (!errorBox.hidden) clearError();
+});
+
+/* load from ?repo=owner/name */
+
+const params = new URLSearchParams(window.location.search);
+const repoParam = params.get('repo');
+if (repoParam) {
+  input.value = repoParam;
+  runScan(repoParam);
+}
