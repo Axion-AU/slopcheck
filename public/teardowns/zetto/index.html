@@ -91,7 +91,7 @@
     <p>That is the honest limit of this check: it counts syntax, and it cannot tell a defensible escape from a lazy one. So the finding is a true positive with a misleading implication, and it is the reason a scan is the first hour of a review rather than the review. The <a href="/ai-code-review/">AI code review page</a> sets out where that handover should happen.</p>
 
     <h2>What did not fire, and what that is worth</h2>
-    <p>Nine of the eleven checks applied to this repository, and seven came back clean &mdash; exactly the ones that usually embarrass an AI-built repository: <code>strict</code> is on in <code>tsconfig.json</code>, there is exactly one lockfile for one package manager, only <code>.env.example</code> is committed, there is no build output or <code>node_modules</code> in the tree, no <code>dangerouslySetInnerHTML</code> or <code>eval</code> anywhere, and no file runs past 900 lines. The structural floor is fine. The absence is behavioural: nothing verifies that the code does what it says.</p>
+    <p>Ten of the eleven checks applied to this repository, and eight came back clean &mdash; exactly the ones that usually embarrass an AI-built repository: <code>strict</code> is on in <code>tsconfig.json</code>, there is exactly one lockfile for one package manager, only <code>.env.example</code> is committed, there is no build output or <code>node_modules</code> in the tree, no <code>dangerouslySetInnerHTML</code> or <code>eval</code> anywhere, and no file runs past 900 lines. The structural floor is fine. The absence is behavioural: nothing verifies that the code does what it says.</p>
 
     <h2>What the scan could not see</h2>
     <p>Three things we found by reading, which no version of this scan would report:</p>
