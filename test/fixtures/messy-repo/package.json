@@ -1,0 +1,14 @@
+{
+  "name": "messy-repo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "start": "node src/app.js" },
+  "dependencies": {
+    "express": "^4.18.2",
+    "lodash": "*",
+    "left-pad": "^1.3.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  }
+}

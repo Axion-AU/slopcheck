@@ -2,3 +2,4 @@ node_modules/
 .wrangler/
 .cloudflare/
 public/analysis.js
+.tmp/

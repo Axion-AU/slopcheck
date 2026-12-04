@@ -29,6 +29,23 @@ A heuristic scan, not a security audit or a code review. It reads at most 40
 files and cannot see what it did not sample. Every finding carries its own
 confidence and limitation, and the page says so.
 
+## The paid report (A$79)
+
+The free scan is the shop window. The paid product is a written PDF: the same
+analysis over the whole tree instead of a 40-file sample, a dependency and
+licence inventory, findings ordered into a remediation plan with effort ranges,
+and a one-page summary a buyer can forward.
+
+It is bought through a Stripe Payment Link and delivered without a person in
+the loop: webhook, full-tree analysis, PDF rendered inside the Worker, Resend
+email with the PDF attached. The code is in `src/worker.js`,
+`src/fulfilment.js` and `src/report/`. Bindings, local runs, the deploy command
+and the three items still needing founder approval are in
+[`docs/fulfilment.md`](docs/fulfilment.md).
+
+It is not switched on: the Stripe account, consumer terms and verified sending
+domain do not exist yet.
+
 ## Architecture
 
 No backend, no account, nothing uploaded. The page reads the file tree and up to
@@ -43,7 +60,13 @@ public/            deployed output (Cloudflare Worker static assets)
   app.js           UI: input, fetch, render
   analysis.js      build copy of src/analysis.js
 src/analysis.js    pure analysis, no DOM or network
-test/analysis.test.js
+src/worker.js      Worker entry: webhook, download route, static fallback
+src/fulfilment.js  one checkout session -> one emailed PDF
+src/pdf/pdf.js     dependency-free PDF writer (base-14 fonts)
+src/report/        report model, inventory, plan, layout, signed links
+src/repo/tar.js    tarball download and extraction
+src/webhook/       Stripe signature verification
+test/              analysis, signature, webhook, report and PDF tests
 docs/              user journey, architecture, design review, commercial model,
                    acquisition plan, independent review
 scripts/build.mjs  copies src/analysis.js into public/
@@ -55,13 +78,15 @@ Requires Node 20 or later.
 
 ```
 npm install
-npm test          # node --test, 22 tests over the analysis logic
+npm test          # 79 tests: analysis, signatures, webhook, report, PDF
 npm run build     # copy src/analysis.js into public/
 npm run dev       # static server on http://localhost:8788
+npm run preview   # render the paid report for the fixture repo to .tmp/report.pdf
 ```
 
 Deploy (Cloudflare Worker with static assets, custom domain
-`slopcheck.axionventures.com.au`):
+`slopcheck.axionventures.com.au`). Once `src/worker.js` is the entry point this
+also deploys the paid-report routes, so read `docs/fulfilment.md` first:
 
 ```
 npx wrangler deploy

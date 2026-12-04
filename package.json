@@ -6,9 +6,10 @@
   "description": "Free browser-only risk scan for AI-built codebases",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test",
+    "test": "node --test test/*.test.js",
     "dev": "python3 -m http.server 8788 --directory public",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "preview": "node scripts/preview-report.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.171.0"

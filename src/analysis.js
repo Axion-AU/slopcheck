@@ -277,6 +277,10 @@ export function gradeFor(score) {
 export function analyse(input) {
   const raw = input || {};
   const meta = raw.meta && typeof raw.meta === "object" ? raw.meta : {};
+  // The paid report passes fullTree: it reads the whole repository, so copy
+  // must not describe the evidence as a sample.
+  const fullTree = meta.fullTree === true;
+  const evidenceWord = fullTree ? "the repository" : "the sample";
   const paths = Array.isArray(raw.paths) ? raw.paths : [];
   const files = raw.files && typeof raw.files === "object" ? raw.files : {};
 
@@ -378,12 +382,14 @@ export function analyse(input) {
       severity: points >= 6 ? "medium" : "low",
       points,
       title: "TypeScript is being told to stop checking",
-      checked:
-        "Counted @ts-ignore and @ts-expect-error markers and `as any` casts in the sampled source files.",
-      why: `${tsEscapes} suppression marker${tsEscapes === 1 ? "" : "s"} and ${asAny} \`as any\` cast${asAny === 1 ? "" : "s"} in the sample. Each one is a place where the compiler was silenced instead of the type being fixed.`,
+      checked: fullTree
+        ? "Counted @ts-ignore and @ts-expect-error markers and `as any` casts in every TypeScript file in the repository."
+        : "Counted @ts-ignore and @ts-expect-error markers and `as any` casts in the sampled source files.",
+      why: `${tsEscapes} suppression marker${tsEscapes === 1 ? "" : "s"} and ${asAny} \`as any\` cast${asAny === 1 ? "" : "s"} in ${evidenceWord}. Each one is a place where the compiler was silenced instead of the type being fixed.`,
       confidence: "high",
-      limitation:
-        "Counts TypeScript files in the 40-file sample, after removing comments and string literals. A marker in an unsampled file is invisible, and one suppression can be entirely reasonable.",
+      limitation: fullTree
+        ? "Counts TypeScript files across the whole tree, after removing comments and string literals. One suppression can be entirely reasonable."
+        : "Counts TypeScript files in the 40-file sample, after removing comments and string literals. A marker in an unsampled file is invisible, and one suppression can be entirely reasonable.",
       evidence: tsEntries
         .filter(([, text]) => /@ts-(?:ignore|expect-error)\b|\bas\s+any\b/.test(stripCommentsAndStrings(text)))
         .map(([path]) => path)
@@ -551,12 +557,14 @@ export function analyse(input) {
       severity: unsafeCount >= 4 ? "high" : "medium",
       points: unsafeCount >= 4 ? 14 : 9,
       title: "Unsafe HTML or dynamic code execution",
-      checked:
-        "Searched the sampled source for dangerouslySetInnerHTML, .innerHTML assignment, eval( and new Function(.",
+      checked: fullTree
+        ? "Searched every source file in the repository for dangerouslySetInnerHTML, .innerHTML assignment, eval( and new Function(."
+        : "Searched the sampled source for dangerouslySetInnerHTML, .innerHTML assignment, eval( and new Function(.",
       why: `${unsafeCount} use${unsafeCount === 1 ? "" : "s"} of raw HTML injection or eval-style execution. With any user-controlled input this becomes cross-site scripting. With none, it is still a trap for the next change.`,
       confidence: "medium",
-      limitation:
-        "Matches syntax, not data flow. The value may be a constant or already sanitised, and code in unsampled files is not seen.",
+      limitation: fullTree
+        ? "Matches syntax, not data flow. The value may be a constant or already sanitised."
+        : "Matches syntax, not data flow. The value may be a constant or already sanitised, and code in unsampled files is not seen.",
       evidence: sourceEntries
         .filter(([, text]) => {
           const re = /dangerouslySetInnerHTML|\.(?:inner|outer)HTML\s*=|insertAdjacentHTML\s*\(|document\.write\s*\(|(?:^|[^.\w])eval\(|new Function\(/;
@@ -581,7 +589,9 @@ export function analyse(input) {
       severity: "low",
       points: 4,
       title: "Very large source files",
-      checked: "Counted lines in each sampled source file and flagged any over 900.",
+      checked: fullTree
+        ? "Counted lines in every source file and flagged any over 900."
+        : "Counted lines in each sampled source file and flagged any over 900.",
       why: "One file with hundreds of lines is normal. One file with thousands usually means several concerns that cannot be tested or reviewed separately.",
       confidence: "high",
       limitation:

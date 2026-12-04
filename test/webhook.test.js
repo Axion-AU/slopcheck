@@ -1,0 +1,238 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+
+import { createApp } from "../src/worker.js";
+import { signDownload, buildDownloadUrl } from "../src/report/link.js";
+import {
+  checkoutEvent,
+  makeEnv,
+  makeFetch,
+  stripeHeader,
+  webhookRequest,
+} from "./helpers.js";
+
+const SECRET = "whsec_test_secret";
+const NOW = new Date("2026-12-05T01:00:00.000Z");
+const nowSeconds = Math.floor(NOW.getTime() / 1000);
+
+function app(fetchImpl) {
+  return createApp({ fetchImpl, now: () => NOW, logger: { info() {}, warn() {}, error() {} } });
+}
+
+async function orderRecord(env, id = "cs_test_1") {
+  const object = await env.REPORT_BUCKET.get(`orders/${id}.json`);
+  return object ? JSON.parse(await object.text()) : null;
+}
+
+test("a mocked checkout.session.completed produces a real PDF written to disk", async () => {
+  const env = makeEnv();
+  const { fetch: fetchImpl, calls } = makeFetch();
+  const payload = JSON.stringify(checkoutEvent());
+  const header = await stripeHeader(payload, SECRET, nowSeconds);
+
+  const response = await app(fetchImpl)(webhookRequest(payload, header), env);
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.received, true);
+
+  const order = await orderRecord(env);
+  assert.ok(order, "order record was written");
+  assert.equal(order.status, "delivered");
+  assert.equal(order.repository, "https://github.com/example/messy-repo");
+  assert.equal(order.email, "buyer@example.com");
+
+  const pdfObject = await env.REPORT_BUCKET.get("reports/cs_test_1.pdf");
+  assert.ok(pdfObject, "PDF was stored under the order id");
+  const pdf = new Uint8Array(await pdfObject.arrayBuffer());
+  assert.ok(pdf.length > 10_000, `PDF is a real document, got ${pdf.length} bytes`);
+  const head = new TextDecoder("latin1").decode(pdf.subarray(0, 8));
+  assert.equal(head, "%PDF-1.4");
+
+  // The acceptance criterion asks for the PDF on disk, not just in the mock
+  // bucket: write what the Worker produced and prove it exists.
+  await mkdir(".tmp", { recursive: true });
+  await writeFile(".tmp/test-report.pdf", pdf);
+
+  const emailCall = calls.find((call) => call.url.startsWith("https://api.resend.com/emails"));
+  assert.ok(emailCall, "Resend was called");
+  assert.deepEqual(emailCall.json.to, ["buyer@example.com"]);
+  assert.match(emailCall.json.subject, /messy-repo/);
+  assert.equal(emailCall.json.attachments.length, 1);
+  assert.match(emailCall.json.attachments[0].filename, /\.pdf$/);
+  const attachment = Buffer.from(emailCall.json.attachments[0].content, "base64");
+  assert.equal(attachment.subarray(0, 8).toString("latin1"), "%PDF-1.4");
+
+  // The report link in the email must work: same signature, same expiry.
+  const link = emailCall.json.text.match(/https:\/\/slopcheck\.test\/report\/\S+/)[0];
+  const download = await app(fetchImpl)(new Request(link), env);
+  assert.equal(download.status, 200);
+  assert.equal(download.headers.get("content-type"), "application/pdf");
+  const downloaded = new Uint8Array(await download.arrayBuffer());
+  assert.equal(new TextDecoder("latin1").decode(downloaded.subarray(0, 8)), "%PDF-1.4");
+});
+
+test("the webhook rejects a bad signature and does no work", async () => {
+  const env = makeEnv();
+  const { fetch: fetchImpl, calls } = makeFetch();
+  const payload = JSON.stringify(checkoutEvent());
+  const header = await stripeHeader(payload, "whsec_wrong_secret", nowSeconds);
+
+  const response = await app(fetchImpl)(webhookRequest(payload, header), env);
+
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.equal(body.code, "signature_mismatch");
+
+  assert.equal(calls.length, 0, "no repository or email work was attempted");
+  assert.equal(await orderRecord(env), null, "no order was created");
+  assert.equal(env.REPORT_BUCKET.objects.size, 0, "nothing was written");
+});
+
+test("a request with no signature header is rejected", async () => {
+  const env = makeEnv();
+  const { fetch: fetchImpl } = makeFetch();
+  const payload = JSON.stringify(checkoutEvent());
+  const response = await app(fetchImpl)(webhookRequest(payload, null), env);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).code, "missing_header");
+});
+
+test("a replayed event id is acknowledged but not processed twice", async () => {
+  const env = makeEnv();
+  const { fetch: fetchImpl, calls } = makeFetch();
+  const payload = JSON.stringify(checkoutEvent());
+  const header = await stripeHeader(payload, SECRET, nowSeconds);
+  const handler = app(fetchImpl);
+
+  const first = await handler(webhookRequest(payload, header), env);
+  assert.equal(first.status, 200);
+
+  const second = await handler(webhookRequest(payload, header), env);
+  assert.equal(second.status, 200);
+  const body = await second.json();
+  assert.equal(body.duplicate, true);
+
+  const emails = calls.filter((call) => call.url.startsWith("https://api.resend.com/emails"));
+  assert.equal(emails.length, 1, "the buyer was emailed once");
+});
+
+test("other event types are acknowledged and ignored", async () => {
+  const env = makeEnv();
+  const { fetch: fetchImpl, calls } = makeFetch();
+  const payload = JSON.stringify(checkoutEvent({ type: "payment_intent.created" }));
+  const header = await stripeHeader(payload, SECRET, nowSeconds);
+
+  const response = await app(fetchImpl)(webhookRequest(payload, header), env);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).ignored, true);
+  assert.equal(calls.length, 0);
+});
+
+test("an unreadable repository emails the buyer, refunds, and stores no report", async () => {
+  const env = makeEnv();
+  const { fetch: fetchImpl, calls } = makeFetch({ repoStatus: 404 });
+  const payload = JSON.stringify(checkoutEvent({ sessionId: "cs_test_fail" }));
+  const header = await stripeHeader(payload, SECRET, nowSeconds);
+
+  const response = await app(fetchImpl)(webhookRequest(payload, header), env);
+  assert.equal(response.status, 200, "Stripe must still get a 2xx");
+
+  const order = await orderRecord(env, "cs_test_fail");
+  assert.equal(order.status, "refunded");
+  assert.equal(order.failureCode, "not_found");
+  assert.match(order.failureReason, /404|private|renamed/i);
+  assert.equal(order.refundId, "re_test_1");
+  assert.equal(order.failureEmailSent, true);
+
+  const refund = calls.find((call) => call.url.startsWith("https://api.stripe.com/v1/refunds"));
+  assert.ok(refund, "a refund was attempted");
+  assert.match(String(refund.body), /payment_intent=pi_test_1/);
+
+  const email = calls.find((call) => call.url.startsWith("https://api.resend.com/emails"));
+  assert.match(email.json.subject, /could not build/i);
+  assert.match(email.json.text, /refunded in full/i);
+
+  assert.equal(
+    env.REPORT_BUCKET.objects.has("reports/cs_test_fail.pdf"),
+    false,
+    "no report is stored for a failed order"
+  );
+});
+
+test("without a Stripe key the order is marked refundable, not silently failed", async () => {
+  const env = makeEnv({ STRIPE_SECRET_KEY: undefined });
+  const { fetch: fetchImpl, calls } = makeFetch({ repoStatus: 404 });
+  const payload = JSON.stringify(checkoutEvent({ sessionId: "cs_test_nokey" }));
+  const header = await stripeHeader(payload, SECRET, nowSeconds);
+
+  await app(fetchImpl)(webhookRequest(payload, header), env);
+
+  const order = await orderRecord(env, "cs_test_nokey");
+  assert.equal(order.status, "refund_pending");
+  assert.equal(order.refundError, "no_key");
+  assert.ok(!calls.some((call) => call.url.startsWith("https://api.stripe.com/")));
+  const email = calls.find((call) => call.url.startsWith("https://api.resend.com/emails"));
+  assert.match(email.json.text, /refund|refunded/i);
+});
+
+test("a checkout without a repository is refunded with a clear reason", async () => {
+  const env = makeEnv();
+  const { fetch: fetchImpl } = makeFetch();
+  const payload = JSON.stringify(
+    checkoutEvent({
+      sessionId: "cs_test_norepo",
+      repo: "",
+    })
+  );
+  const header = await stripeHeader(payload, SECRET, nowSeconds);
+
+  await app(fetchImpl)(webhookRequest(payload, header), env);
+
+  const order = await orderRecord(env, "cs_test_norepo");
+  assert.equal(order.status, "refunded");
+  assert.equal(order.failureCode, "bad_repository");
+});
+
+test("a tampered download link is refused, and an expired one says so", async () => {
+  const env = makeEnv();
+  const { fetch: fetchImpl } = makeFetch();
+  const handler = app(fetchImpl);
+
+  const expires = nowSeconds + 3600;
+  const good = await signDownload({ orderId: "cs_test_1", expiresAt: expires, secret: env.REPORT_SIGNING_KEY });
+  const url = buildDownloadUrl({ baseUrl: "https://slopcheck.test", orderId: "cs_test_1", expiresAt: expires, signature: good });
+
+  const goodResponse = await handler(new Request(url), env);
+  assert.equal(goodResponse.status, 404, "signature is valid but no report is stored");
+
+  const tampered = await handler(new Request(url.replace(/sig=[^&]+/, `sig=${good.slice(0, -2)}aa`)), env);
+  assert.equal(tampered.status, 403);
+
+  const past = nowSeconds - 10;
+  const oldSig = await signDownload({ orderId: "cs_test_1", expiresAt: past, secret: env.REPORT_SIGNING_KEY });
+  const oldUrl = buildDownloadUrl({ baseUrl: "https://slopcheck.test", orderId: "cs_test_1", expiresAt: past, signature: oldSig });
+  const expired = await handler(new Request(oldUrl), env);
+  assert.equal(expired.status, 410);
+});
+
+test("health reports which bindings exist, without leaking values", async () => {
+  const env = makeEnv();
+  const { fetch: fetchImpl } = makeFetch();
+  const response = await app(fetchImpl)(new Request("https://slopcheck.test/health"), env);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.configured.stripeWebhookSecret, true);
+  assert.equal(body.configured.resendApiKey, true);
+  assert.equal(JSON.stringify(body).includes("whsec_test_secret"), false);
+});
+
+test("unknown routes fall through to static assets when bound", async () => {
+  const env = makeEnv({
+    ASSETS: { fetch: async () => new Response("static", { status: 200 }) },
+  });
+  const { fetch: fetchImpl } = makeFetch();
+  const response = await app(fetchImpl)(new Request("https://slopcheck.test/about"), env);
+  assert.equal(await response.text(), "static");
+});
