@@ -31,6 +31,16 @@ A technical lead or agency principal who has inherited an AI-assisted codebase
 and needs a fast, checkable read on its structural risk before quoting for
 maintenance or a rebuild.
 
+## Where to start
+
+- [Free codebase risk check](https://slopcheck.axionventures.com.au/check/) — what the scan covers and what it doesn't.
+- [AI code review](https://slopcheck.axionventures.com.au/ai-code-review/) — what to check when the code was generated.
+- [Technical due diligence](https://slopcheck.axionventures.com.au/technical-due-diligence/) — a first pass before buying or inheriting a codebase.
+- [Vibe coding risks](https://slopcheck.axionventures.com.au/vibe-coding-risks/) — the structural risks that survive the demo.
+- [Next.js code review](https://slopcheck.axionventures.com.au/nextjs-code-review/) — router, client boundary and build checks.
+- [Lovable app review](https://slopcheck.axionventures.com.au/lovable-app-review/) — keys, row level security and the exported repo.
+- [Bolt app review](https://slopcheck.axionventures.com.au/bolt-app-review/) — what travels with a StackBlitz export.
+
 ## Paid product
 
 An automated written report at A$79 (inc GST) is in preparation: every finding

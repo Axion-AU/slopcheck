@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Technical due diligence on an AI-built app: a buyer's checklist</title>
+<meta name="description" content="Before you buy, fund or take over an AI-built application, check the structure that sets your maintenance cost. What technical due diligence should cover, and what a scan can settle in minutes.">
+<link rel="canonical" href="https://slopcheck.axionventures.com.au/technical-due-diligence/">
+<meta property="og:title" content="Technical due diligence on an AI-built app">
+<meta property="og:description" content="What to check before you buy or inherit an AI-built application, and which questions a structural scan can answer in minutes.">
+<meta property="og:type" content="article">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%235eead4' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://slopcheck.axionventures.com.au/technical-due-diligence/",
+      "url": "https://slopcheck.axionventures.com.au/technical-due-diligence/",
+      "name": "Technical due diligence on an AI-built app",
+      "description": "What technical due diligence should cover before buying, funding or inheriting an AI-built application, and what a structural scan can settle in minutes.",
+      "inLanguage": "en-AU",
+      "isPartOf": { "@type": "WebSite", "name": "Slopcheck", "url": "https://slopcheck.axionventures.com.au/" }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "Slopcheck", "item": "https://slopcheck.axionventures.com.au/" },
+        { "@type": "ListItem", "position": 2, "name": "Technical due diligence", "item": "https://slopcheck.axionventures.com.au/technical-due-diligence/" }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#start">Skip to the article</a>
+
+<header class="site">
+  <div class="wrap site-inner">
+    <a class="brand" href="/" aria-label="Slopcheck home">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 24l6-16 5 11 6-11"></path></svg>
+      <span>Slopcheck</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="/check/">What to check</a>
+      <a href="/ai-code-review/">AI code review</a>
+      <a href="/nextjs-code-review/">Next.js review</a>
+      <a href="/">Free scan</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero page-hero wrap">
+    <p class="eyebrow">For buyers, founders and agencies</p>
+    <h1>Technical due diligence on an AI-built app</h1>
+    <p class="lede">
+      The code you are about to buy was probably built fast, by someone who is no longer
+      around, with an assistant doing the typing. That is fine. What matters is whether
+      the next twelve months of change will be cheap or ruinous, and that is a question
+      about structure, not taste.
+    </p>
+  </section>
+
+  <section id="start" class="block wrap narrow">
+    <h2>Separate the product question from the code question</h2>
+    <p>
+      Buyers tend to do this backwards. They spend the diligence budget on whether the app
+      works, which a demo already answered, and then inherit a repository that nobody can
+      change without breaking the demo. Two questions deserve separate answers: does this
+      product serve a market, and can this codebase be maintained at a cost you can live with.
+    </p>
+    <p>
+      The second question is cheaper to answer first, because a bad answer changes the price
+      you should pay for the first.
+    </p>
+
+    <h2>What a structural review should establish</h2>
+    <ul class="limits-list">
+      <li><strong>Whether the build is reproducible.</strong> One lockfile, one package manager, a clean install from the commit you are buying.</li>
+      <li><strong>Whether tests exist and mean anything.</strong> Not the count on a badge — the count against the size of the source tree.</li>
+      <li><strong>Whether the type system is enforced.</strong> Suppression markers and a non-strict <code>tsconfig</code> both tell you the compiler has been switched off as a safety net.</li>
+      <li><strong>Whether credentials have leaked.</strong> A committed <code>.env</code> or key-shaped strings mean rotation before the handover, not after.</li>
+      <li><strong>Whether the repository is what runs.</strong> Committed build output and generated directories break that link.</li>
+      <li><strong>How concentrated the risk is.</strong> A few enormous files tell you where the next bug will hurt most.</li>
+    </ul>
+
+    <h2>What you should ask the seller for</h2>
+    <p>
+      Read access to the repository, the commit that is deployed, the deployment configuration,
+      and a list of every service the app depends on — database, auth, payments, email, storage.
+      Dependencies are often the real liability: an app can be tidy and still carry a monthly
+      bill and an account nobody controls.
+    </p>
+    <p>
+      Ask what happens to the code when the original builder stops answering. If the answer is
+      "we would find someone", you are buying an unfinished handover.
+    </p>
+
+    <h2>Where to spend the expensive hours</h2>
+    <p>
+      Once the structural questions are answered, the hours that need a person are narrow and
+      specific: authorisation logic, payment flows, personal data handling, and the architecture
+      decisions that would be expensive to reverse. Everything else can be counted, and counting
+      should not cost consultant rates.
+    </p>
+
+    <h2>Do the cheap part in two minutes</h2>
+    <p>
+      Slopcheck reads a public GitHub repository and reports the structural findings with the
+      files behind each one, so a number in a diligence memo can be checked by the person
+      reading it. It is a heuristic scan, not an audit and not a code review: it samples up to
+      40 files, does not execute anything, and cannot see inside a private repository. For an
+      acquisition, treat it as the first pass that tells you where the second pass should look.
+    </p>
+    <p><a class="btn" href="/#scan-form">Scan a repository free</a></p>
+    <p class="fine">Nothing is uploaded and nothing is stored. Public repositories only.</p>
+  </section>
+
+  <section class="block wrap narrow">
+    <h2>Keep reading</h2>
+    <ul class="limits-list">
+      <li><a href="/check/">The six checks that predict maintenance cost</a></li>
+      <li><a href="/ai-code-review/">What an AI code review can and cannot tell you</a></li>
+      <li><a href="/vibe-coding-risks/">Vibe coding risks that surface after launch</a></li>
+    </ul>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap site-inner">
+    <p>Slopcheck is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
+    <p class="muted">The free scan runs in your browser. The paid report is generated automatically; the human review is done by a person.</p>
+  </div>
+</footer>
+</body>
+</html>

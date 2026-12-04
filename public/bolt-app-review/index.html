@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bolt app review: checking a Bolt export before handover | Slopcheck</title>
+<meta name="description" content="Taking over a Bolt app? Check what the StackBlitz export committed, where keys live, whether it builds outside the browser and what tests exist.">
+<link rel="canonical" href="https://slopcheck.axionventures.com.au/bolt-app-review/">
+<meta property="og:title" content="Bolt app review: what to check when you take one over">
+<meta property="og:description" content="Taking over a Bolt app? Check what the StackBlitz export committed, where keys live, whether it builds outside the browser and what tests exist.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://slopcheck.axionventures.com.au/bolt-app-review/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%235eead4' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": "Bolt app review: what to check when you take one over",
+  "description": "Taking over a Bolt app? Check what the StackBlitz export committed, where keys live, whether it builds outside the browser and what tests exist.",
+  "datePublished": "2026-12-05",
+  "dateModified": "2026-12-05",
+  "author": {
+    "@type": "Organization",
+    "name": "Axion Ventures",
+    "url": "https://axionventures.com.au"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Slopcheck",
+    "url": "https://slopcheck.axionventures.com.au/"
+  },
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://slopcheck.axionventures.com.au/bolt-app-review/"
+  },
+  "inLanguage": "en-AU"
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Can Bolt projects be exported to GitHub?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Bolt can export to a GitHub repository, which is what makes a repository scan possible. Private repositories must be made public or copied before Slopcheck can read them."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What usually goes wrong in a Bolt export?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Committed environment files, keys used in client code, absent tests and a build that only works in the original sandbox. All of these are visible in the repository."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is Slopcheck a full code review of a Bolt app?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. It is a heuristic scan of up to 40 sampled files. It reports structural risk signals and their evidence, not correctness, security or architecture."
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site">
+  <div class="wrap site-inner">
+    <a class="brand" href="/" aria-label="Slopcheck home">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 24l6-16 5 11 6-11"></path></svg>
+      <span>Slopcheck</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="/#how">What it reads</a>
+      <a href="/#limits">What it cannot do</a>
+      <a href="/#report">Written report</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero page-hero wrap">
+    <p class="eyebrow">Free repo scan &middot; no signup &middot; nothing stored</p>
+    <h1>Bolt app review: what to check when you take one over</h1>
+    <p class="lede">Bolt builds in the browser and exports a real project. The review is mostly about what travelled with the export, and whether the app still works outside the environment that made it.</p>
+    <p class="cta-row"><a class="btn" href="/#scan-form">Scan a public repo</a> <span class="cta-note">Paste <code>owner/repository</code>. No account, nothing stored.</span></p>
+  </section>
+
+  <section class="block wrap narrow prose">
+<p>Bolt, from StackBlitz, generates a working app in a browser-based environment and lets you export it to GitHub. The export is ordinary code &mdash; often Vite or Next.js &mdash; so the review is familiar. What differs is the number of assumptions made in the browser sandbox, and how much of the setup came along for the ride.</p>
+
+<h2>Check the export before the code</h2>
+<ul>
+  <li><strong>Does it build from a clean clone?</strong> On a normal machine, with a normal Node version. A project that only runs in the original sandbox is not yet portable.</li>
+  <li><strong>Did build output travel?</strong> Look for <code>node_modules/</code>, <code>dist/</code> and lockfiles from more than one package manager. Exports sometimes carry both.</li>
+  <li><strong>Is there a committed <code>.env</code>?</strong> Common when a key was needed to make the preview work. Rotate anything real.</li>
+  <li><strong>Are keys in the client?</strong> Any secret used directly in frontend code is public. Move it behind a server route or an edge function and rotate it.</li>
+  <li><strong>Tests and types.</strong> Expect few or none. Check for <code>as any</code>, <code>@ts-ignore</code> and strict mode in <code>tsconfig</code>.</li>
+  <li><strong>Size.</strong> A handful of generated files often carry most of the logic. Find the largest and read them.</li>
+</ul>
+
+<h2>Browser-only assumptions</h2>
+<p>A browser IDE is a different runtime from a production host: file watching, ports, environment variables and long-running processes all behave differently. Look for code that assumes a local preview URL, a hard-coded port, or a development server that never sleeps. Those assumptions survive the export and fail on the first real deploy. The dependency tree deserves a look too &mdash; generated projects add packages fast, and this scan reads your source, not your dependencies, so vulnerabilities in them need a separate check.</p>
+
+<h2>Separate the app from the account</h2>
+<p>The repository will not tell you who owns the hosting, database or domain, or whether the deployment is reproducible. Ask for the runbook and the list of accounts. If the app depends on a service configured only through a dashboard, document it before you change anything.</p>
+
+<h2>What the scan covers</h2>
+<p>Slopcheck reads a public GitHub repository and reports the structural findings above: missing tests, type suppressions, committed secrets, lockfile problems, committed build output, unsafe HTML sinks and oversized files. It samples at most 40 files, 80 KB each and 600 KB in total, from the default branch, and every finding names its evidence.</p>
+<p>It is a heuristic scan, not a security audit and not a code review. It does not run the app, test authentication, scan dependencies or read git history. It will not tell you whether the generated logic is correct &mdash; only whether the repository shows the habits that make correcting it expensive.</p>
+<p>Run it before you quote. A minute spent on the export is cheaper than discovering the missing lockfile in week two.</p>
+  </section>
+
+  <section class="block wrap narrow">
+    <h2>Questions this page gets</h2>
+    <div class="faq">
+      <article>
+        <h3>Can Bolt projects be exported to GitHub?</h3>
+        <p>Yes. Bolt can export to a GitHub repository, which is what makes a repository scan possible. Private repositories must be made public or copied before Slopcheck can read them.</p>
+      </article>
+      <article>
+        <h3>What usually goes wrong in a Bolt export?</h3>
+        <p>Committed environment files, keys used in client code, absent tests and a build that only works in the original sandbox. All of these are visible in the repository.</p>
+      </article>
+      <article>
+        <h3>Is Slopcheck a full code review of a Bolt app?</h3>
+        <p>No. It is a heuristic scan of up to 40 sampled files. It reports structural risk signals and their evidence, not correctness, security or architecture.</p>
+      </article>
+    </div>
+
+    <div class="related">
+      <h2>Keep reading</h2>
+      <ul>
+        <li><a href="/">Slopcheck home and scanner</a></li>
+        <li><a href="/lovable-app-review/">Reviewing a Lovable app</a></li>
+        <li><a href="/vibe-coding-risks/">Vibe coding risks that survive the demo</a></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap site-inner">
+    <p>Slopcheck is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
+    <p class="muted">The free scan runs in your browser. The paid report is generated automatically; the human review is done by a person.</p>
+  </div>
+</footer>
+</body>
+</html>

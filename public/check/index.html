@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codebase risk check: scan a fast-built repo free | Slopcheck</title>
+<meta name="description" content="Run a free codebase risk check on a public GitHub repository. See missing tests, suppressed types, committed secrets and build output before you inherit the build.">
+<link rel="canonical" href="https://slopcheck.axionventures.com.au/check/">
+<meta property="og:title" content="A free codebase risk check, before you inherit the build">
+<meta property="og:description" content="Run a free codebase risk check on a public GitHub repository. See missing tests, suppressed types, committed secrets and build output before you inherit the build.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://slopcheck.axionventures.com.au/check/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%235eead4' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": "A free codebase risk check, before you inherit the build",
+  "description": "Run a free codebase risk check on a public GitHub repository. See missing tests, suppressed types, committed secrets and build output before you inherit the build.",
+  "datePublished": "2026-12-05",
+  "dateModified": "2026-12-05",
+  "author": {
+    "@type": "Organization",
+    "name": "Axion Ventures",
+    "url": "https://axionventures.com.au"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Slopcheck",
+    "url": "https://slopcheck.axionventures.com.au/"
+  },
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://slopcheck.axionventures.com.au/check/"
+  },
+  "inLanguage": "en-AU"
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Is a codebase risk check the same as a security audit?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. Slopcheck is a heuristic scan of a file sample. It does not run the app, test authentication, probe for vulnerabilities or scan dependencies. A security audit is a separate, deeper engagement."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does Slopcheck store my repository or scan results?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. The scan runs in your browser and reads files through GitHub's public API. Nothing is uploaded to Slopcheck and no account is required. A shared link simply re-runs a fresh scan."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How many files does it read?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "At most 40 files, up to 80 KB each and 600 KB in total, from the default branch. Problems outside that sample will be missed, which is why a clean result is not an assurance."
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site">
+  <div class="wrap site-inner">
+    <a class="brand" href="/" aria-label="Slopcheck home">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 24l6-16 5 11 6-11"></path></svg>
+      <span>Slopcheck</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="/#how">What it reads</a>
+      <a href="/#limits">What it cannot do</a>
+      <a href="/#report">Written report</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero page-hero wrap">
+    <p class="eyebrow">Free repo scan &middot; no signup &middot; nothing stored</p>
+    <h1>A free codebase risk check, before you inherit the build</h1>
+    <p class="lede">Most of what makes a fast-built app expensive to own is structural, and it is visible in the repository. Slopcheck reads a public GitHub repo and names those problems, with the files behind each one.</p>
+    <p class="cta-row"><a class="btn" href="/#scan-form">Scan a public repo</a> <span class="cta-note">Paste <code>owner/repository</code>. No account, nothing stored.</span></p>
+  </section>
+
+  <section class="block wrap narrow prose">
+<p>A codebase risk check is a first pass at one question: if I take this repository on, what will it cost me to change? It is not a review of whether the app is good, and it is not a security audit. It looks at the structural habits that predict maintenance pain &mdash; the things a person discovers in week three and wishes they had seen on day one.</p>
+
+<h2>What the check looks at</h2>
+<p>Slopcheck pulls the file tree and a sample of source and configuration files through GitHub's public API and checks for signals that line up with a codebase that will be expensive to work on:</p>
+<ul>
+  <li><strong>Tests.</strong> No test files, no real test script, or a token number of tests against a large source tree.</li>
+  <li><strong>Type escapes.</strong> <code>@ts-ignore</code> and <code>@ts-expect-error</code> markers, <code>as any</code> casts, and a <code>tsconfig</code> with strict mode off.</li>
+  <li><strong>Secrets.</strong> A committed <code>.env</code> file, or a key-shaped string in a sampled source file.</li>
+  <li><strong>Reproducible installs.</strong> A <code>package.json</code> with no lockfile, or lockfiles from more than one package manager.</li>
+  <li><strong>Committed build output.</strong> <code>node_modules/</code>, <code>dist/</code>, <code>.next/</code> and similar directories checked into the repository.</li>
+  <li><strong>Unsafe HTML and size.</strong> <code>dangerouslySetInnerHTML</code>, direct <code>innerHTML</code> assignment, <code>eval</code>, or a sampled source file over 900 lines.</li>
+</ul>
+
+<h2>What you should still check yourself</h2>
+<p>A clean scan is a reason to look less urgently, not a reason to stop. Before you quote on maintenance or a takeover, confirm that a fresh clone builds: read the README, run the install and build scripts on a machine that is not the original developer's, and open the app. Then read the two or three largest files. If nobody can explain them, that is the risk, whatever the score says.</p>
+<p>Ask who holds the hosting, database and domain accounts. A repository can be tidy and still be impossible to operate if the infrastructure lives in someone else's personal account.</p>
+
+<h2>What a scan cannot tell you</h2>
+<p>Slopcheck samples up to 40 files, 80 KB each and 600 KB in total, from the default branch. A problem outside that sample is a problem it will miss. It does not run the code, test authentication or authorisation, probe for vulnerabilities, scan dependencies, check licensing or read git history. It cannot tell you whether the app is correct, safe or worth buying.</p>
+
+<h2>Run it on the repository you are about to inherit</h2>
+<p>Paste a public <code>owner/repository</code> into the scanner on the home page. It runs in your browser, needs no account, and stores nothing. If the repository is private, the scan cannot reach it &mdash; export it, or ask the owner to make a copy public for the check.</p>
+  </section>
+
+  <section class="block wrap narrow">
+    <h2>Questions this page gets</h2>
+    <div class="faq">
+      <article>
+        <h3>Is a codebase risk check the same as a security audit?</h3>
+        <p>No. Slopcheck is a heuristic scan of a file sample. It does not run the app, test authentication, probe for vulnerabilities or scan dependencies. A security audit is a separate, deeper engagement.</p>
+      </article>
+      <article>
+        <h3>Does Slopcheck store my repository or scan results?</h3>
+        <p>No. The scan runs in your browser and reads files through GitHub's public API. Nothing is uploaded to Slopcheck and no account is required. A shared link simply re-runs a fresh scan.</p>
+      </article>
+      <article>
+        <h3>How many files does it read?</h3>
+        <p>At most 40 files, up to 80 KB each and 600 KB in total, from the default branch. Problems outside that sample will be missed, which is why a clean result is not an assurance.</p>
+      </article>
+    </div>
+
+    <div class="related">
+      <h2>Keep reading</h2>
+      <ul>
+        <li><a href="/">Slopcheck home and scanner</a></li>
+        <li><a href="/ai-code-review/">AI code review: what to check</a></li>
+        <li><a href="/technical-due-diligence/">Technical due diligence on an inherited codebase</a></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap site-inner">
+    <p>Slopcheck is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
+    <p class="muted">The free scan runs in your browser. The paid report is generated automatically; the human review is done by a person.</p>
+  </div>
+</footer>
+</body>
+</html>
