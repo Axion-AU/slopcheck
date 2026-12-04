@@ -448,3 +448,20 @@ footer a { color: var(--body); }
   .report, .offers, .btn { display: none !important; }
 }
 
+
+/* CI snippet */
+.snippet {
+  background: #0b1017;
+  border: 1px solid var(--line, #1f2937);
+  border-radius: 10px;
+  padding: 1rem 1.1rem;
+  overflow-x: auto;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: .82rem;
+  line-height: 1.6;
+  color: #c8d3de;
+  max-width: 46rem;
+  margin: 0 0 .8rem;
+}
+.snippet code { background: none; border: 0; padding: 0; color: inherit; }
+.snippet-note { color: var(--muted, #93a1b1); font-size: .9rem; }

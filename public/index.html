@@ -173,6 +173,33 @@
     </p>
   </section>
 
+  <section id="ci" class="block wrap">
+    <p class="eyebrow">For teams</p>
+    <h2>Run it on every pull request</h2>
+    <p class="section-lede">
+      The same analysis is a free GitHub Action. It scans the checkout, comments the score
+      and the findings on the pull request, and only fails the build if you ask it to.
+      It updates its own comment instead of adding a new one, so the thread stays readable.
+    </p>
+    <pre class="snippet"><code>name: Slopcheck
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  slopcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Axion-AU/slopcheck-action@v1
+        with:
+          threshold: 70</code></pre>
+    <p class="snippet-note">
+      MIT licensed, no dependencies, no network calls from the analysis.
+      <a href="https://github.com/Axion-AU/slopcheck-action">Read the README or install it</a>.
+    </p>
+  </section>
+
   <section id="report" class="block wrap">
     <p class="eyebrow">Paid next step</p>
     <h2>If you need this in writing</h2>
