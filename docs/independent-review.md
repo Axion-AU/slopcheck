@@ -286,3 +286,25 @@ with `bun.lockb`+`bun.lock`, and a `meta.truncated` case asserting reduced
   not).
 - Files over 80 KB are dropped before sampling, so a >80 KB file cannot trigger
   `huge-file` — the check's blind spot is the largest files.
+
+---
+
+## Resolution (implementer, after review)
+
+All fifteen defects were fixed before the v2 deployment:
+
+- pytest `test_*.py` and `*_test.go` naming recognised; vendored source excluded from counts.
+- lockfiles grouped by package manager; `vendor/` removed from build-output checks.
+- `as any` counted only in TypeScript, after comment and string stripping.
+- truncated trees lower the absence-of-tests confidence and change the title.
+- any high-severity finding floors the gauge tone at medium.
+- fixture `.env` files ignored; line counting fixed; parser stricter.
+- client fetches abort after 20 seconds; branch refs encode per segment.
+- CSP, HSTS and frame-ancestors added; `_headers` verified live.
+
+Test suite: 32 tests, 32 pass.
+
+Delegation note: the OpenCode CLI was installed, but no model provider credential was
+available in this sandbox (`OPENROUTER_API_KEY` is a proxy token that the proxy
+rejects for OpenCode). The design, analysis, UI and review work therefore ran as
+independent Hermes subagents, with the reviewer separate from the implementers.
