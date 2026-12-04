@@ -320,3 +320,109 @@ test("analyse tolerates missing or hostile input", () => {
     assert.equal(result.score, 0);
   }
 });
+
+/* Regressions from independent review ------------------------------- */
+
+test("pytest test_*.py naming counts as tests", () => {
+  const paths = ["pyproject.toml", "app/main.py", "test_app.py"];
+  const result = analyse({ paths, files: filesWith(paths) });
+  assert.ok(!ids(result).includes("no-tests"));
+  assert.equal(result.coverage.testFiles, 1);
+  assert.equal(result.coverage.sourceFiles, 1);
+
+  const nested = analyse({
+    paths: ["app/main.py", "app/test_views.py"],
+    files: filesWith(["app/main.py", "app/test_views.py"]),
+  });
+  assert.ok(!ids(nested).includes("no-tests"));
+});
+
+test("committed dependencies do not inflate the source count", () => {
+  const paths = [
+    "package.json",
+    "src/a.ts",
+    "test/one.test.js",
+    "test/two.test.js",
+    ...Array.from({ length: 30 }, (_, index) => `node_modules/pkg${index}/index.js`),
+  ];
+  const result = analyse({ paths, files: filesWith(paths) });
+  assert.equal(result.coverage.sourceFiles, 1);
+  assert.ok(!ids(result).includes("thin-tests"));
+});
+
+test("Go vendor directories are not treated as committed build output", () => {
+  const paths = ["go.mod", "main.go", "vendor/github.com/x/y.go"];
+  const result = analyse({ paths, files: filesWith(paths) });
+  assert.ok(!ids(result).includes("committed-build"));
+});
+
+test("two Bun lockfile formats count as one package manager", () => {
+  const paths = ["package.json", "bun.lockb", "bun.lock"];
+  const result = analyse({ paths, files: filesWith(paths) });
+  assert.ok(!ids(result).includes("mixed-lockfiles"));
+});
+
+test("a high-severity finding cannot render an ok tone", () => {
+  const paths = ["package.json", "package-lock.json", "src/config.js", "test/a.test.js"];
+  const result = analyse({
+    paths,
+    files: {
+      ...filesWith(paths),
+      "src/config.js": 'const apiKey = "sk-live-abcdefghijklmnopqrstuvwx";\n',
+    },
+  });
+  assert.equal(result.grade.label, "Ship with fixes");
+  assert.equal(result.grade.tone, "medium");
+});
+
+test("as any in comments, strings and JavaScript is not a TypeScript escape", () => {
+  const paths = ["package.json", "test/a.test.js", "src/a.ts", "src/b.js"];
+  const result = analyse({
+    paths,
+    files: {
+      ...filesWith(paths),
+      "src/a.ts": '// treat it as any value\nconst s = "as any";\n',
+      "src/b.js": "const x = y as any;\n",
+    },
+  });
+  assert.ok(!ids(result).includes("type-escapes"));
+});
+
+test("a truncated tree lowers the confidence of the absence of tests", () => {
+  const paths = ["package.json", "src/a.ts"];
+  const result = analyse({
+    meta: { truncated: true },
+    paths,
+    files: filesWith(paths),
+  });
+  const finding = result.findings.find((item) => item.id === "no-tests");
+  assert.ok(finding);
+  assert.equal(finding.confidence, "low");
+  assert.match(finding.limitation, /truncated/i);
+});
+
+test("fixture .env files are not high-severity committed credentials", () => {
+  const paths = ["package.json", "test/fixtures/.env", "test/a.test.js"];
+  const result = analyse({ paths, files: filesWith(paths) });
+  assert.ok(!ids(result).includes("committed-env"));
+});
+
+test("huge-file counts logical lines regardless of trailing newline", () => {
+  const paths = ["package.json", "src/big.ts", "test/a.test.js"];
+  const exact = analyse({
+    paths,
+    files: { ...filesWith(paths), "src/big.ts": "x\n".repeat(900) },
+  });
+  assert.ok(!ids(exact).includes("huge-file"));
+
+  const over = analyse({
+    paths,
+    files: { ...filesWith(paths), "src/big.ts": "x\n".repeat(901) },
+  });
+  assert.ok(ids(over).includes("huge-file"));
+});
+
+test("parseRepo rejects owners or repos starting with a dash or dot", () => {
+  assert.equal(parseRepo("-bad/repo"), null);
+  assert.equal(parseRepo("owner/.hidden"), null);
+});

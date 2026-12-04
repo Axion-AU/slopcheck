@@ -1,4 +1,6 @@
-import { parseRepo, pickFiles, analyse, gradeFor } from '../src/analysis.js';
+// The engine's source of truth is src/analysis.js; scripts/build.mjs copies it
+// next to this file so the deployed public/ directory is self-contained.
+import { parseRepo, pickFiles, analyse, gradeFor } from './analysis.js';
 
 const API_ROOT = 'https://api.github.com';
 const RAW_ROOT = 'https://raw.githubusercontent.com';
@@ -88,6 +90,11 @@ function setBusy(isBusy) {
 
 function numberOr(value, fallback) {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function capitalise(value) {
+  const text = copyText(value);
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
 }
 
 function formatGrade(grade) {
@@ -195,14 +202,23 @@ function errorFromResponse(response, body) {
 }
 
 async function getJson(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
   let response;
   try {
-    response = await fetch(url, { headers: { Accept: 'application/vnd.github+json' } });
-  } catch {
+    response = await fetch(url, {
+      headers: { Accept: 'application/vnd.github+json' },
+      signal: controller.signal,
+    });
+  } catch (error) {
     throw new ScanError(
-      'Could not reach GitHub',
-      'The request failed before a response arrived. Check your connection and try again.'
+      error && error.name === 'AbortError' ? 'GitHub did not respond' : 'Could not reach GitHub',
+      error && error.name === 'AbortError'
+        ? 'The request took longer than 20 seconds. Try again, or try a smaller repository.'
+        : 'The request failed before a response arrived. Check your connection and try again.'
     );
+  } finally {
+    clearTimeout(timer);
   }
   const body = await response.json().catch(() => null);
   if (!response.ok) throw errorFromResponse(response, body);
@@ -214,7 +230,11 @@ async function getRepoMeta(owner, repo) {
 }
 
 async function getTree(owner, repo, branch) {
-  const ref = encodeURIComponent(branch || 'HEAD');
+  // A ref can contain slashes (feature/x); encode each segment, not the slash.
+  const ref = String(branch || 'HEAD')
+    .split('/')
+    .map(encodeURIComponent)
+    .join('/');
   return getJson(`${API_ROOT}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${ref}?recursive=1`);
 }
 
@@ -222,14 +242,18 @@ async function fetchRawFile(owner, repo, branch, path) {
   const safePath = String(path).split('/').map(encodeURIComponent).join('/');
   const safeBranch = String(branch || 'HEAD').split('/').map(encodeURIComponent).join('/');
   const url = `${RAW_ROOT}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${safeBranch}/${safePath}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
   try {
-    const response = await fetch(url, { cache: 'no-store' });
+    const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
     if (!response.ok) return null;
     const buffer = await response.arrayBuffer();
     if (buffer.byteLength === 0 || buffer.byteLength > MAX_FILE_BYTES) return null;
     return { path, bytes: buffer.byteLength, text: new TextDecoder('utf-8').decode(buffer) };
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -310,7 +334,7 @@ function evidenceNode(evidence, owner, repo, branch) {
     list.append(item);
   }
   if (list.children.length === 0) {
-    return el('span', 'evidence-empty', 'This finding is an absence, so there is no file to cite.');
+    return el('span', 'evidence-empty', 'No individual file. This finding is about the repository as a whole.');
   }
   return list;
 }
@@ -358,7 +382,7 @@ function renderFindings(findings, owner, repo, branch) {
     description.append(
       findingRow('What was checked', copyText(finding && finding.checked, 'Not stated.')),
       findingRow('Why it matters', copyText(finding && finding.why, 'Not stated.')),
-      findingRow('Confidence', copyText(finding && finding.confidence, 'Unknown')),
+      findingRow('Confidence', capitalise(finding && finding.confidence) || 'Unknown'),
       findingRow('Limitation', copyText(finding && finding.limitation, 'Not stated.')),
       findingRow('Evidence', evidenceNode(finding && finding.evidence, owner, repo, branch))
     );

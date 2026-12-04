@@ -1,0 +1,38 @@
+# Slopcheck
+
+Slopcheck is a free, browser-only risk scan for fast-built web applications. It
+reads a public GitHub repository and reports structural problems that make a
+codebase expensive to own.
+
+URL: https://slopcheck.axionventures.com.au/
+
+## What it checks
+
+- whether test files exist, and whether tests are sparse against the source count
+- TypeScript suppression markers, `as any` casts, and strict mode in tsconfig
+- committed `.env` files and key-shaped strings in sampled source files
+- committed `node_modules/`, `dist/`, `build/`, `.next/` and `coverage/` directories
+- a `package.json` without a lockfile, or lockfiles from more than one package manager
+- `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`,
+  `document.write`, `eval` and `new Function`
+- sampled source files over 900 lines
+
+## What it does not do
+
+It is a heuristic scan, not a security audit or a code review. It reads at most
+40 files, 80 KB each and 600 KB in total, from the default branch. It does not
+run the code, test authentication, scan dependencies for vulnerabilities, check
+licensing or read git history. Every finding states what was checked, why it
+matters, its confidence and its limitation.
+
+## Who it is for
+
+A technical lead or agency principal who has inherited an AI-assisted codebase
+and needs a fast, checkable read on its structural risk before quoting for
+maintenance or a rebuild.
+
+## Paid product
+
+An automated written report at A$79 (inc GST) is in preparation: every finding
+in plain English, a remediation order and effort estimates, delivered by email.
+A human review at A$490 is available now.

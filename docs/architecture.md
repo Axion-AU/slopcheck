@@ -69,17 +69,20 @@ Kept, because each is a direct observation with a stated consequence:
 
 | id | observation |
 |---|---|
-| no-tests | no test files and no real test script |
-| thin-tests | fewer than 3 test files against >15 source files |
-| type-escapes | `@ts-ignore` / `@ts-expect-error` / `as any` count |
+| no-tests | no test files in the tree; covers `tests/`, `__tests__/`, `.test.`/`.spec.`, `test_*.py` and `*_test.{py,go,rb,rs}` |
+| thin-tests | fewer than 3 test files against more than 15 non-test, non-vendored source files |
+| type-escapes | `@ts-ignore` / `@ts-expect-error` / `as any` count in TypeScript files, comments and strings excluded for `as any` |
 | strict-off | `tsconfig.compilerOptions.strict` absent or false |
-| committed-env | a real `.env*` file in the tree |
-| secret-pattern | key-shaped string in a sampled non-doc file |
-| committed-build | `node_modules/`, `dist/`, `build/`, `.next/` etc. in the tree |
+| committed-env | a real `.env*` file in the application tree, excluding examples and test fixtures |
+| secret-pattern | key-shaped string in a sampled non-documentation file |
+| committed-build | `node_modules/`, `dist/`, `build/`, `.next/` or `coverage/` in the tree; `vendor/` is not flagged |
 | no-lockfile | package.json present, no lockfile |
-| mixed-lockfiles | more than one package manager lockfile |
-| unsafe-html | `dangerouslySetInnerHTML`, `.innerHTML =`, `eval(`, `new Function(` |
-| huge-file | a sampled source file over 900 lines |
+| mixed-lockfiles | lockfiles from more than one package manager |
+| unsafe-html | `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`, `document.write`, `eval(`, `new Function(` |
+| huge-file | a sampled source file over 900 logical lines |
+
+A high-severity finding floors the gauge tone at `medium`, so a committed
+credential can never render a green ring.
 
 Removed from v1 as indefensible or noise: placeholder-string counting (matched
 identifiers, not user-facing copy), TODO density (no relationship to risk

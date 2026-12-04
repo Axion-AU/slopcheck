@@ -184,7 +184,7 @@ h1 span { color: #93a2b3; }
 .score small { color: var(--muted); font-family: var(--mono); font-size: 0.8rem; align-self: flex-end; margin-bottom: 0.75rem; }
 
 .repo-line { margin: 0 0 0.5rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.55rem; }
-.repo-line a { color: var(--text); font-family: var(--mono); font-size: 0.9rem; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.repo-line a { color: var(--text); font-family: var(--mono); font-size: 0.9rem; text-decoration-color: var(--line); text-underline-offset: 3px; overflow-wrap: anywhere; }
 .repo-line a:hover { color: var(--accent); }
 .repo-note { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fine); }
 
@@ -252,7 +252,7 @@ h1 span { color: #93a2b3; }
 .finding.low { border-left-color: var(--low); }
 
 .finding-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.55rem; margin-bottom: 0.8rem; }
-.finding-head h3 { margin: 0; font-size: 1.03rem; letter-spacing: -0.01em; flex: 1 1 14rem; }
+.finding-head h3 { margin: 0; font-size: 1.03rem; letter-spacing: -0.01em; flex: 1 1 14rem; overflow-wrap: anywhere; }
 .sev {
   display: inline-flex; align-items: center; gap: 0.38rem;
   font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.09em;
@@ -276,7 +276,7 @@ h1 span { color: #93a2b3; }
   gap: 0.35rem; margin: 0; padding: 0;
 }
 .finding .evidence-list a {
-  display: inline-block;
+  display: inline-block; max-width: 100%; overflow-wrap: anywhere;
   font-family: var(--mono); font-size: 0.77rem; color: #d6e2ec;
   background: #0a1017; border: 1px solid var(--line-soft);
   border-radius: 5px; padding: 0.14rem 0.45rem; text-decoration: none;
@@ -381,19 +381,49 @@ footer a { color: var(--body); }
   .progress::before { opacity: 1; }
 }
 
-/* print: the artefact Priya forwards */
+/* print: the result is often forwarded as a PDF */
 @media print {
-  :root { --ink: #fff; --panel: #fff; --panel-2: #fff; --text: #000; --body: #111; --muted: #333; --fine: #444; --line: #bbb; --line-soft: #ccc; }
-  body { background: #fff !important; color: #000; font-size: 11pt; }
-  header.site, nav, .scanbar, .hint, .share, .result-cta, #report, #how, .skip, .btn { display: none !important; }
+  :root {
+    --ink: #ffffff;
+    --panel: #ffffff;
+    --panel-2: #ffffff;
+    --line: #b9b9b9;
+    --line-soft: #cccccc;
+    --text: #111111;
+    --body: #222222;
+    --muted: #333333;
+    --fine: #444444;
+    --accent: #0b5f55;
+    --accent-ink: #ffffff;
+  }
+  body { background: #ffffff; color: #111111; font-size: 11pt; }
+  .skip, header.site, #how, #report, .share, .result-cta, .hero .scanbar,
+  .hero .hint, .hero .eyebrow, .progress, .notice, footer .muted { display: none !important; }
+  .hero { padding: 0 0 0.5rem; }
+  .hero h1 { font-size: 20pt; color: #111111; }
+  .hero h1 span, .lede { color: #222222; }
+  .hero .lede { font-size: 10pt; margin-bottom: 0.5rem; }
   .result { padding: 0; }
-  .scorecard, .finding { border: 1px solid #999; background: #fff; break-inside: avoid; }
+  .scorecard, .finding, .clean {
+    background: #ffffff !important;
+    border: 1px solid #999999;
+    break-inside: avoid;
+  }
+  .scorecard { grid-template-columns: 120px 1fr; padding: 0.8rem; gap: 1rem; }
+  .gauge { width: 104px; height: 104px; }
+  .gauge .track { stroke: #dddddd; }
+  #score-value { color: #111111; font-size: 1.8rem; }
+  .score small, .grade-label, .coverage, .score-note, .repo-note,
+  .sample-note, .findings-head p, .finding dt, .finding dd { color: #222222; }
   .finding { border-left-width: 4px; }
-  .finding .evidence-list a { color: #000; border: 0; padding: 0; text-decoration: underline; }
-  .finding .evidence-list a::after { content: " (" attr(href) ")"; font-size: 8pt; word-break: break-all; }
-  .gauge { display: none; }
-  .scorecard { grid-template-columns: 1fr; text-align: left; }
-  .verdict { text-align: left; }
-  .repo-line, .grade-line, .tally { justify-content: flex-start; }
-  a { color: #000; }
+  .finding .evidence-list a {
+    background: #ffffff; border: 0; padding: 0; color: #111111;
+    text-decoration: underline;
+  }
+  .findings-head { margin-top: 1rem; }
+  .block { border-top: 1px solid #cccccc; padding: 0.8rem 0; }
+  a { color: #111111; }
+  .evidence-list a::after { content: " (" attr(href) ")"; font-size: 8pt; color: #444444; word-break: break-all; }
+  .report, .offers, .btn { display: none !important; }
 }
+

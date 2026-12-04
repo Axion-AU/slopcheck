@@ -1,4 +1,4 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
@@ -76,7 +76,7 @@
         </p>
         <p class="grade-line"><span class="grade-label">Risk grade</span> <strong id="grade-value">-</strong></p>
         <p class="summary" id="summary"></p>
-        <ul class="tally" id="tally" aria-label="Findings by severity"></ul>
+        <ul class="tally" id="tally"></ul>
         <p class="coverage" id="coverage"></p>
       </div>
     </div>
@@ -97,7 +97,7 @@
     </p>
 
     <div class="share" id="share" hidden>
-      <label for="share-link">Link to this scan</label>
+      <label for="share-link">Link to a fresh scan of this repo</label>
       <div class="share-row">
         <input id="share-link" type="text" readonly aria-describedby="copy-status">
         <button type="button" id="copy-btn">Copy link</button>
@@ -125,8 +125,8 @@
         <p>No test files, or no real test script, or a token number of tests against a large source tree.</p>
       </article>
       <article>
-        <h3>Type and lint escapes</h3>
-        <p><code>@ts-ignore</code>, <code>@ts-expect-error</code> and <code>as any</code> counts, plus a <code>tsconfig</code> with strict mode off.</p>
+        <h3>Type escapes</h3>
+        <p><code>@ts-ignore</code> and <code>@ts-expect-error</code> markers, <code>as any</code> casts in TypeScript files, and a <code>tsconfig</code> with strict mode off.</p>
       </article>
       <article>
         <h3>Secrets and environment</h3>
@@ -162,6 +162,7 @@
       <li>It does not run the code, test authentication or authorisation, or probe for vulnerabilities.</li>
       <li>It does not scan dependencies for known issues, check licensing, or read git history.</li>
       <li>It reads at most 40 files, up to 80 KB each and 600 KB in total, so it will miss problems outside that sample.</li>
+      <li>It scans the current default branch. A shared link runs a fresh scan, so a repo that changes will not show the same result twice.</li>
       <li>It cannot read private repositories or repositories it is not allowed to see.</li>
       <li>The score is a weighted count of findings, capped at 100. Two codebases with the same score can carry different risk.</li>
       <li>A high score is a reason to look closely. A low score is a reason to look less urgently. Neither is an assurance.</li>

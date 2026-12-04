@@ -35,23 +35,28 @@ const PRIORITY = [
   ".gitignore",
 ];
 
-const BUILD_DIRS = ["node_modules", "dist", "build", ".next", "vendor", "coverage"];
+const BUILD_DIRS = ["node_modules", "dist", "build", ".next", "coverage"];
 
-const LOCKFILES = new Set([
-  "package-lock.json",
-  "npm-shrinkwrap.json",
-  "pnpm-lock.yaml",
-  "yarn.lock",
-  "bun.lockb",
-  "bun.lock",
-  "uv.lock",
-  "poetry.lock",
-  "Cargo.lock",
-  "go.sum",
+// Lockfiles grouped by the manager that owns them; two formats from one manager
+// are a migration, not a disagreement.
+const LOCKFILE_MANAGERS = new Map([
+  ["package-lock.json", "npm"],
+  ["npm-shrinkwrap.json", "npm"],
+  ["pnpm-lock.yaml", "pnpm"],
+  ["yarn.lock", "yarn"],
+  ["bun.lockb", "bun"],
+  ["bun.lock", "bun"],
+  ["uv.lock", "uv"],
+  ["poetry.lock", "poetry"],
+  ["Cargo.lock", "cargo"],
+  ["go.sum", "go"],
 ]);
 
 // A file is a test when it lives under a test directory or is named like one.
-const TEST_PATH = /(^|\/)(?:__tests__|tests?|spec)\/|\.(?:test|spec)\.[^./]+$|(^|\/)[^/]*_test\.(?:py|go|rb|rs)$/i;
+// Covers pytest's default test_*.py and unittest's test_*.py as well as Jest,
+// Vitest, Go, Ruby and Rust conventions.
+const TEST_PATH =
+  /(^|\/)(?:__tests__|tests?|spec|fixtures)\/|\.(?:test|spec)\.[^./]+$|(^|\/)(?:test_[^/]+\.py|[^/]*_test\.(?:py|go|rb|rs))$/i;
 
 /* ------------------------------------------------------------------ */
 /* Repository input                                                    */
@@ -76,7 +81,7 @@ export function parseRepo(input) {
   const owner = parts[0];
   const repo = parts[1];
   if (owner === "." || owner === ".." || repo === "." || repo === "..") return null;
-  if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repo)) return null;
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(owner) || !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(repo)) return null;
 
   return { owner, repo };
 }
@@ -198,8 +203,31 @@ function severityRank(severity) {
   return severity === "high" ? 3 : severity === "medium" ? 2 : 1;
 }
 
+/**
+ * Remove comments and string/template literals so a count of code constructs
+ * does not include prose or example text.
+ */
+function stripCommentsAndStrings(text) {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/(^|[^:])\/\/[^\n]*/g, "$1 ")
+    .replace(/`(?:\\[\s\S]|[^`\\])*`/g, "``")
+    .replace(/"(?:\\[\s\S]|[^"\\\n])*"/g, '""')
+    .replace(/'(?:\\[\s\S]|[^'\\\n])*'/g, "''");
+}
+
+function isTypeScript(path) {
+  return /\.(?:ts|tsx|mts|cts)$/i.test(path);
+}
+
 function uniq(list) {
   return [...new Set(list)];
+}
+
+function joinWords(words) {
+  if (words.length <= 1) return words[0] || "";
+  if (words.length === 2) return `${words[0]} and ${words[1]}`;
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -260,7 +288,12 @@ export function analyse(input) {
 
   const sourceEntries = fileEntries.filter(([path]) => isSource(path));
   const sourceText = sourceEntries.map(([, text]) => text).join("\n");
-  const sourcePaths = allPaths.filter((path) => isSource(path) && !TEST_PATH.test(path));
+  const sourcePaths = allPaths.filter(
+    (path) =>
+      isSource(path) &&
+      !TEST_PATH.test(path) &&
+      !path.split("/").some((segment) => BUILD_DIRS.includes(segment.toLowerCase()))
+  );
   const sourceCount = sourcePaths.length;
 
   const testFiles = allPaths.filter((p) => TEST_PATH.test(p));
@@ -293,19 +326,21 @@ export function analyse(input) {
 
   /* 1. no-tests ---------------------------------------------------- */
   if (testFiles.length === 0) {
+    const truncated = !!(meta && meta.truncated);
     push({
       id: "no-tests",
       severity: "high",
       points: 16,
-      title: "No test files in the repository",
+      title: truncated ? "No test files in the visible tree" : "No test files in the repository",
       checked:
-        "Looked for test files in the file tree and a real test script in package.json.",
+        "Looked for test files across the whole file tree and for a real test script in package.json.",
       why: hasRealTestScript
         ? "A test script is declared, but there are no test files for it to run. Every change is still verified by clicking, not by the suite."
         : "Without tests, every change is verified by clicking. Regressions reach customers and each fix risks another.",
-      confidence: "high",
-      limitation:
-        "Presence only. A test directory or script does not prove the tests assert anything, and tests may live outside the sampled tree.",
+      confidence: truncated ? "low" : "high",
+      limitation: truncated
+        ? "GitHub truncated the tree listing, so test files may exist outside the visible tree. This absence is not established."
+        : "Presence only. A test file or test script does not prove the tests assert anything, and a test convention this scan does not recognise (for example a custom script) will look like an absence.",
       evidence: testFiles.slice(0, 5),
     });
   }
@@ -328,8 +363,13 @@ export function analyse(input) {
   }
 
   /* 3. type-escapes ------------------------------------------------ */
-  const tsEscapes = countMatches(sourceText, /@ts-(?:ignore|expect-error)\b/g);
-  const asAny = countMatches(sourceText, /\bas\s+any\b/g);
+  const tsEntries = sourceEntries.filter(([path]) => isTypeScript(path));
+  const tsRawText = tsEntries.map(([, text]) => text).join("\n");
+  const tsText = tsEntries.map(([, text]) => stripCommentsAndStrings(text)).join("\n");
+  // @ts-ignore only works inside a comment, so it is counted in raw text;
+  // `as any` is a code construct and is counted after comments/strings go.
+  const tsEscapes = countMatches(tsRawText, /@ts-(?:ignore|expect-error)\b/g);
+  const asAny = countMatches(tsText, /\bas\s+any\b/g);
   const escapeCount = tsEscapes + asAny;
   if (escapeCount > 0) {
     const points = escapeCount >= 15 ? 10 : escapeCount >= 4 ? 6 : 3;
@@ -343,9 +383,9 @@ export function analyse(input) {
       why: `${tsEscapes} suppression marker${tsEscapes === 1 ? "" : "s"} and ${asAny} \`as any\` cast${asAny === 1 ? "" : "s"} in the sample. Each one is a place where the compiler was silenced instead of the type being fixed.`,
       confidence: "high",
       limitation:
-        "Counts the sampled files only. A marker in an unsampled file is invisible, and one suppression can be entirely reasonable.",
-      evidence: sourceEntries
-        .filter(([, text]) => /@ts-(?:ignore|expect-error)\b|\bas\s+any\b/.test(text))
+        "Counts TypeScript files in the 40-file sample, after removing comments and string literals. A marker in an unsampled file is invisible, and one suppression can be entirely reasonable.",
+      evidence: tsEntries
+        .filter(([, text]) => /@ts-(?:ignore|expect-error)\b|\bas\s+any\b/.test(stripCommentsAndStrings(text)))
         .map(([path]) => path)
         .slice(0, 5),
     });
@@ -379,7 +419,9 @@ export function analyse(input) {
   const envFiles = allPaths.filter((path) => {
     const base = basename(path);
     if (!/^\.env(?:\.|$)/i.test(base)) return false;
-    return !/\.(?:example|sample|template|dist)$/i.test(base);
+    if (/\.(?:example|sample|template|dist)$/i.test(base)) return false;
+    // A fixture .env is test data, not a credential in the application tree.
+    return !/(^|\/)(?:test|tests|__tests__|spec|fixtures)\//i.test(path);
   });
   if (envFiles.length > 0) {
     push({
@@ -454,18 +496,18 @@ export function analyse(input) {
       points: 8,
       title: "Build output or dependencies are committed",
       checked:
-        "Looked in the tree for node_modules/, dist/, build/, .next/, vendor/ and coverage/ directories.",
+        "Looked in the tree for node_modules/, dist/, build/, .next/ and coverage/ directories.",
       why: "Generated files and installed packages belong in .gitignore. Committed build output drifts from source and makes review unreliable.",
       confidence: "medium",
       limitation:
-        "Directory-name match only. A source folder that happens to be called build would look identical, and the files themselves were not compared to source.",
+        "Directory-name match only. A source folder that happens to be called build would look identical, and the files themselves were not compared to source. Go and PHP vendor/ directories are not flagged: they are a legitimate way to pin dependencies.",
       evidence: uniq([...buildHits.values()]).slice(0, 5),
     });
   }
 
   /* 8. no-lockfile ------------------------------------------------- */
   const packagePaths = allPaths.filter((p) => basename(p) === "package.json");
-  const lockfilePaths = allPaths.filter((p) => LOCKFILES.has(basename(p)));
+  const lockfilePaths = allPaths.filter((p) => LOCKFILE_MANAGERS.has(basename(p)));
   if (packagePaths.length > 0 && lockfilePaths.length === 0) {
     push({
       id: "no-lockfile",
@@ -483,25 +525,25 @@ export function analyse(input) {
   }
 
   /* 9. mixed-lockfiles --------------------------------------------- */
-  const lockfileKinds = uniq(lockfilePaths.map((p) => basename(p)));
-  if (lockfileKinds.length > 1) {
+  const lockfileManagers = uniq(lockfilePaths.map((p) => LOCKFILE_MANAGERS.get(basename(p))));
+  if (lockfileManagers.length > 1) {
     push({
       id: "mixed-lockfiles",
       severity: "low",
       points: 3,
       title: "More than one package manager lockfile",
       checked:
-        "Collected lockfile names in the tree and counted distinct package managers.",
-      why: "Mixed lockfiles mean the team is not agreed on the toolchain. Clean installs are not reproducible.",
+        "Collected lockfile names in the tree and grouped them by the package manager that owns them.",
+      why: `Lockfiles for ${joinWords(lockfileManagers)} are present. Mixed lockfiles mean the team is not agreed on the toolchain, and a clean install is not reproducible.`,
       confidence: "high",
       limitation:
-        "Two lockfiles can be a deliberate migration in progress; the tree cannot say which one is current.",
+        "Two managers can be a deliberate migration in progress; the tree cannot say which one is current.",
       evidence: lockfilePaths.slice(0, 5),
     });
   }
 
   /* 10. unsafe-html ------------------------------------------------ */
-  const unsafePattern = /dangerouslySetInnerHTML|\.innerHTML\s*=|(?:^|[^.\w])eval\(|new Function\(/g;
+  const unsafePattern = /dangerouslySetInnerHTML|\.(?:inner|outer)HTML\s*=|insertAdjacentHTML\s*\(|document\.write\s*\(|(?:^|[^.\w])eval\(|new Function\(/g;
   const unsafeCount = countMatches(sourceText, unsafePattern);
   if (unsafeCount > 0) {
     push({
@@ -517,7 +559,7 @@ export function analyse(input) {
         "Matches syntax, not data flow. The value may be a constant or already sanitised, and code in unsampled files is not seen.",
       evidence: sourceEntries
         .filter(([, text]) => {
-          const re = /dangerouslySetInnerHTML|\.innerHTML\s*=|(?:^|[^.\w])eval\(|new Function\(/;
+          const re = /dangerouslySetInnerHTML|\.(?:inner|outer)HTML\s*=|insertAdjacentHTML\s*\(|document\.write\s*\(|(?:^|[^.\w])eval\(|new Function\(/;
           return re.test(text);
         })
         .map(([path]) => path)
@@ -526,8 +568,12 @@ export function analyse(input) {
   }
 
   /* 11. huge-file -------------------------------------------------- */
+  const lineCount = (text) => {
+    const normalized = text.endsWith("\n") ? text.slice(0, -1) : text;
+    return normalized.split("\n").length;
+  };
   const hugeFiles = sourceEntries
-    .filter(([, text]) => text.split("\n").length > 900)
+    .filter(([, text]) => lineCount(text) > 900)
     .map(([path]) => path);
   if (hugeFiles.length > 0) {
     push({
@@ -553,6 +599,12 @@ export function analyse(input) {
 
   const total = findings.reduce((sum, finding) => sum + finding.points, 0);
   const score = Math.min(100, total);
+  const grade = gradeFor(score);
+
+  // A green ring over a committed credential is indefensible. Any high-severity
+  // finding floors the tone at "medium", whatever the weighted total says.
+  const hasHigh = findings.some((finding) => finding.severity === "high");
+  const gatedGrade = hasHigh && grade.tone === "ok" ? { ...grade, tone: "medium" } : grade;
 
   const coverage = {
     sampledFiles: fileEntries.length,
@@ -566,7 +618,7 @@ export function analyse(input) {
   return {
     findings,
     score,
-    grade: gradeFor(score),
+    grade: gatedGrade,
     coverage,
   };
 }
