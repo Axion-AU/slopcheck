@@ -7,6 +7,13 @@ finding, and states what each check can and cannot establish.
 
 Live: https://slopcheck.axionventures.com.au/
 
+## Two repositories
+
+Most fast-built apps are split in two: a front end and a back end, or an app and its API. The
+scan takes an optional second repository and reads both as one codebase, the second namespace
+under its own name, so two `package.json` files or two `.env` files cannot collapse into one
+entry. The 40-file sample is split between them rather than taken from the first.
+
 ## What it checks
 
 Eleven checks, each tied to a direct observation:

@@ -51,9 +51,16 @@
       <span class="prefix" aria-hidden="true">github.com/</span>
       <input id="repo-input" name="repo" type="text" placeholder="owner/repository" spellcheck="false" autocapitalize="off" autocorrect="off" required aria-describedby="scan-hint">
       <button type="submit" id="scan-btn">Scan repo</button>
+      <div class="scanbar second">
+        <label class="sr-only" for="repo-input-2">Second public GitHub repository, optional</label>
+        <span class="prefix" aria-hidden="true">github.com/</span>
+        <input id="repo-input-2" name="repo2" type="text" placeholder="second repository (optional)" spellcheck="false" autocapitalize="off" autocorrect="off">
+      </div>
     </form>
     <p class="hint" id="scan-hint">
       Public repositories only. Paste <code>owner/repository</code> or the full GitHub URL.
+      If the app is split across two repositories, add the second one and Slopcheck reads them as a
+      single codebase, the way a front end and a back end usually are.
     </p>
 
     <div id="progress" class="progress" role="status" aria-live="polite" hidden></div>

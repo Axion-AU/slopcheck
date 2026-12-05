@@ -11,6 +11,7 @@ const GAUGE_CIRCUMFERENCE = 2 * Math.PI * 52;
 
 const form = document.getElementById('scan-form');
 const input = document.getElementById('repo-input');
+const input2 = document.getElementById('repo-input-2');
 const button = document.getElementById('scan-btn');
 const progress = document.getElementById('progress');
 const errorBox = document.getElementById('error');
@@ -319,15 +320,16 @@ function findingRow(label, content) {
   return row;
 }
 
-function evidenceNode(evidence, owner, repo, branch) {
+function evidenceNode(evidence, resolve) {
   const items = Array.isArray(evidence) ? evidence : [];
   const list = el('ul', 'evidence-list');
   for (const raw of items) {
     const path = typeof raw === 'string' ? raw : raw && typeof raw.path === 'string' ? raw.path : '';
     if (!path) continue;
+    const where = resolve(path);
     const item = el('li');
     const link = el('a', null, path);
-    link.href = pathUrl(owner, repo, branch, path);
+    link.href = pathUrl(where.owner, where.repo, where.branch, where.path);
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     link.title = `Open ${path} on GitHub`;
@@ -340,7 +342,7 @@ function evidenceNode(evidence, owner, repo, branch) {
   return list;
 }
 
-function renderFindings(findings, owner, repo, branch) {
+function renderFindings(findings, resolve) {
   findingsWrap.replaceChildren();
   findingsTitle.textContent = findings.length > 0 ? `Findings (${findings.length})` : 'Findings';
 
@@ -385,25 +387,48 @@ function renderFindings(findings, owner, repo, branch) {
       findingRow('Why it matters', copyText(finding && finding.why, 'Not stated.')),
       findingRow('Confidence', capitalise(finding && finding.confidence) || 'Unknown'),
       findingRow('Limitation', copyText(finding && finding.limitation, 'Not stated.')),
-      findingRow('Evidence', evidenceNode(finding && finding.evidence, owner, repo, branch))
+      findingRow('Evidence', evidenceNode(finding && finding.evidence, resolve))
     );
     article.append(description);
     findingsWrap.append(article);
   });
 }
 
-function shareUrlFor(owner, repo) {
+function shareUrlFor(repos) {
+  const first = `${repos[0].parsed.owner}/${repos[0].parsed.repo}`;
   try {
     const url = new URL(window.location.href);
-    url.search = `?repo=${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+    const search = new URLSearchParams();
+    search.set('repo', first);
+    repos.slice(1).forEach((r) => search.append('repo2', `${r.parsed.owner}/${r.parsed.repo}`));
+    url.search = search.toString();
     url.hash = '';
     return url.toString();
   } catch {
-    return `?repo=${encodeURIComponent(`${owner}/${repo}`)}`;
+    return `?repo=${encodeURIComponent(first)}`;
   }
 }
 
-function renderResult({ meta, paths, files, analysis, parsed, bytesRead }) {
+function makeResolver(repos) {
+  const primary = repos[0];
+  const others = repos.slice(1);
+  return (path) => {
+    for (const r of others) {
+      const prefix = `${r.parsed.repo}/`;
+      if (path.startsWith(prefix)) {
+        return {
+          owner: r.parsed.owner,
+          repo: r.parsed.repo,
+          branch: r.branch,
+          path: path.slice(prefix.length),
+        };
+      }
+    }
+    return { owner: primary.parsed.owner, repo: primary.parsed.repo, branch: primary.branch, path };
+  };
+}
+
+function renderResult({ meta, paths, files, analysis, repos, bytesRead }) {
   const findings = Array.isArray(analysis && analysis.findings) ? analysis.findings : [];
   const counts = severityCounts(findings);
   const score = numberOr(analysis && analysis.score, 0);
@@ -415,26 +440,32 @@ function renderResult({ meta, paths, files, analysis, parsed, bytesRead }) {
         : null;
   const grade = formatGrade(gradeObject) || '-';
 
-  repoName.textContent = `${parsed.owner}/${parsed.repo}`;
-  repoLink.href = `https://github.com/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`;
+  const labels = repos.map((r) => `${r.parsed.owner}/${r.parsed.repo}`);
+  const primary = repos[0];
+
+  repoName.textContent = labels.join(' + ');
+  repoLink.href = `https://github.com/${encodeURIComponent(primary.parsed.owner)}/${encodeURIComponent(primary.parsed.repo)}`;
+  repoLink.title = labels.join(' + ');
   gradeValue.textContent = grade;
 
   renderGauge(score, gradeObject && gradeObject.tone);
   renderTally(counts);
 
   const gradeLine = copyText(gradeObject && gradeObject.line);
+  const scopeNote =
+    labels.length > 1 ? ` Two repositories were read as one codebase (${labels.join(' and ')}).` : '';
   const countsSentence =
     findings.length === 0
       ? 'No findings in the sampled files.'
       : `${findings.length} ${findings.length === 1 ? 'finding' : 'findings'} in the sampled files (${listSentence(counts)}), ordered from most to least serious.`;
-  summary.textContent = [gradeLine, countsSentence].filter(Boolean).join(' ');
+  summary.textContent = [gradeLine, countsSentence, scopeNote].filter(Boolean).join(' ');
 
   const totalPaths = Array.isArray(paths) ? paths.length : 0;
   coverage.textContent = coverageText(analysis && analysis.coverage, Object.keys(files).length, totalPaths, bytesRead);
 
-  renderFindings(findings, parsed.owner, parsed.repo, meta.default_branch || 'HEAD');
+  renderFindings(findings, makeResolver(repos));
 
-  const url = shareUrlFor(parsed.owner, parsed.repo);
+  const url = shareUrlFor(repos);
   shareLink.value = url;
   copyStatus.textContent = '';
   copyBtn.textContent = 'Copy link';
@@ -457,7 +488,49 @@ function renderResult({ meta, paths, files, analysis, parsed, bytesRead }) {
 
 /* main flow */
 
-async function runScan(rawInput) {
+const MAX_FILES_TOTAL = 40;
+
+async function readRepo(parsed, token) {
+  setProgress(`Contacting GitHub for ${parsed.repo}`);
+  const meta = await getRepoMeta(parsed.owner, parsed.repo);
+  if (token !== scanToken) return null;
+
+  const branch = meta && meta.default_branch ? meta.default_branch : 'HEAD';
+
+  setProgress(`Reading the file tree for ${parsed.repo}`);
+  const tree = await getTree(parsed.owner, parsed.repo, branch);
+  if (token !== scanToken) return null;
+
+  const entries = tree && Array.isArray(tree.tree) ? tree.tree : [];
+  const paths = entries
+    .filter((entry) => entry && entry.type === 'blob' && typeof entry.path === 'string')
+    .map((entry) => entry.path);
+
+  if (paths.length === 0) {
+    throw new ScanError(
+      `Repository ${parsed.owner}/${parsed.repo} is empty`,
+      'There are no files on its default branch, so there is nothing to scan.'
+    );
+  }
+
+  return { parsed, meta, tree, branch, paths };
+}
+
+/** Even share of the sample budget, with leftovers filling any shortfall. */
+function allocateSample(picks) {
+  const share = Math.ceil(MAX_FILES_TOTAL / picks.length);
+  const taken = picks.map((list) => list.slice(0, share));
+  let remaining = MAX_FILES_TOTAL - taken.reduce((n, list) => n + list.length, 0);
+  for (let i = 0; i < picks.length && remaining > 0; i += 1) {
+    if (picks[i].length <= taken[i].length) continue;
+    const extra = picks[i].slice(taken[i].length, taken[i].length + remaining);
+    taken[i] = taken[i].concat(extra);
+    remaining -= extra.length;
+  }
+  return taken;
+}
+
+async function runScan(rawInput, rawInput2) {
   if (scanning) return;
   clearError();
   result.hidden = true;
@@ -481,49 +554,85 @@ async function runScan(rawInput) {
     return;
   }
 
-  try {
-    setProgress('Contacting GitHub');
-    const meta = await getRepoMeta(parsed.owner, parsed.repo);
-    if (token !== scanToken) return;
-
-    const branch = meta && meta.default_branch ? meta.default_branch : 'HEAD';
-
-    setProgress('Reading the file tree');
-    const tree = await getTree(parsed.owner, parsed.repo, branch);
-    if (token !== scanToken) return;
-
-    const entries = tree && Array.isArray(tree.tree) ? tree.tree : [];
-    const paths = entries
-      .filter((entry) => entry && entry.type === 'blob' && typeof entry.path === 'string')
-      .map((entry) => entry.path);
-
-    if (paths.length === 0) {
-      throw new ScanError(
-        'Repository is empty',
-        'There are no files on the default branch, so there is nothing to scan.'
-      );
-    }
-
-    let chosen = [];
+  let parsedSecond = null;
+  const secondInput = String(rawInput2 || '').trim();
+  if (secondInput) {
     try {
-      chosen = typeof pickFiles === 'function' ? pickFiles(paths) : [];
+      parsedSecond = parseRepo(secondInput);
     } catch {
-      chosen = [];
+      parsedSecond = null;
     }
-    chosen = Array.isArray(chosen) ? chosen.filter((path) => typeof path === 'string' && path) : [];
+    if (!parsedSecond || !parsedSecond.owner) {
+      setBusy(false);
+      showError(
+        'The second repository does not look right',
+        'Leave it empty, or use owner/repository for the second one as well.'
+      );
+      if (input2) input2.focus();
+      return;
+    }
+    if (parsedSecond.owner === parsed.owner && parsedSecond.repo === parsed.repo) {
+      setBusy(false);
+      showError('The same repository twice', 'Remove the second one, or enter a different repository.');
+      return;
+    }
+  }
 
-    if (chosen.length === 0) {
+  try {
+    const targets = parsedSecond ? [parsed, parsedSecond] : [parsed];
+    const scans = [];
+    for (const target of targets) {
+      const scan = await readRepo(target, token);
+      if (!scan) return;
+      scans.push(scan);
+    }
+
+    const picks = scans.map((scan) => {
+      let chosen = [];
+      try {
+        chosen = typeof pickFiles === 'function' ? pickFiles(scan.paths) : [];
+      } catch {
+        chosen = [];
+      }
+      return Array.isArray(chosen) ? chosen.filter((path) => typeof path === 'string' && path) : [];
+    });
+
+    if (picks.every((list) => list.length === 0)) {
       throw new ScanError(
         'Nothing to sample',
-        'This repository has files, but none that Slopcheck recognises as source or configuration. It may be a data, media or documentation repository.'
+        'The repository has files, but none that Slopcheck recognises as source or configuration. It may be a data, media or documentation repository.'
       );
     }
 
-    setProgress(`Fetching ${chosen.length} sampled ${chosen.length === 1 ? 'file' : 'files'}`);
-    const sampled = await sampleFiles(parsed.owner, parsed.repo, branch, chosen);
-    if (token !== scanToken) return;
+    const allocated = allocateSample(picks);
+    const mergedPaths = [];
+    const mergedFiles = {};
+    let bytesRead = 0;
+    let truncated = false;
 
-    if (Object.keys(sampled.files).length === 0) {
+    for (let i = 0; i < scans.length; i += 1) {
+      const scan = scans[i];
+      const chosen = allocated[i];
+      if (scan.tree && scan.tree.truncated) truncated = true;
+      // One namespace per repository: the second is read as a subdirectory, so
+      // two package.json files cannot collapse into one entry.
+      const prefix = i === 0 ? '' : `${scan.parsed.repo}/`;
+      mergedPaths.push(...scan.paths.map((path) => prefix + path));
+      if (chosen.length === 0) continue;
+
+      setProgress(`Fetching ${chosen.length} sampled ${chosen.length === 1 ? 'file' : 'files'} from ${scan.parsed.repo}`);
+      const sampled = await sampleFiles(scan.parsed.owner, scan.parsed.repo, scan.branch, chosen);
+      if (token !== scanToken) return;
+
+      bytesRead += sampled.bytesRead || 0;
+      for (const [path, text] of Object.entries(sampled.files || {})) {
+        // The second repository is read as a subdirectory of the first, so two
+        // package.json files or two .env files cannot collide.
+        mergedFiles[prefix + path] = text;
+      }
+    }
+
+    if (Object.keys(mergedFiles).length === 0) {
       throw new ScanError(
         'Could not read the sampled files',
         'The files could not be fetched from GitHub. They may have moved, or the raw file host may be busy. Try again in a moment.'
@@ -531,20 +640,24 @@ async function runScan(rawInput) {
     }
 
     setProgress('Scoring');
-    const metaForAnalysis = { ...(meta || {}), truncated: !!(tree && tree.truncated) };
-    const analysis = analyse({ meta: metaForAnalysis, paths, files: sampled.files });
+    const metaForAnalysis = {
+      ...(scans[0].meta || {}),
+      truncated,
+    };
+    const analysis = analyse({ meta: metaForAnalysis, paths: mergedPaths, files: mergedFiles });
     if (token !== scanToken) return;
 
     renderResult({
       meta: metaForAnalysis,
-      paths,
-      files: sampled.files,
+      paths: mergedPaths,
+      files: mergedFiles,
       analysis: analysis || {},
-      parsed,
-      bytesRead: sampled.bytesRead,
+      repos: scans.map(({ parsed: p, branch }) => ({ parsed: p, branch })),
+      bytesRead,
     });
 
     input.value = `${parsed.owner}/${parsed.repo}`;
+    if (input2) input2.value = parsedSecond ? `${parsedSecond.owner}/${parsedSecond.repo}` : '';
     clearProgress();
   } catch (error) {
     if (token !== scanToken) return;
@@ -566,7 +679,7 @@ async function runScan(rawInput) {
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
-  runScan(input.value).catch((error) => {
+  runScan(input.value, input2 ? input2.value : '').catch((error) => {
     console.error(error);
     setBusy(false);
   });
@@ -609,7 +722,9 @@ input.addEventListener('input', () => {
 
 const params = new URLSearchParams(window.location.search);
 const repoParam = params.get('repo');
+const repo2Param = params.get('repo2');
 if (repoParam) {
   input.value = repoParam;
-  runScan(repoParam);
+  if (repo2Param && input2) input2.value = repo2Param;
+  runScan(repoParam, repo2Param || '');
 }
