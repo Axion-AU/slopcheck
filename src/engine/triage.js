@@ -7,6 +7,7 @@
  */
 
 import {
+  ASSESSMENT_AREAS,
   CLASSIFICATIONS,
   DIMENSIONS,
   DIMENSION_LABELS,
@@ -28,6 +29,43 @@ function cycleSignature(cycle) {
   return unique.sort().join("|");
 }
 
+function getLineContext(fileText, lineNum, radius = 3) {
+  if (typeof fileText !== "string" || !lineNum) return "";
+  const lines = fileText.split(/\r?\n/);
+  const start = Math.max(0, lineNum - 1 - radius);
+  const end = Math.min(lines.length, lineNum + radius);
+  return lines.slice(start, end).join("\n");
+}
+
+function isFixedShellInvocation(item, fileText) {
+  const rule = String(item.ruleId || "");
+  if (!/^(?:S603|S607)$|subprocess-call|start-process-with-no-shell|child-process/i.test(rule)) {
+    return false;
+  }
+  const snippet = getLineContext(fileText, item.startLine, 3);
+  if (!snippet) return false;
+  if (/\bshell\s*=\s*True\b|\bos\.system\s*\(|\bexecSync\s*\(/i.test(snippet)) return false;
+  // Match static argv arrays like `subprocess.run(["git", "status"])` or `execFileSync("tar", ["-czf", ...])`
+  // Only treat as fixed if no f-string / template interpolation / variable arg array is obvious
+  const hasStaticArray = /\[\s*(['"][^'"${}]+['"]\s*(?:,\s*['"][^'"${}]+['"]\s*)*)\]/.test(snippet);
+  const hasStaticCmd = /(?:subprocess\.(?:run|check_output|check_call|Popen)|execFile(?:Sync)?)\s*\(\s*(?:\[\s*['"][^'"${}]+['"]|['"][^'"${}]+['"])/.test(snippet);
+  const hasDynamicVar = /\$\{[^}]+\}|f['"][^'"]*\{|\.format\s*\(|%\s*[a-zA-Z_(]/.test(snippet);
+  return (hasStaticArray || hasStaticCmd) && !hasDynamicVar;
+}
+
+function isParameterisedSqlQuery(item, fileText) {
+  const rule = String(item.ruleId || "");
+  const title = String(item.title || "");
+  if (!/S608|sql[-_]?injection|sqli|raw-sql/i.test(`${rule} ${title}`)) return false;
+  const snippet = getLineContext(fileText, item.startLine, 4);
+  if (!snippet) return false;
+  // Parameterised query binding (`execute("SELECT ... WHERE id = ?", (id,))` / `$1` / `%s` with tuple/array)
+  const hasPlaceholders = /(?:=\s*\?|\bVALUES\s*\([^)]*\?|%s|\$\d+|:[a-zA-Z_]\w*)/i.test(snippet);
+  const hasBoundArgs = /\bexecute\s*\([^,]+,\s*(?:\(|\[|\{)/.test(snippet) || /\bquery\s*\([^,]+,\s*\[/.test(snippet);
+  const hasFormatOrConcat = /\+\s*[a-zA-Z_]|f['"][^'"]*\{|\.format\s*\(|\$\{/.test(snippet);
+  return hasPlaceholders && hasBoundArgs && !hasFormatOrConcat;
+}
+
 function dimensionForToolFallback(toolName) {
   if (toolName === "ruff") return DIMENSIONS.TYPE_CORRECTNESS;
   if (toolName === "gitleaks" || toolName === "opengrep" || toolName === "trivy-config") {
@@ -35,10 +73,15 @@ function dimensionForToolFallback(toolName) {
   }
   if (toolName === "osv-scanner") return DIMENSIONS.DEPENDENCIES_LICENCES;
   if (toolName === "typescript-ast") return DIMENSIONS.TYPE_CORRECTNESS;
-  if (toolName === "python-deletion-review" || toolName === "snapshot") return DIMENSIONS.ARCHITECTURE_COMPLEXITY;
+  if (toolName === "python-deletion-review" || toolName === "snapshot" || toolName === "engineering-audit") {
+    return DIMENSIONS.ARCHITECTURE_COMPLEXITY;
+  }
   if (toolName === "oxlint" || toolName === "dependency-cruiser" || toolName === "lizard") {
     return DIMENSIONS.ARCHITECTURE_COMPLEXITY;
   }
+  if (toolName === "impeccable" || toolName === "ui-design") return DIMENSIONS.INTERFACE_DESIGN;
+  if (toolName === "vale-copywriting") return DIMENSIONS.COPYWRITING;
+  if (toolName === "product-journeys") return DIMENSIONS.PRODUCT_JOURNEYS;
   return DIMENSIONS.TESTING_CI;
 }
 
@@ -125,6 +168,34 @@ export function triageAssessment({
       };
     }
 
+    // Downgrade fixed static shell invocations (no shell=True, no interpolation)
+    if (
+      item.dimension === DIMENSIONS.SECRETS_SECURITY &&
+      item.triage?.status !== TRIAGE_STATUS.DOWNGRADED &&
+      isFixedShellInvocation(item, files[item.path])
+    ) {
+      item.classification = CLASSIFICATIONS.OBSERVATION;
+      item.severity = "low";
+      item.triage = {
+        status: TRIAGE_STATUS.DOWNGRADED,
+        reason: "Fixed static command invocation without shell interpolation or user-controlled arguments.",
+      };
+    }
+
+    // Downgrade parameterised SQL queries flagged by heuristic SQL string rules
+    if (
+      item.dimension === DIMENSIONS.SECRETS_SECURITY &&
+      item.triage?.status !== TRIAGE_STATUS.DOWNGRADED &&
+      isParameterisedSqlQuery(item, files[item.path])
+    ) {
+      item.classification = CLASSIFICATIONS.OBSERVATION;
+      item.severity = "low";
+      item.triage = {
+        status: TRIAGE_STATUS.DOWNGRADED,
+        reason: "Query uses bound parameter placeholders without string concatenation or interpolation.",
+      };
+    }
+
     // Type escapes in test files vs production files
     if (
       item.dimension === DIMENSIONS.TYPE_CORRECTNESS &&
@@ -195,6 +266,13 @@ export function triageAssessment({
     if (astLineKey) {
       if (seenKeys.has(astLineKey)) continue;
       seenKeys.add(astLineKey);
+    }
+
+    // Deduplicate copywriting findings across vale-copywriting and copywriting-audit
+    if (item.dimension === DIMENSIONS.COPYWRITING && item.startLine) {
+      const copyKey = `copy:${item.path}:${item.startLine}:${item.ruleId}`;
+      if (seenKeys.has(copyKey)) continue;
+      seenKeys.add(copyKey);
     }
 
     items.push(item);
@@ -316,8 +394,11 @@ export function triageAssessment({
   // Filter web surface checks strictly by repository classification!
   if (surfaces) {
     // Design chrome / CSS tells in real production UI files (skip docs-template!)
+    // Deduplicate against dedicated ui-design / impeccable findings if already reported.
     if (profile.applicableChecks.uiDesignAndCopy.applicable && surfaces.design && Array.isArray(surfaces.design.signals)) {
+      const uiRulesSeen = new Set(items.filter((i) => i.dimension === DIMENSIONS.INTERFACE_DESIGN).map((i) => i.ruleId));
       for (const sig of surfaces.design.signals) {
+        if (uiRulesSeen.has(sig.id)) continue;
         const realFiles = (sig.files || []).filter((f) => profile.fileRoles[f] !== "docs-template");
         if (realFiles.length === 0 && (sig.files || []).length > 0) continue;
         items.push(
@@ -379,10 +460,11 @@ export function triageAssessment({
     }
   }
 
-  // 5. Rollup all 6 Assessment Dimensions
+  // 5. Rollup all Assessment Dimensions
   const dimensions = Object.values(DIMENSIONS).map((dimId) => {
     const dimItems = items.filter((i) => i.dimension === dimId && i.triage.status !== TRIAGE_STATUS.SUPPRESSED);
     const confirmed = dimItems.filter((i) => i.classification === CLASSIFICATIONS.CONFIRMED_DEFECT);
+    const simplifications = dimItems.filter((i) => i.classification === CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION);
     const inferred = dimItems.filter((i) => i.classification === CLASSIFICATIONS.INFERRED_RISK);
     const optional = dimItems.filter((i) => i.classification === CLASSIFICATIONS.OPTIONAL_IMPROVEMENT);
     const observations = dimItems.filter((i) => i.classification === CLASSIFICATIONS.OBSERVATION);
@@ -393,7 +475,13 @@ export function triageAssessment({
         ? { applicable: profile.applicableChecks.typeSafety.applicable || profile.applicableChecks.ruff?.applicable === true }
         : dimId === DIMENSIONS.WEB_SURFACES
           ? profile.applicableChecks.uiDesignAndCopy
-          : { applicable: true };
+          : dimId === DIMENSIONS.INTERFACE_DESIGN
+            ? (profile.applicableChecks.impeccable || profile.applicableChecks.uiDesignAndCopy)
+            : dimId === DIMENSIONS.COPYWRITING
+              ? (profile.applicableChecks.copywriting || profile.applicableChecks.uiDesignAndCopy)
+              : dimId === DIMENSIONS.PRODUCT_JOURNEYS
+                ? (profile.applicableChecks.productJourneys || { applicable: true })
+                : { applicable: true };
 
     let status;
     if (applicableCheck && applicableCheck.applicable === false) {
@@ -402,6 +490,8 @@ export function triageAssessment({
       status = dimGaps.length > 0 ? "Fix now (partial coverage)" : "Fix now";
     } else if (inferred.length > 0) {
       status = dimGaps.length > 0 ? "Investigate (partial coverage)" : "Investigate";
+    } else if (simplifications.length > 0) {
+      status = dimGaps.length > 0 ? "Simplify (partial coverage)" : "Simplify";
     } else if (dimGaps.length > 0) {
       status = "Partial coverage";
     } else if (optional.length > 0) {
@@ -417,17 +507,49 @@ export function triageAssessment({
       status,
       applicable: !(applicableCheck && applicableCheck.applicable === false),
       confirmedCount: confirmed.length,
+      simplificationCount: simplifications.length,
       inferredCount: inferred.length,
       optionalCount: optional.length,
       improvementCount: optional.length,
       observationCount: observations.length,
       coverageGaps: dimGaps,
-      topItems: [...confirmed, ...inferred, ...optional].slice(0, 6),
+      topItems: [...confirmed, ...simplifications, ...inferred, ...optional].slice(0, 6),
+    };
+  });
+
+  const areas = Object.values(ASSESSMENT_AREAS).map((area) => {
+    const areaDims = dimensions.filter((d) => area.dimensions.includes(d.id));
+    const applicable = areaDims.some((d) => d.applicable);
+    const confirmedCount = areaDims.reduce((s, d) => s + d.confirmedCount, 0);
+    const simplificationCount = areaDims.reduce((s, d) => s + d.simplificationCount, 0);
+    const inferredCount = areaDims.reduce((s, d) => s + d.inferredCount, 0);
+    const optionalCount = areaDims.reduce((s, d) => s + d.optionalCount, 0);
+    const gapCount = areaDims.reduce((s, d) => s + d.coverageGaps.length, 0);
+    let status = "Working well";
+    if (!applicable) status = "Not applicable";
+    else if (confirmedCount > 0) status = "Fix now";
+    else if (inferredCount > 0) status = "Investigate";
+    else if (simplificationCount > 0) status = "Simplify";
+    else if (gapCount > 0) status = "Partial coverage";
+    else if (optionalCount > 0) status = "Improve later";
+    return {
+      id: area.id,
+      label: area.label,
+      applicable,
+      status,
+      confirmedCount,
+      simplificationCount,
+      inferredCount,
+      optionalCount,
+      gapCount,
     };
   });
 
   const confirmedDefects = items.filter(
     (i) => i.classification === CLASSIFICATIONS.CONFIRMED_DEFECT && i.triage.status !== TRIAGE_STATUS.SUPPRESSED
+  );
+  const recommendedSimplifications = items.filter(
+    (i) => i.classification === CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION && i.triage.status !== TRIAGE_STATUS.SUPPRESSED
   );
   const inferredRisks = items.filter(
     (i) => i.classification === CLASSIFICATIONS.INFERRED_RISK && i.triage.status !== TRIAGE_STATUS.SUPPRESSED
@@ -485,6 +607,7 @@ export function triageAssessment({
   return {
     items,
     confirmedDefects,
+    recommendedSimplifications,
     inferredRisks,
     optionalImprovements,
     observations,
@@ -492,5 +615,6 @@ export function triageAssessment({
     corroboratedHotspots: [],
     coverageGaps,
     dimensions,
+    areas,
   };
 }

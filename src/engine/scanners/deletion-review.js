@@ -3,19 +3,32 @@ import ts from "typescript";
 import { CLASSIFICATIONS, DIMENSIONS, SCANNER_STATUS, makeEvidenceItem } from "../schema.js";
 import { runProcess } from "./exec.js";
 
-function finding({ ruleId, commitSha, version, site, title, deletion, related, proof, tool = "typescript-ast" }) {
+function finding({
+  ruleId,
+  commitSha,
+  version,
+  site,
+  title,
+  deletion,
+  related,
+  proof,
+  tool = "typescript-ast",
+  classification = CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
+  severity = "low",
+  consequence = null,
+}) {
   return makeEvidenceItem({
     ...site,
     tool: { name: tool, version },
     ruleId,
     commitSha,
     dimension: DIMENSIONS.ARCHITECTURE_COMPLEXITY,
-    classification: CLASSIFICATIONS.OPTIONAL_IMPROVEMENT,
-    severity: "low",
+    classification,
+    severity,
     confidence: "medium",
     title,
     summary: deletion,
-    evidence: { deletion, related, proof },
+    evidence: { deletion, related, proof, consequence },
   });
 }
 
@@ -90,21 +103,162 @@ function forwardingFinding(fn, file, checker, references, symbol, commitSha) {
 
 function implementationKey(fn, file, checker) {
   const expression = returnedExpression(fn);
-  if (!expression || !(ts.isCallExpression(expression) || ts.isObjectLiteralExpression(expression) ||
-      ts.isConditionalExpression(expression)) || !fn.parameters.length || !plainParameters(fn)) return null;
+  if (
+    expression &&
+    (ts.isCallExpression(expression) || ts.isObjectLiteralExpression(expression) || ts.isConditionalExpression(expression)) &&
+    fn.parameters.length &&
+    plainParameters(fn)
+  ) {
+    const params = fn.parameters.map((p) => checker.getSymbolAtLocation(p.name));
+    const tokens = [];
+    function visit(node) {
+      const children = node.getChildren(file).filter((child) => child.kind !== ts.SyntaxKind.JSDocComment);
+      if (children.length) {
+        children.forEach(visit);
+        return;
+      }
+      const parameter = ts.isIdentifier(node) ? params.indexOf(checker.getSymbolAtLocation(node)) : -1;
+      tokens.push(parameter >= 0 ? [node.kind, parameter] : [node.kind, node.getText(file)]);
+    }
+    visit(expression);
+    return JSON.stringify([fn.name.text, params.length, tokens]);
+  }
+
+  // Multi-statement pure helper functions (3-40 statements) across distinct files
+  const stmts = fn.body?.statements;
+  if (!stmts || stmts.length < 3 || stmts.length > 40 || !plainParameters(fn)) return null;
   const params = fn.parameters.map((p) => checker.getSymbolAtLocation(p.name));
   const tokens = [];
-  function visit(node) {
+  function visitStmt(node) {
     const children = node.getChildren(file).filter((child) => child.kind !== ts.SyntaxKind.JSDocComment);
     if (children.length) {
-      children.forEach(visit);
+      children.forEach(visitStmt);
       return;
     }
     const parameter = ts.isIdentifier(node) ? params.indexOf(checker.getSymbolAtLocation(node)) : -1;
     tokens.push(parameter >= 0 ? [node.kind, parameter] : [node.kind, node.getText(file)]);
   }
-  visit(expression);
+  for (const s of stmts) visitStmt(s);
+  if (tokens.length < 18) return null;
   return JSON.stringify([fn.name.text, params.length, tokens]);
+}
+
+function detectObsoleteAndSilentBlocks(sources, copies, commitSha) {
+  const extra = [];
+  for (const file of sources.values()) {
+    if (copies.has(file.fileName)) continue;
+    function visit(node) {
+      // Constant false branch: if (false) { ... }
+      if (ts.isIfStatement(node) && node.expression.kind === ts.SyntaxKind.FalseKeyword) {
+        extra.push(
+          finding({
+            ruleId: "obsolete-branch",
+            commitSha,
+            version: ts.version,
+            site: location(node, file),
+            title: "Unreachable if (false) branch left in source",
+            deletion: "Remove the dead if (false) block or restore the intended feature flag.",
+            related: [],
+            consequence: "Dead branches mislead maintainers and coding agents about active application behavior.",
+          })
+        );
+      }
+
+      // Statements directly after unconditional return/throw in the same block
+      if (ts.isBlock(node) && node.statements.length >= 2) {
+        for (let i = 0; i < node.statements.length - 1; i++) {
+          const st = node.statements[i];
+          const next = node.statements[i + 1];
+          if ((ts.isReturnStatement(st) || ts.isThrowStatement(st)) && !ts.isFunctionDeclaration(next)) {
+            extra.push(
+              finding({
+                ruleId: "obsolete-branch",
+                commitSha,
+                version: ts.version,
+                site: location(next, file),
+                title: "Unreachable statement after return or throw",
+                deletion: "Remove unreachable statements after return/throw once verified dead.",
+                related: [location(st, file)],
+                consequence: "Unreachable code suggests an incomplete edit or broken control flow.",
+              })
+            );
+            break;
+          }
+        }
+      }
+
+      // Empty catch (e) {} block with no comment, logging, or fallback
+      if (ts.isCatchClause(node) && node.block.statements.length === 0) {
+        const blockText = node.block.getText(file);
+        const hasComment = /\/\/|\/\*/.test(blockText);
+        if (!hasComment) {
+          extra.push(
+            finding({
+              ruleId: "silent-catch-block",
+              commitSha,
+              version: ts.version,
+              site: location(node, file),
+              title: "Empty catch block silently discards errors",
+              deletion: "Log or handle the error explicitly, or add an explanatory comment if ignoring it is intentional.",
+              related: [],
+              classification: CLASSIFICATIONS.INFERRED_RISK,
+              severity: "medium",
+              consequence: "Silent catch blocks hide real failures during debugging and mask broken user flows.",
+            })
+          );
+        }
+      }
+
+      ts.forEachChild(node, visit);
+    }
+    visit(file);
+  }
+  return extra;
+}
+
+function detectMultipleSourcesOfTruth(sources, copies, commitSha) {
+  const tables = new Map();
+  for (const file of sources.values()) {
+    if (copies.has(file.fileName)) continue;
+    function visit(node) {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer &&
+        ts.isArrayLiteralExpression(node.initializer) &&
+        node.initializer.elements.length >= 4 &&
+        node.initializer.elements.every((el) => ts.isStringLiteralLike(el))
+      ) {
+        const vals = node.initializer.elements.map((el) => el.text).sort();
+        const key = JSON.stringify(vals);
+        const list = tables.get(key) || [];
+        list.push({ site: location(node, file), name: node.name.text });
+        tables.set(key, list);
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(file);
+  }
+
+  const findings = [];
+  for (const [key, entries] of tables) {
+    const distinctFiles = new Set(entries.map((e) => e.site.path));
+    if (distinctFiles.size < 2) continue;
+    const vals = JSON.parse(key);
+    findings.push(
+      finding({
+        ruleId: "multiple-sources-of-truth",
+        commitSha,
+        version: ts.version,
+        site: entries[0].site,
+        title: `Constant list (${entries[0].name}) duplicated across ${distinctFiles.size} files`,
+        deletion: `Share one canonical constant for [${vals.slice(0, 4).join(", ")}${vals.length > 4 ? ", ..." : ""}] instead of maintaining copies across files.`,
+        related: entries.slice(1, 6).map((e) => e.site),
+        consequence: "Updating one copy without updating the others causes subtle mismatches across screens or rules.",
+      })
+    );
+  }
+  return findings;
 }
 
 function repeatedSearchFields(sources, checker, copies, commitSha) {
@@ -264,7 +418,12 @@ export function reviewJsDeletions(sourceFiles, commitSha) {
       related: sites.slice(1, 7),
     }));
   }
-  return [...evidence, ...repeatedSearchFields(sources, checker, copies, commitSha)];
+  return [
+    ...evidence,
+    ...repeatedSearchFields(sources, checker, copies, commitSha),
+    ...detectObsoleteAndSilentBlocks(sources, copies, commitSha),
+    ...detectMultipleSourcesOfTruth(sources, copies, commitSha),
+  ];
 }
 
 /** Read Python syntax trees with the standard library, without importing repository modules. */
@@ -282,19 +441,70 @@ export async function reviewPythonDeletions({ tree, workDir, profile, commitSha 
   }
   const { version, candidates, skipped } = JSON.parse(result.stdout);
   const eligible = new Set(paths);
-  const evidence = candidates.filter(({ path }) => eligible.has(path)).map(({ kind, path, line, nextLine, name }) => {
-    const overwritten = kind === "overwritten-result";
+  const evidence = candidates.filter(({ path }) => eligible.has(path)).map(({ kind, path, line, nextLine, name, related }) => {
+    if (kind === "overwritten-result") {
+      return finding({
+        ruleId: kind,
+        commitSha,
+        version,
+        tool: "python-deletion-review",
+        site: { path, startLine: line },
+        title: `The first result assigned to ${name} is discarded`,
+        deletion:
+          "Check whether the first call provides validation or side effects. If the next call is sufficient, remove the first call and keep any required error handling.",
+        related: [{ path, startLine: nextLine }],
+      });
+    }
+    if (kind === "unused-private-function") {
+      return finding({
+        ruleId: kind,
+        commitSha,
+        version,
+        tool: "python-deletion-review",
+        site: { path, startLine: line },
+        title: `No use found for private helper ${name}`,
+        deletion: `Remove ${name} if no dynamic getattr or test runner invokes it directly. Run existing tests after removal.`,
+        related: [],
+        proof: "source",
+      });
+    }
+    if (kind === "duplicate-implementation") {
+      return finding({
+        ruleId: kind,
+        commitSha,
+        version,
+        tool: "python-deletion-review",
+        site: { path, startLine: line },
+        title: `${name} has matching Python implementations`,
+        deletion: "Consolidate duplicate helper functions into one shared module if both callers share the same domain rule.",
+        related: Array.isArray(related) ? related : [],
+      });
+    }
+    if (kind === "silent-catch-block") {
+      return finding({
+        ruleId: kind,
+        commitSha,
+        version,
+        tool: "python-deletion-review",
+        site: { path, startLine: line },
+        title: `Silent exception handler (${name}: pass)`,
+        deletion: "Catch the specific expected exception and log or return a clear failure instead of silently ignoring all errors.",
+        related: [],
+        classification: CLASSIFICATIONS.INFERRED_RISK,
+        severity: "medium",
+        consequence: "Swallowing unexpected exceptions masks real failures and makes debugging difficult.",
+      });
+    }
     return finding({
       ruleId: kind,
       commitSha,
       version,
       tool: "python-deletion-review",
       site: { path, startLine: line },
-      title: overwritten ? `The first result assigned to ${name} is discarded` : `${name} only calls the inherited method`,
-      deletion: overwritten
-        ? "Check whether the first call provides validation or side effects. If the next call is sufficient, remove the first call and keep any required error handling."
-        : "Check the base method contract and callers. Remove the override if no caller depends on the subclass explicitly defining it. Verify the class behavior through its public interface.",
-      related: overwritten ? [{ path, startLine: nextLine }] : [],
+      title: `${name} only calls the inherited method`,
+      deletion:
+        "Check the base method contract and callers. Remove the override if no caller depends on the subclass explicitly defining it. Verify the class behavior through its public interface.",
+      related: [],
     });
   });
   scannerRun.version = version;

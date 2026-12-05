@@ -44,7 +44,7 @@ const TEST_PATH =
 const FIXTURE_PATH = /(?:^|\/)(?:fixtures?|__fixtures__|testdata|corpus)\//i;
 
 const FRAMEWORK_ENTRYPOINT_PATH =
-  /(?:^|\/)(?:src\/pages\/api\/|app\/(?:.*\/)?route\.[^/]+$|pages\/api\/|src\/middleware\.[^/]+$|middleware\.[^/]+$|src\/routes\/.*?\+server\.[^/]+$|src\/worker\.[^/]+$)/i;
+  /(?:^|\/)(?:src\/pages\/api\/|app\/(?:.*\/)?route\.[^/]+$|pages\/api\/|server\/api\/|server\/routes\/|src\/middleware\.[^/]+$|middleware\.[^/]+$|src\/routes\/.*?\+server\.[^/]+$|src\/worker\.[^/]+$)/i;
 
 const DOCS_TEMPLATE_EXT = /\.(?:html?|hbs|ejs|mjml)$/i;
 
@@ -276,6 +276,44 @@ function detectApplicationType({ pkg, paths, files, frameworks }) {
   return "web-app";
 }
 
+function detectInterfacePurpose({ applicationType, paths, files, frameworks }) {
+  const prodPaths = paths.filter((p) => !/node_modules|dist|build|\.next|fixtures?|__tests__/i.test(p));
+  const pathHay = prodPaths.join("\n").toLowerCase();
+  const textSample = prodPaths
+    .filter((p) => /\.(?:html?|tsx?|jsx?|astro|vue|svelte|md)$/i.test(p))
+    .slice(0, 12)
+    .map((p) => String(files[p] || "").slice(0, 600))
+    .join("\n")
+    .toLowerCase();
+
+  if (applicationType === "cli-application" || applicationType === "developer-library-cli") {
+    return "cli-or-library";
+  }
+  if (applicationType === "api-service" && !prodPaths.some((p) => /\.(?:html?|jsx|tsx|astro|vue|svelte)$/i.test(p))) {
+    return "api-only";
+  }
+  if (/checkout|cart|billing|payment|pricing|subscribe/i.test(pathHay)) {
+    return "checkout-commerce";
+  }
+  if (
+    applicationType === "civic-governance-app" ||
+    /\b(?:dashboard|admin|console|portal|workspace|analytics|settings|proposals)\b/i.test(pathHay) ||
+    /\b(?:sidebar|table|filter|role="grid"|aria-label="dashboard")\b/i.test(textSample)
+  ) {
+    return "dashboard-admin";
+  }
+  if (
+    frameworks.includes("Astro") ||
+    /\b(?:blog|articles?|docs|guides|teardowns|editorial|posts)\b/i.test(pathHay)
+  ) {
+    return "editorial-content";
+  }
+  if (applicationType === "commercial-saas-web") {
+    return "marketing-landing";
+  }
+  return "web-app-workspace";
+}
+
 function detectPackageManagers(paths, files, fileRoles = {}) {
   const pkgPaths = paths.filter((p) => {
     const role = fileRoles[p];
@@ -353,7 +391,16 @@ export function classifyRepository(tree) {
   );
   const hasWebUi =
     frameworks.some((f) => ["Astro", "Next.js", "SvelteKit", "Svelte", "React", "Vue", "Nuxt"].includes(f)) ||
-    paths.some((p) => fileRoles[p] === "production" && /\.(?:html?|css|tsx|jsx|astro|vue|svelte)$/i.test(p));
+    paths.some((p) => fileRoles[p] === "production" && /\.(?:html?|css|scss|sass|less|tsx|jsx|astro|vue|svelte)$/i.test(p));
+  const hasCopySurface =
+    hasWebUi ||
+    paths.some((p) => (fileRoles[p] === "production" || fileRoles[p] === "data-static") && /(?:locales|i18n|messages).*\.json$/i.test(p)) ||
+    applicationType === "cli-application";
+  const hasJourneySurface =
+    hasWebUi ||
+    paths.some((p) => fileRoles[p] === "production" && /(?:src\/pages\/|app\/.*page\.|pages\/|src\/routes\/.*?\+page\.|public\/.*\.html?$)/i.test(p)) ||
+    applicationType === "cli-application";
+  const interfacePurpose = detectInterfacePurpose({ applicationType, paths, files, frameworks });
 
   const workspaces = Boolean(
     (pkg && pkg.workspaces) || paths.includes("pnpm-workspace.yaml") || paths.includes("pnpm-workspace.yml")
@@ -365,6 +412,7 @@ export function classifyRepository(tree) {
     packageManagers,
     workspaces,
     applicationType,
+    interfacePurpose,
     documentedFeatures,
     tsconfig,
     fileRoles,
@@ -409,6 +457,18 @@ export function classifyRepository(tree) {
       uiDesignAndCopy: {
         applicable: hasWebUi,
         reason: hasWebUi ? "User-facing web UI files present" : "No user-facing web UI detected",
+      },
+      impeccable: {
+        applicable: hasWebUi,
+        reason: hasWebUi ? "User-facing web UI files present" : "No user-facing web UI detected",
+      },
+      copywriting: {
+        applicable: hasCopySurface,
+        reason: hasCopySurface ? "User-facing copy or interface text present" : "No user-facing copy surface detected",
+      },
+      productJourneys: {
+        applicable: hasJourneySurface,
+        reason: hasJourneySurface ? "Discoverable routes, pages, or interactive entrypoints present" : "No user-facing journey surface detected",
       },
     },
   };

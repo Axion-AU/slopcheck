@@ -297,10 +297,12 @@ test("assessment proposes specific deletion checks and preserves adapters with b
   const inputs = {
     tree,
     commitSha: "a".repeat(40),
-    disabledTools: ["gitleaks", "opengrep", "osv-scanner", "oxlint", "dependency-cruiser", "lizard", "trivy-config", "ruff"],
+    disabledTools: ["gitleaks", "opengrep", "osv-scanner", "oxlint", "dependency-cruiser", "lizard", "trivy-config", "ruff", "engineering-audit", "ui-design", "copywriting-audit", "product-journeys"],
   };
   const assessment = await runEngineAssessment(inputs);
-  const candidates = assessment.triaged.optionalImprovements.filter((item) => item.evidence.deletion);
+  const candidates = assessment.triaged.recommendedSimplifications.filter(
+    (item) => item.evidence.deletion && item.tool.name !== "engineering-audit"
+  );
   assert.deepEqual(candidates.map(({ ruleId, title }) => [ruleId, title]), [
     ["redundant-forwarder", "readPrice forwards directly to price"],
     ["duplicate-implementation", "searchFields has matching implementations"],
@@ -312,7 +314,10 @@ test("assessment proposes specific deletion checks and preserves adapters with b
     .some((site) => site.path === "public/search-results.ts")));
   assert.ok(assessment.triaged.workingWell.some((note) => note.includes("Keep edits in src/search-results.ts")));
   const repeated = await runEngineAssessment(inputs);
-  assert.deepEqual(repeated.triaged.optionalImprovements.filter((item) => item.evidence.deletion), candidates);
+  assert.deepEqual(
+    repeated.triaged.recommendedSimplifications.filter((item) => item.evidence.deletion && item.tool.name !== "engineering-audit"),
+    candidates
+  );
   const report = buildReport({ repo: { owner: "test", repo: "sample" }, tree, orderId: "deletion", assessment });
   assert.equal(report.meta.ref, inputs.commitSha);
   assert.equal(report.adjudicated.simplifications.length, candidates.length);
@@ -356,9 +361,9 @@ export const currentLabel = usedLabel();`,
   };
   const assessment = await runEngineAssessment({
     tree: { paths: Object.keys(files), files },
-    disabledTools: ["gitleaks", "opengrep", "osv-scanner", "oxlint", "dependency-cruiser", "lizard", "trivy-config", "ruff"],
+    disabledTools: ["gitleaks", "opengrep", "osv-scanner", "oxlint", "dependency-cruiser", "lizard", "trivy-config", "ruff", "engineering-audit", "ui-design", "copywriting-audit", "product-journeys"],
   });
-  const findings = assessment.triaged.optionalImprovements.filter((item) => item.ruleId === "unused-private-function");
+  const findings = assessment.triaged.recommendedSimplifications.filter((item) => item.ruleId === "unused-private-function");
   assert.deepEqual(findings.map((item) => item.title), ["No use found for private function oldLabel"]);
   assert.equal(findings[0].evidence.proof, "source");
 });
@@ -373,4 +378,55 @@ test("dependency scoping preserves runtime packages and optional extras in mixed
   const { readUvTooling } = await import("../src/engine/scanners/osv.js");
   const tooling = await readUvTooling("test/fixtures/uv-scopes/uv.lock");
   assert.deepEqual([...tooling], ["test-helper", "test-runner"]);
+});
+
+test("triageAssessment downgrades fixed shell commands and parameterised SQL queries", () => {
+  const tree = {
+    paths: ["src/shell.py", "src/queries.py", "package.json"],
+    files: {
+      "src/shell.py": "import subprocess\nsubprocess.run(['python3', '--version'], check=True)\n",
+      "src/queries.py": "def get_item(cur, item_id):\n    cur.execute('SELECT id FROM items WHERE id = ?', (item_id,))\n",
+      "package.json": '{"name":"ex","private":true}',
+    },
+  };
+  const profile = classifyRepository(tree);
+  const rawEvidence = [
+    makeEvidenceItem({
+      tool: { name: "ruff", version: "0.17.6" },
+      ruleId: "S603",
+      dimension: DIMENSIONS.SECRETS_SECURITY,
+      path: "src/shell.py",
+      startLine: 2,
+      classification: CLASSIFICATIONS.INFERRED_RISK,
+      severity: "medium",
+      title: "subprocess call",
+      summary: "subprocess.run",
+    }),
+    makeEvidenceItem({
+      tool: { name: "ruff", version: "0.17.6" },
+      ruleId: "S608",
+      dimension: DIMENSIONS.SECRETS_SECURITY,
+      path: "src/queries.py",
+      startLine: 2,
+      classification: CLASSIFICATIONS.INFERRED_RISK,
+      severity: "medium",
+      title: "Possible SQL injection",
+      summary: "SQL query",
+    }),
+  ];
+  const triaged = triageAssessment({ profile, scannerRuns: [], rawEvidence, files: tree.files });
+  assert.equal(triaged.confirmedDefects.length, 0);
+  assert.equal(triaged.inferredRisks.length, 0);
+  assert.equal(triaged.observations.length, 2);
+  assert.ok(triaged.observations.every((o) => o.triage.status === TRIAGE_STATUS.DOWNGRADED));
+});
+
+test("osv readJsDevTooling marks dev-only npm lockfile packages without flagging runtime dependencies", async () => {
+  const { readJsDevTooling } = await import("../src/engine/scanners/osv.js");
+  const devOnly = await readJsDevTooling({
+    workDir: "test/corpus/legit-complex-app",
+    lockRel: "package-lock.json",
+  });
+  assert.equal(devOnly.has("typescript"), true);
+  assert.equal(devOnly.has("zod"), false);
 });

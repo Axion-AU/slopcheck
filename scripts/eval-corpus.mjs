@@ -156,7 +156,96 @@ const results = {};
   };
 }
 
-// 5. Optional live validation against finneh4249/f1-results-tracker
+// 5. Positive & negative controls across all 4 assessment areas (8 fixtures)
+{
+  // 5a. ai-slop-app (poorly structured AI-generated software)
+  const { assessment, report, pdf } = await assessFixture("ai-slop-app");
+  assert.ok(pdf.length > 5000);
+  const simps = assessment.triaged.recommendedSimplifications;
+  const simpRules = new Set(simps.map((s) => s.ruleId));
+  assert.ok(simpRules.has("duplicate-implementation"), "ai-slop-app must detect duplicate calculateDiscount");
+  assert.ok(simpRules.has("multiple-sources-of-truth"), "ai-slop-app must detect duplicated ORDER_STATUSES/DASHBOARD_STATUSES");
+  assert.ok(simpRules.has("obsolete-branch"), "ai-slop-app must detect if (false)");
+  assert.ok(simpRules.has("unused-internal-export"), "ai-slop-app must detect unused legacyFormatToken");
+  assert.ok(simpRules.has("unused-dependency"), "ai-slop-app must detect unused left-pad");
+  assert.ok(assessment.triaged.inferredRisks.some((i) => i.ruleId === "silent-catch-block"), "ai-slop-app must detect silent catch");
+  results["ai-slop-app"] = {
+    verdict: report.adjudicated.verdictLabel,
+    simplifications: simps.length,
+    tickets: report.backlog.tickets.length,
+  };
+}
+
+{
+  // 5b. legit-complex-app (legitimately complex software negative control)
+  const { assessment, report, pdf } = await assessFixture("legit-complex-app");
+  assert.ok(pdf.length > 5000);
+  assert.equal(assessment.triaged.confirmedDefects.length, 0, "legit-complex-app must have 0 confirmed defects");
+  assert.equal(assessment.triaged.recommendedSimplifications.length, 0, `legit-complex-app expected 0 simplifications, got: ${assessment.triaged.recommendedSimplifications.map((s) => s.ruleId).join(", ")}`);
+  assert.equal(assessment.triaged.inferredRisks.some((i) => i.dimension === DIMENSIONS.SECRETS_SECURITY), false, "fixed shell / parameterised SQL must not be active security risks");
+  results["legit-complex-app"] = {
+    verdict: report.adjudicated.verdictLabel,
+    confirmed: assessment.triaged.confirmedDefects.length,
+    simplifications: assessment.triaged.recommendedSimplifications.length,
+    tickets: report.backlog.tickets.length,
+  };
+}
+
+{
+  // 5c. ai-slop-ui vs well-designed-ui
+  const slop = await assessFixture("ai-slop-ui");
+  assert.ok(slop.pdf.length > 5000);
+  const uiItems = slop.assessment.triaged.items.filter((i) => i.dimension === DIMENSIONS.INTERFACE_DESIGN);
+  assert.ok(uiItems.some((i) => i.ruleId === "ui-nested-cards"));
+  assert.ok(uiItems.some((i) => i.ruleId === "ui-a11y-missing-alt"));
+  assert.ok(uiItems.some((i) => i.ruleId === "ui-undersized-text"));
+  results["ai-slop-ui"] = { verdict: slop.report.adjudicated.verdictLabel, uiFindings: uiItems.length };
+
+  const clean = await assessFixture("well-designed-ui");
+  assert.ok(clean.pdf.length > 5000);
+  const cleanUi = clean.assessment.triaged.items.filter(
+    (i) => i.dimension === DIMENSIONS.INTERFACE_DESIGN && i.classification !== "observation"
+  );
+  assert.equal(cleanUi.length, 0, `well-designed-ui expected 0 UI findings, got: ${cleanUi.map((i) => i.ruleId).join(", ")}`);
+  results["well-designed-ui"] = { verdict: clean.report.adjudicated.verdictLabel, uiFindings: cleanUi.length };
+}
+
+{
+  // 5d. verbose-copy-ui vs clear-copy-ui
+  const verbose = await assessFixture("verbose-copy-ui");
+  assert.ok(verbose.pdf.length > 5000);
+  const copyItems = verbose.assessment.triaged.items.filter((i) => i.dimension === DIMENSIONS.COPYWRITING);
+  assert.ok(copyItems.some((i) => i.ruleId === "copy-placeholder"));
+  assert.ok(copyItems.some((i) => i.ruleId === "copy-manufactured-contrast"));
+  assert.ok(copyItems.some((i) => i.ruleId === "copy-repeated-messaging"));
+  results["verbose-copy-ui"] = { verdict: verbose.report.adjudicated.verdictLabel, copyFindings: copyItems.length };
+
+  const clear = await assessFixture("clear-copy-ui");
+  assert.ok(clear.pdf.length > 5000);
+  const clearCopy = clear.assessment.triaged.items.filter((i) => i.dimension === DIMENSIONS.COPYWRITING);
+  assert.equal(clearCopy.length, 0, `clear-copy-ui expected 0 copy findings, got: ${clearCopy.map((i) => i.ruleId).join(", ")}`);
+  results["clear-copy-ui"] = { verdict: clear.report.adjudicated.verdictLabel, copyFindings: clearCopy.length };
+}
+
+{
+  // 5e. bloated-journey-app vs necessary-journey-app
+  const bloated = await assessFixture("bloated-journey-app");
+  assert.ok(bloated.pdf.length > 5000);
+  const jItems = bloated.assessment.triaged.items.filter((i) => i.dimension === DIMENSIONS.PRODUCT_JOURNEYS);
+  assert.ok(jItems.some((i) => i.ruleId === "journey-unnecessary-intermediate"));
+  assert.ok(jItems.some((i) => i.ruleId === "journey-repeated-info-request"));
+  assert.ok(jItems.some((i) => i.ruleId === "journey-dead-end"));
+  assert.ok(jItems.some((i) => i.ruleId === "journey-redundant-settings"));
+  results["bloated-journey-app"] = { verdict: bloated.report.adjudicated.verdictLabel, journeyFindings: jItems.length };
+
+  const nec = await assessFixture("necessary-journey-app");
+  assert.ok(nec.pdf.length > 5000);
+  const necJ = nec.assessment.triaged.items.filter((i) => i.dimension === DIMENSIONS.PRODUCT_JOURNEYS);
+  assert.equal(necJ.length, 0, `necessary-journey-app expected 0 journey friction findings, got: ${necJ.map((i) => i.ruleId).join(", ")}`);
+  results["necessary-journey-app"] = { verdict: nec.report.adjudicated.verdictLabel, journeyFindings: necJ.length };
+}
+
+// 6. Optional live validation against finneh4249/f1-results-tracker
 if (process.argv.includes("--live")) {
   const compressed = await fetchRepository({ owner: "finneh4249", repo: "f1-results-tracker" });
   const { assessment, report, pdf } = await assessTreeArchive({

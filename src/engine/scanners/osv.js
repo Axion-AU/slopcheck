@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
  * into a disposable lock-only directory before querying OSV vulnerability feeds.
  */
 
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -40,6 +40,106 @@ export async function readUvTooling(lockPath) {
   const script = fileURLToPath(new URL("./uv-dependency-scopes.py", import.meta.url));
   const result = await runProcess("python3", ["-I", "-S", script, lockPath], { timeoutMs: 4000 });
   return new Set(result.ok ? JSON.parse(result.stdout) : []);
+}
+
+function normNpmName(name) {
+  return String(name || "").toLowerCase();
+}
+
+/**
+ * Determine whether npm/pnpm packages are reachable only through development
+ * dependencies using the root package.json + package-lock.json / pnpm-lock.yaml.
+ */
+export async function readJsDevTooling({ workDir, lockRel }) {
+  const devOnly = new Set();
+  const base = lockRel.split("/").pop()?.toLowerCase();
+  const lockDir = dirname(lockRel);
+  const pkgPath = join(workDir, lockDir === "." ? "package.json" : join(lockDir, "package.json"));
+  const lockPath = join(workDir, lockRel);
+
+  let prodDeclared = new Set();
+  let devDeclared = new Set();
+  try {
+    const pkg = JSON.parse(await readFile(pkgPath, "utf8"));
+    prodDeclared = new Set(Object.keys(pkg.dependencies || {}).map(normNpmName));
+    devDeclared = new Set(Object.keys(pkg.devDependencies || {}).map(normNpmName));
+  } catch {
+    // ignore missing or unparseable package.json
+  }
+
+  if (base === "package-lock.json" || base === "npm-shrinkwrap.json") {
+    try {
+      const lock = JSON.parse(await readFile(lockPath, "utf8"));
+      if (lock && lock.packages && typeof lock.packages === "object") {
+        const pkgFlags = new Map();
+        for (const [key, entry] of Object.entries(lock.packages)) {
+          if (!key || !key.includes("node_modules/")) continue;
+          const idx = key.lastIndexOf("node_modules/");
+          const name = normNpmName(key.slice(idx + "node_modules/".length));
+          if (!name) continue;
+          const isDev = Boolean(entry && entry.dev === true && !entry.devOptional === false ? entry.dev : entry?.dev);
+          const prev = pkgFlags.get(name) || { hasProd: false, hasDev: false };
+          if (entry && entry.dev === true) prev.hasDev = true;
+          else prev.hasProd = true;
+          pkgFlags.set(name, prev);
+        }
+        for (const [name, flags] of pkgFlags) {
+          if (flags.hasDev && !flags.hasProd && !prodDeclared.has(name)) {
+            devOnly.add(name);
+          }
+        }
+      }
+    } catch {
+      // ignore unparseable lockfile
+    }
+  } else if (base === "pnpm-lock.yaml") {
+    try {
+      const text = await readFile(lockPath, "utf8");
+      const devPackageKeys = new Set();
+      const prodPackageKeys = new Set();
+      let inSnapshots = false;
+      let currentBlock = null;
+      for (const line of text.split(/\r?\n/)) {
+        if (/^packages:\s*$/.test(line) || /^snapshots:\s*$/.test(line)) {
+          inSnapshots = true;
+          currentBlock = null;
+          continue;
+        }
+        if (/^[a-zA-Z0-9_-]+:\s*$/.test(line) && !/^\s/.test(line)) {
+          inSnapshots = false;
+          currentBlock = null;
+          continue;
+        }
+        if (inSnapshots) {
+          const pkgHeader = line.match(/^  ['"]?((?:@[^/'"]+\/)?[^@'"\s:]+)(?:@[^'"\s:]+)?['"]?:\s*$/);
+          if (pkgHeader) {
+            currentBlock = normNpmName(pkgHeader[1]);
+            continue;
+          }
+          if (currentBlock && /^\s+dev:\s*true\b/.test(line)) {
+            devPackageKeys.add(currentBlock);
+          } else if (currentBlock && /^\s+dev:\s*false\b/.test(line)) {
+            prodPackageKeys.add(currentBlock);
+          }
+        }
+      }
+      for (const name of devPackageKeys) {
+        if (!prodPackageKeys.has(name) && !prodDeclared.has(name)) {
+          devOnly.add(name);
+        }
+      }
+    } catch {
+      // ignore unparseable lockfile
+    }
+  }
+
+  for (const name of devDeclared) {
+    if (!prodDeclared.has(name) && prodDeclared.size > 0) {
+      // Only add direct devDependency if not already seen as prod in lockfile
+      devOnly.add(name);
+    }
+  }
+  return devOnly;
 }
 
 export async function runOsvScanner({ workDir, profile, paths, commitSha = "default-branch" }) {
@@ -164,17 +264,29 @@ export async function runOsvScanner({ workDir, profile, paths, commitSha = "defa
 
     const evidence = [];
     const uvScopes = new Map();
+    const jsDevScopes = new Map();
     for (const sourceResult of parsed.results) {
       const relSource = normalizeRepoPath(
         String(sourceResult && sourceResult.source && sourceResult.source.path || "").replace(lockDir, "")
       );
-      if (relSource.split("/").at(-1) === "uv.lock" && lockPaths.includes(relSource) && !uvScopes.has(relSource)) {
+      const sourceBase = relSource.split("/").at(-1)?.toLowerCase();
+      if (sourceBase === "uv.lock" && lockPaths.includes(relSource) && !uvScopes.has(relSource)) {
         uvScopes.set(relSource, await readUvTooling(join(lockDir, relSource)));
+      }
+      if (
+        (sourceBase === "package-lock.json" || sourceBase === "npm-shrinkwrap.json" || sourceBase === "pnpm-lock.yaml") &&
+        lockPaths.includes(relSource) &&
+        !jsDevScopes.has(relSource)
+      ) {
+        jsDevScopes.set(relSource, await readJsDevTooling({ workDir, lockRel: relSource }));
       }
       for (const pkgEntry of sourceResult.packages || []) {
         const pkgInfo = pkgEntry.package || {};
         const packageName = String(pkgInfo.name || "").toLowerCase().replace(/[-_.]+/g, "-");
-        const tooling = uvScopes.get(relSource)?.has(packageName) || false;
+        const rawPkgLower = normNpmName(pkgInfo.name || "");
+        const uvTooling = uvScopes.get(relSource)?.has(packageName) || false;
+        const jsTooling = jsDevScopes.get(relSource)?.has(rawPkgLower) || false;
+        const tooling = uvTooling || jsTooling;
         const groups = Array.isArray(pkgEntry.groups) ? pkgEntry.groups : [];
         const vulns = Array.isArray(pkgEntry.vulnerabilities) ? pkgEntry.vulnerabilities : [];
         const byId = new Map(vulns.map((v) => [v.id, v]));
@@ -206,7 +318,15 @@ export async function runOsvScanner({ workDir, profile, paths, commitSha = "defa
               severity: sev,
               confidence: "high",
               title: `${tooling ? "Development tool advisory" : "Vulnerable dependency"} ${pkgInfo.name}@${pkgInfo.version} (${primaryId})`,
-              ...(tooling ? { triage: { reason: "The uv lock graph reaches this package only through development groups." } } : {}),
+              ...(tooling
+                ? {
+                    triage: {
+                      reason: uvTooling
+                        ? "The uv lock graph reaches this package only through development groups."
+                        : "The lockfile marks this package as development-only (not shipped in runtime dependencies).",
+                    },
+                  }
+                : {}),
               summary: `${vulnObj.summary || aliases.join(", ")}. ${
                 fixedVersions.length ? `Fixed in version ${[...new Set(fixedVersions)].slice(0, 3).join(", ")}.` : "Check upstream advisory for mitigation."
               }`,

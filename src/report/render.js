@@ -3,6 +3,14 @@
 import { textWidth, wrapText } from "../pdf/pdf.js";
 import { formatLocation } from "../engine/schema.js";
 import {
+  renderApplicationOverviewDiagram,
+  renderArchitectureDiagram,
+  renderAssessmentSummaryVisual,
+  renderCopyComparisonVisual,
+  renderInterfacePatternVisual,
+  renderUserJourneyDiagram,
+} from "./diagrams.js";
+import {
   ACCENT_DARK,
   BODY,
   CONTENT_W,
@@ -19,48 +27,125 @@ import {
   severityColour,
 } from "./pdf-renderer.js";
 
-/* ---- Shared Technical Appendices & Backlog Builders (v3 & legacy) ------ */
+/* ---- Part A, B, C, D, E Adjudicated Customer & Technical Report ------ */
 
-function renderAdjudicatedStartHere(pdf, r) {
+function renderPartAStartHere(pdf, r, tocAnchors) {
   const review = r.executive;
-  pdf.heading("Your engineering assessment", "SlopCheck", 170);
-  pdf.recordSection("start-here", "Your engineering assessment");
-  pdf.para(r.meta.repository, { font: "bold", size: 12, gap: 6 });
-  pdf.para(review.purpose, { size: 11, gap: 6 });
-  pdf.subheading("What the review found");
-  pdf.para(review.judgement, { size: 10.5, gap: 8 });
+  pdf.heading("Your engineering assessment", "Part A - Understand your application", 170);
+  pdf.recordSection("part-a", "Part A: Understand Your Application");
+  pdf.para(r.meta.repository, { font: "bold", size: 12, gap: 5 });
+  pdf.para(review.purpose, { size: 10.6, gap: 8 });
+
+  pdf.subheading("Overall condition");
+  pdf.para(review.judgement, { size: 10.3, gap: 8 });
+  renderAssessmentSummaryVisual(pdf, r);
+  renderApplicationOverviewDiagram(pdf, r);
+
   if (review.first) {
     const first = review.first;
     pdf.subheading("What to do first");
-    pdf.para(first.title, { font: "bold", size: 11, gap: 3 });
-    pdf.para(first.why, { size: 10.5, gap: 4 });
-    pdf.para(first.action, { size: 10.5, gap: 7 });
+    pdf.para(first.title, { font: "bold", size: 10.5, gap: 3 });
+    pdf.para(first.why, { size: 10, gap: 3 });
+    pdf.para(first.action, { size: 10, gap: 7 });
   }
 
-  pdf.subheading("What you could simplify");
+  pdf.subheading("Opportunities to simplify");
   const group = review.simplifications[0];
   if (group) {
-    pdf.para(group.title, { font: "bold", size: 10.5, gap: 3 });
-    pdf.para(group.why, { size: 10.2, gap: 4 });
-    pdf.para(group.keep, { size: 10.2, gap: 6 });
-  }
-  if (!review.simplifications.length) {
-    pdf.para("The review found no clear place to remove code safely.", { size: 10.2, gap: 8 });
+    pdf.para(group.title, { font: "bold", size: 10.3, gap: 3 });
+    pdf.para(group.why, { size: 10, gap: 3 });
+    pdf.para(group.keep, { size: 10, gap: 6 });
+  } else {
+    pdf.para("The review found no clear extra steps or unused parts that need removing.", { size: 10, gap: 7 });
   }
 
-  pdf.subheading("What to keep");
+  pdf.subheading("What should remain unchanged");
   if (review.keep.length) {
     for (const note of review.keep) pdf.bullet(note);
   } else {
-    pdf.para("Leave the rest of the app alone unless a specific check shows why it needs a change.", { size: 10.2, gap: 8 });
+    pdf.para("Leave the working parts of the app alone unless a specific check shows why a change helps.", { size: 10, gap: 7 });
   }
 
-  pdf.para(`The review read ${r.coverage.analysedFiles} of ${r.coverage.treeFiles} files. It looked at how the app is written and did not run it.`,
-    { size: 9.3, color: MUTED, gap: 7 });
-  pdf.heading("Start with your coding agent", "", 135);
-  pdf.para("Attach the Markdown backlog to your coding agent and paste this prompt.", { size: 10.4, gap: 6 });
-  pdf.panel({ label: "Starting prompt", lines: [review.startingPrompt], tone: "info" });
+  pdf.para(
+    `The review read ${r.coverage.analysedFiles} of ${r.coverage.treeFiles} files. It inspected how the software is written and structured, without running the live application.`,
+    { size: 9.1, color: MUTED, gap: 8 }
+  );
 
+  renderContents(pdf, r, tocAnchors);
+}
+
+function renderPartBRecommendedImprovements(pdf, r) {
+  pdf.newContentPage();
+  pdf.heading("Recommended improvements", "Part B - Practical findings across four areas", 140);
+  pdf.recordSection("part-b", "Part B: Recommended Improvements");
+
+  const tickets = r.backlog?.tickets || [];
+  const areas = [
+    { id: "engineering", title: "Engineering quality" },
+    { id: "design", title: "Interface design" },
+    { id: "copywriting", title: "Copywriting" },
+    { id: "product", title: "Product simplicity and user journeys" },
+  ];
+
+  let renderedAny = false;
+  for (const area of areas) {
+    const areaTickets = tickets.filter((t) => (t.area || "engineering") === area.id);
+    if (areaTickets.length === 0) continue;
+    renderedAny = true;
+    pdf.subheading(area.title);
+    for (const t of areaTickets.slice(0, 6)) {
+      const tag =
+        t.kind === "remediation"
+          ? "Required fix"
+          : t.kind === "simplification"
+            ? "Recommended simplification"
+            : "Check before changing";
+      pdf.ensure(58);
+      pdf.para(`${t.id}: ${t.title} [${tag}]`, { font: "bold", size: 9.8, gap: 2 });
+      pdf.para(`What happens today: ${t.consequence}`, { size: 9.2, indent: 10, gap: 2 });
+      pdf.para(`What improves: ${t.action}`, { size: 9.2, indent: 10, gap: 6 });
+    }
+    if (area.id === "design") {
+      renderInterfacePatternVisual(pdf, r);
+    }
+    if (area.id === "copywriting") {
+      renderCopyComparisonVisual(pdf, r);
+    }
+    if (area.id === "product") {
+      renderUserJourneyDiagram(pdf, r);
+    }
+  }
+
+  if (!renderedAny) {
+    pdf.para("No confirmed problems, open checks, or simplification candidates were raised across the four areas.", { gap: 8 });
+  }
+
+  // Render journey or copy visuals if productModel/copy had visual insights even when grouped cleanly
+  if (!tickets.some((t) => t.area === "product")) {
+    renderUserJourneyDiagram(pdf, r);
+  }
+
+  const optional = r.adjudicated?.improvementsLater || [];
+  if (optional.length > 0) {
+    pdf.subheading("Optional polish (lower priority)");
+    for (const opt of optional.slice(0, 6)) {
+      pdf.bullet(`${opt.title} (${opt.count} location${opt.count === 1 ? "" : "s"})`);
+    }
+  }
+}
+
+function renderPartCWorkWithAgent(pdf, r) {
+  pdf.heading("Work with your coding agent", "Part C - Ready-to-use instructions", 170);
+  pdf.recordSection("part-c", "Part C: Work With Your Coding Agent");
+  pdf.para(
+    "Attach the accompanying Markdown backlog file to your coding agent (such as Cursor, Claude Code, Codex, Lovable, or Bolt) and paste the starting prompt below.",
+    { size: 10, gap: 8 }
+  );
+  pdf.panel({ label: "Starting prompt", lines: [r.executive.startingPrompt], tone: "info" });
+  pdf.subheading("How to review each change");
+  pdf.bullet("Ask the agent to explain who the change affects and confirm the evidence before editing.");
+  pdf.bullet("Make one verified change at a time so working behaviour stays intact.");
+  pdf.bullet("Run the existing checks or test the screen after each step before moving to the next item.");
 }
 
 function renderContents(pdf, r, tocAnchors) {
@@ -90,23 +175,14 @@ function renderContents(pdf, r, tocAnchors) {
 function renderBacklog(pdf, r) {
   const { backlog } = r;
   if (!backlog || !Array.isArray(backlog.tickets)) return;
-  pdf.heading("Engineering backlog", "Changes and checks", 150);
-  pdf.recordSection("backlog", "Actionable Engineering Backlog (SLOP-01+)");
+  pdf.newContentPage();
+  pdf.heading("Engineering backlog", "Part D - Technical details and ordered queue", 150);
+  pdf.recordSection("backlog", "Part D: Engineering Backlog (SLOP-01+)");
 
-  if (backlog.simplifications?.length) {
-    pdf.subheading("Simplify after a behavior check");
-    for (const group of backlog.simplifications) {
-      pdf.ensure(105);
-      pdf.para(group.title, { font: "bold", size: 10.2, gap: 3 });
-      pdf.para(group.why, { size: 9.5, gap: 3 });
-      pdf.para(group.action, { size: 9.5, gap: 3 });
-      pdf.para(group.verify, { size: 9.5, gap: 4 });
-      for (const loc of group.locations) pdf.linkPara(loc.label, loc.githubUrl);
-    }
-  }
+  renderArchitectureDiagram(pdf, r);
 
   if (backlog.tickets.length === 0) {
-    pdf.para("No actionable remediation or investigation tickets were generated.", { gap: 10 });
+    pdf.para("No actionable remediation, investigation, or simplification tickets were generated.", { gap: 10 });
     return;
   }
 
@@ -117,15 +193,15 @@ function renderBacklog(pdf, r) {
 
   pdf.table(
     [
-      { label: "ID", width: 54, font: "mono" },
-      { label: "Type", width: 68, font: "mono" },
-      { label: "Ticket", width: 175 },
+      { label: "ID", width: 52, font: "mono" },
+      { label: "Type", width: 72, font: "mono" },
+      { label: "Ticket", width: 173 },
       { label: "Blocked by", width: 78, font: "mono" },
       { label: "Effort", width: 52, font: "mono", align: "right" },
     ],
     backlog.tickets.map((t) => [
       t.id,
-      t.kind === "investigation" ? "INVESTIGATE" : `FIX (W${t.wave})`,
+      t.kind === "investigation" ? "CHECK (W2)" : t.kind === "simplification" ? "SIMPLIFY" : `FIX (W${t.wave})`,
       t.title,
       t.blockedBy.length ? t.blockedBy.join(", ") : "Ready",
       `${t.effort.min}-${t.effort.max} h`,
@@ -136,7 +212,7 @@ function renderBacklog(pdf, r) {
     pdf.ensure(88);
     pdf.doc.fillRect(M, pdf.y + 2, 2.4, 12, severityColour(t.severity));
     pdf.doc.text(M + 10, pdf.y + 11, `${t.id}: ${t.title}`, { font: "bold", size: 10.2, color: TEXT });
-    const meta = `[${String(t.kind || "remediation").toUpperCase()}] Wave ${t.wave} | ${t.effort.min}-${t.effort.max} h | ${t.blockedBy.length ? `Blocked by ${t.blockedBy.join(", ")}` : "Ready now"}`;
+    const meta = `[${String(t.kind || "remediation").toUpperCase()}] ${t.areaLabel || "Engineering"} | Wave ${t.wave} | ${t.effort.min}-${t.effort.max} h | ${t.blockedBy.length ? `Blocked by ${t.blockedBy.join(", ")}` : "Ready now"}`;
     pdf.y += 16;
     pdf.doc.text(M + 10, pdf.y + 7, meta, { font: "mono", size: 7.5, color: MUTED });
     pdf.y += 14;
@@ -160,8 +236,8 @@ function renderBacklog(pdf, r) {
 
 function renderAppendixClassificationAndCoverage(pdf, r) {
   pdf.newContentPage();
-  pdf.heading("Appendix A: Classification and roles", "Repository profile before scanning", 140);
-  pdf.recordSection("app-a", "Appendix A: Repository Classification and File Roles");
+  pdf.heading("Assessment coverage and profile", "Part E - Assessment coverage", 140);
+  pdf.recordSection("part-e", "Part E: Assessment Coverage, Profile and Limits");
 
   const cls = r.classification;
   if (cls) {
@@ -172,6 +248,7 @@ function renderAppendixClassificationAndCoverage(pdf, r) {
       ],
       [
         ["Application type", cls.applicationType],
+        ["Interface purpose", cls.interfacePurpose || "unspecified"],
         ["Assessment profile", r.assessmentProfile || "standard-79"],
         ["Languages", cls.languages.join(", ") || "None detected"],
         ["Frameworks", cls.frameworks.join(", ") || "None detected"],
@@ -196,8 +273,7 @@ function renderAppendixClassificationAndCoverage(pdf, r) {
     }
   }
 
-  pdf.heading("Appendix B: Scanner coverage and timing", "Executed tools, rule packs, and gaps", 140);
-  pdf.recordSection("app-b", "Appendix B: Scanner Execution Coverage and Timing");
+  pdf.subheading("Tool execution coverage and timing");
 
   if (Array.isArray(r.scannerRuns) && r.scannerRuns.length > 0) {
     pdf.table(
@@ -335,9 +411,10 @@ function renderAppendixArchitectureAndInventory(pdf, r) {
 }
 
 function renderClosing(pdf, r) {
-  pdf.heading("About this report", "Method and limits", 220);
-  pdf.recordSection("closing", "About This Report and Scope Limits");
-  pdf.bullet(r.boundary[3]);
+  pdf.subheading("Methodology and material limitations");
+  for (const line of r.method || []) pdf.bullet(line);
+  pdf.y += 4;
+  for (const line of r.boundary || []) pdf.bullet(line);
   pdf.y += 6;
   pdf.panel({
     label: "Order record",
@@ -356,11 +433,12 @@ function renderClosing(pdf, r) {
 
 function buildAdjudicatedPdfPass(report, tocAnchors) {
   const pdf = new PdfLayout(report);
-  renderAdjudicatedStartHere(pdf, report);
-  renderContents(pdf, report, tocAnchors);
+  renderPartAStartHere(pdf, report, tocAnchors);
+  renderPartBRecommendedImprovements(pdf, report);
+  renderPartCWorkWithAgent(pdf, report);
   renderBacklog(pdf, report);
-  renderAppendixClassificationAndCoverage(pdf, report);
   renderAppendixArchitectureAndInventory(pdf, report);
+  renderAppendixClassificationAndCoverage(pdf, report);
   renderClosing(pdf, report);
   pdf.footers();
   return pdf;

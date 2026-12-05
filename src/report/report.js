@@ -39,11 +39,11 @@ const FULL_TREE_GRADE_LINES = {
 };
 
 const METHOD = [
-  "Classified repository languages, frameworks, package ecosystem, inherited TypeScript configuration, and file roles (production, test, fixture, script, docs) before running scanners.",
-  "Executed open-source static scanners (Gitleaks, OSV-Scanner, Oxlint, TypeScript AST, dependency-cruiser, Lizard, and Opengrep where installed) with zero execution of untrusted repository configs or scripts.",
-  "Reviewed runtime JS/TS imports, specific JS/TS and Python simplification candidates, and measured function complexity.",
-  "Inspected CI workflows, test frameworks, static links between tests and critical paths, and applicable web UI/surface readiness without exporting source code to external LLMs.",
-  "Recorded scanner applicability, missing coverage, and the evidence behind each finding.",
+  "Classified repository languages, frameworks, package ecosystem, interface purpose, inherited TypeScript configuration, and file roles (production, test, fixture, script, docs) before running tools.",
+  "Executed open-source static engineering scanners (Gitleaks, OSV-Scanner, Oxlint, TypeScript AST, dependency-cruiser, Lizard, Ruff, Trivy, and Opengrep where installed) with zero execution of untrusted repository code.",
+  "Ran Impeccable static UI detection and CSS/markup/component inspection across HTML, CSS, Astro, JSX/TSX, Vue, and Svelte interfaces.",
+  "Extracted visible user-facing copy (excluding code comments and test fixtures) for Vale plain-language and structural copywriting checks.",
+  "Mapped static routes, forms, links, and redirects into candidate user journeys while explicitly preserving auth, consent, payment, and destructive-action safeguards.",
 ];
 
 function countBySeverity(findings, severity) {
@@ -177,14 +177,23 @@ function leadFor({ score, grade, coverage, repoName, classification, assessment 
 }
 
 function buildAdjudicatedModel({ assessment, backlog, repoName }) {
-  const { confirmedDefects, inferredRisks, optionalImprovements, observations, coverageGaps, workingWell } =
-    assessment.triaged;
+  const {
+    confirmedDefects,
+    recommendedSimplifications = [],
+    inferredRisks,
+    optionalImprovements,
+    observations,
+    coverageGaps,
+    workingWell,
+    areas = [],
+  } = assessment.triaged;
   const tickets = backlog.tickets || [];
 
   const immediateActions = tickets.filter((t) => t.kind === "remediation");
   const investigations = tickets.filter((t) => t.kind === "investigation");
+  const simplificationTickets = tickets.filter((t) => t.kind === "simplification");
 
-  // Group optional improvements cleanly for ADHD-friendly scannability without hiding items
+  // Group optional improvements cleanly for scannability without hiding items
   const optGroups = new Map();
   for (const item of optionalImprovements) {
     const key = `${item.tool.name}:${item.ruleId}`;
@@ -202,7 +211,7 @@ function buildAdjudicatedModel({ assessment, backlog, repoName }) {
     const loc = formatLocation(item);
     if (loc && !g.locations.includes(loc) && g.locations.length < 5) g.locations.push(loc);
   }
-  const simplifications = optionalImprovements.filter((item) => item.evidence?.deletion);
+  const simplifications = [...recommendedSimplifications, ...optionalImprovements.filter((item) => item.evidence?.deletion)];
   const improvementsLater = [...optGroups.values()].sort((a, b) => b.count - a.count);
 
   let verdictLabel = "Working well";
@@ -212,13 +221,16 @@ function buildAdjudicatedModel({ assessment, backlog, repoName }) {
     verdictSummary = `${immediateActions.length} confirmed action item${immediateActions.length === 1 ? "" : "s"} need attention before scaling. Start with ${immediateActions[0].id}.`;
   } else if (immediateActions.length > 0) {
     verdictLabel = "Targeted fixes";
-    verdictSummary = `${immediateActions.length} confirmed fix${immediateActions.length === 1 ? "" : "es"} and ${investigations.length} investigation item${investigations.length === 1 ? "" : "s"} identified. Review the findings in backlog order.`;
+    verdictSummary = `${immediateActions.length} confirmed fix${immediateActions.length === 1 ? "" : "es"}, ${investigations.length} check${investigations.length === 1 ? "" : "s"}, and ${simplificationTickets.length} simplification${simplificationTickets.length === 1 ? "" : "s"} identified. Review the backlog in order.`;
   } else if (investigations.length > 0 || coverageGaps.length > 0 || confirmedDefects.length > 0) {
     verdictLabel = "Investigate";
-    verdictSummary = `${investigations.length} open investigation${investigations.length === 1 ? "" : "s"} and ${coverageGaps.length} scanner coverage gap${coverageGaps.length === 1 ? "" : "s"} need review before sign-off.`;
+    verdictSummary = `${investigations.length} open investigation${investigations.length === 1 ? "" : "s"}${simplificationTickets.length ? `, ${simplificationTickets.length} simplification${simplificationTickets.length === 1 ? "" : "s"}` : ""}, and ${coverageGaps.length} coverage gap${coverageGaps.length === 1 ? "" : "s"} need review before sign-off.`;
     if (confirmedDefects.length > 0 && immediateActions.length === 0) {
-      verdictSummary += "Review confirmed evidence in the technical findings before choosing a fix.";
+      verdictSummary += " Review confirmed evidence in the technical findings before choosing a fix.";
     }
+  } else if (simplificationTickets.length > 0) {
+    verdictLabel = "Simplify";
+    verdictSummary = `No confirmed defects found. ${simplificationTickets.length} simplification opportunit${simplificationTickets.length === 1 ? "y" : "ies"} identified across code, design, copy, or journeys.`;
   } else if (improvementsLater.length > 0) {
     verdictLabel = "Improve later";
     verdictSummary = `No open remediation or investigation tickets. ${optionalImprovements.length} optional clean-up item${optionalImprovements.length === 1 ? "" : "s"} can wait.`;
@@ -239,7 +251,7 @@ function buildAdjudicatedModel({ assessment, backlog, repoName }) {
         action:
           coverageGaps.length > 0
             ? coverageGaps[0].reason
-            : "No urgent work is required. Review optional maintenance notes in Appendix C and E when touching those files.",
+            : "No urgent work is required. Review optional maintenance notes when touching those files.",
         location: null,
         effort: { min: 0, max: 1 },
       };
@@ -247,19 +259,23 @@ function buildAdjudicatedModel({ assessment, backlog, repoName }) {
   return {
     verdictLabel,
     verdictSummary,
+    areas,
     workingWell: (workingWell || []).slice(0, 6),
     nextAction,
     immediateActions,
     investigations,
+    simplificationTickets,
     improvementsLater,
     simplifications,
     effortTotal: backlog.totalEffort,
     counts: {
       fixNow: immediateActions.length,
       investigate: investigations.length,
+      simplify: simplificationTickets.length,
       improveLater: improvementsLater.length,
       optionalItems: optionalImprovements.length,
       confirmedSignals: confirmedDefects.length,
+      simplificationSignals: recommendedSimplifications.length,
       inferredSignals: inferredRisks.length,
       observations: observations.length,
       coverageGaps: coverageGaps.length,
@@ -338,8 +354,9 @@ export function buildReport({
     low: countBySeverity(findings, "low"),
   };
 
+  const productModel = (assessment && assessment.productModel) || null;
   const adjudicated = assessment ? buildAdjudicatedModel({ assessment, backlog, repoName }) : null;
-  const executive = adjudicated ? buildExecutiveOverview({ classification, adjudicated, backlog }) : null;
+  const executive = adjudicated ? buildExecutiveOverview({ classification, adjudicated, backlog, productModel }) : null;
 
   // Single source of truth: v3 adjudicated reports drop legacy regex risk scores/grades
   const rawScore = adjudicated
@@ -400,7 +417,7 @@ export function buildReport({
     : postureFor({ score: rawScore, findings, backlog, quality, assessment });
 
   const report = {
-    version: adjudicated ? assessment.version || "3.1.0" : REPORT_VERSION,
+    version: adjudicated ? assessment.version || "4.0.0" : REPORT_VERSION,
     assessmentProfile: assessment ? assessment.assessmentProfile || "standard-79" : null,
     meta: {
       orderId,
@@ -416,6 +433,8 @@ export function buildReport({
     adjudicated,
     executive,
     classification,
+    productModel,
+    areas: assessment && assessment.triaged ? assessment.triaged.areas : null,
     scannerRuns: assessment ? assessment.scannerRuns : null,
     resourceMetrics: assessment ? assessment.resourceMetrics : null,
     dimensions: assessment && assessment.triaged ? assessment.triaged.dimensions : null,
@@ -458,6 +477,8 @@ export function serialiseAssessment(report) {
     verdict: report.decisionPosture,
     executive: report.executive,
     adjudicated: report.adjudicated,
+    areas: report.areas,
+    productModel: report.productModel,
     classification: report.classification,
     coverage: report.coverage,
     dimensions: report.dimensions,

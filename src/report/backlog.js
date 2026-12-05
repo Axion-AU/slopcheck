@@ -12,10 +12,28 @@
 import { formatLocation } from "../engine/schema.js";
 
 const WAVE_TITLES = {
-  1: "Wave 1: Stop immediate risk",
-  2: "Wave 2: Lock down verification seams",
-  3: "Wave 3: Deepen architecture and pay down debt",
+  1: "Wave 1: Fix confirmed problems",
+  2: "Wave 2: Check open concerns and verification seams",
+  3: "Wave 3: Simplify after a behavior check",
 };
+
+const AREA_LABELS = {
+  engineering: "Engineering quality",
+  design: "Interface design",
+  copywriting: "Copywriting",
+  product: "Product simplicity and journeys",
+};
+
+function cleanDashes(text) {
+  return String(text || "").replace(/\s*[\u2013\u2014]\s*/g, ", ");
+}
+
+function areaForDimension(dim) {
+  if (dim === "interface_design" || dim === "web_surfaces") return "design";
+  if (dim === "copywriting") return "copywriting";
+  if (dim === "product_journeys") return "product";
+  return "engineering";
+}
 
 function effortSum(tickets) {
   return tickets.reduce(
@@ -42,28 +60,32 @@ function makeTicket(draft, repoName, ref) {
     label: loc,
     githubUrl: formatGitHubUrl(loc, repoName, ref),
   }));
-  const issue = draft.issue || draft.whatToChange || draft.title;
-  const consequence = draft.consequence || "Increases engineering risk or delays safe maintenance changes.";
-  const action = draft.action || draft.whatToChange;
+  const issue = cleanDashes(draft.issue || draft.whatToChange || draft.title);
+  const consequence = cleanDashes(draft.consequence || "Increases maintenance effort or introduces user-facing risk.");
+  const action = cleanDashes(draft.action || draft.whatToChange);
   return {
     id: draft.id,
     wave: draft.wave,
     waveTitle: WAVE_TITLES[draft.wave],
+    area: draft.area || "engineering",
+    areaLabel: AREA_LABELS[draft.area || "engineering"] || "Engineering quality",
     kind: draft.kind || "remediation",
     requiresOperatorAuthorisation: Boolean(draft.requiresOperatorAuthorisation),
-    title: draft.title,
+    title: cleanDashes(draft.title),
     severity: draft.severity,
     tools: Array.isArray(draft.tools) ? [...new Set(draft.tools)] : [],
     blockedBy: draft.blockedBy || [],
     effort: draft.effort,
     evidence: evidenceList,
+    evidenceIds: Array.isArray(draft.evidenceIds) ? [...new Set(draft.evidenceIds)] : [],
     locations,
     issue,
     consequence,
     action,
-    whatToChange: draft.whatToChange || `${issue} ${action}`,
-    acceptanceCriteria: draft.acceptanceCriteria,
-    agentPrompt: draft.agentPrompt,
+    whatToChange: cleanDashes(draft.whatToChange || `${issue} ${action}`),
+    acceptanceCriteria: (draft.acceptanceCriteria || []).map(cleanDashes),
+    agentPrompt: cleanDashes(draft.agentPrompt),
+    copyItems: Array.isArray(draft.copyItems) ? draft.copyItems : null,
   };
 }
 
@@ -89,7 +111,7 @@ export function buildBacklog({
   const add = (key, spec) => raw.push({ key, ...spec });
 
   if (assessment && assessment.triaged) {
-    const { confirmedDefects, inferredRisks, optionalImprovements } = assessment.triaged;
+    const { confirmedDefects, recommendedSimplifications = [], inferredRisks } = assessment.triaged;
     const allActionable = [...confirmedDefects, ...inferredRisks];
     const findBy = (pred) => allActionable.filter(pred);
 
@@ -470,12 +492,14 @@ export function buildBacklog({
       const locs = uniq(surfaceItems.map(formatLocation)).slice(0, 6);
       add("web-surfaces", {
         wave: 3,
+        area: "design",
         kind: surfaceConfirmed.length > 0 ? "remediation" : "investigation",
         title: "Resolve static UI consistency and web surface gaps",
         severity: surfaceItems.some((e) => e.severity === "medium") ? "medium" : "low",
         tools: ["surface-audit"],
         effort: { min: 2, max: 6, assumption: "Refine stylesheet tokens, chrome consistency, or metadata tags." },
         evidence: locs,
+        evidenceIds: surfaceItems.map((e) => e.id),
         issue: surfaceItems.map((e) => `${e.title}: ${e.detail || e.summary}`).slice(0, 3).join(" "),
         consequence: "Generic UI chrome or sub-12px labels weaken legibility and accessibility.",
         action: "Open the affected control and check its label, keyboard behavior and how assistive technology announces it. Change only the behavior shown to be wrong.",
@@ -484,6 +508,212 @@ export function buildBacklog({
           "The affected control can be used by keyboard and has a clear accessible name.",
         ],
         agentPrompt: `Fix flagged web surface items in ${locs.join(", ")}.`,
+      });
+    }
+
+    // Copywriting confirmed placeholders (Wave 1)
+    const copyConfirmed = confirmedDefects.filter((e) => e.dimension === "copywriting");
+    if (copyConfirmed.length > 0) {
+      const locs = uniq(copyConfirmed.map(formatLocation)).slice(0, 8);
+      add("copy-placeholders", {
+        wave: 1,
+        area: "copywriting",
+        kind: "remediation",
+        title: "Replace unfinished placeholder copy visible to users",
+        severity: "high",
+        tools: uniq(copyConfirmed.map((e) => e.tool.name)),
+        effort: { min: 1, max: 2, assumption: "Replace placeholder text with accurate user-facing wording." },
+        evidence: locs,
+        evidenceIds: copyConfirmed.map((e) => e.id),
+        issue: `Found ${copyConfirmed.length} unfinished placeholder text occurrence(s) in visible UI copy.`,
+        consequence: "Unfinished labels or Lorem ipsum text erode customer trust and leave screens unusable.",
+        action: "Replace each placeholder with clear, accurate copy or remove unfinished sections before launch.",
+        acceptanceCriteria: [
+          "No Lorem ipsum, TBD, TODO, or Coming soon placeholders remain in user-facing templates.",
+        ],
+        copyItems: copyConfirmed.slice(0, 6).map((e) => e.evidence?.copy).filter(Boolean),
+        agentPrompt: `Replace placeholder copy at ${locs.join(", ")} with accurate user-facing wording.`,
+      });
+    }
+
+    // Silent catch/except blocks (Wave 2 engineering investigation)
+    const silentCatches = inferredRisks.filter((e) => e.ruleId === "silent-catch-block");
+    if (silentCatches.length > 0) {
+      const locs = uniq(silentCatches.map(formatLocation)).slice(0, 8);
+      add("silent-catches", {
+        wave: 2,
+        area: "engineering",
+        kind: "investigation",
+        title: "Review catch blocks that silently swallow errors",
+        severity: "medium",
+        tools: uniq(silentCatches.map((e) => e.tool.name)),
+        effort: { min: 1, max: 3, assumption: "Inspect flagged catch blocks and log or handle unexpected errors." },
+        evidence: locs,
+        evidenceIds: silentCatches.map((e) => e.id),
+        issue: `Found ${silentCatches.length} empty catch or pass-only exception block(s) with no error handling or comment.`,
+        consequence: "Swallowed errors hide broken workflows and make production failures hard to diagnose.",
+        action: "Handle expected errors explicitly, log unexpected failures, or document why ignoring the error is safe.",
+        acceptanceCriteria: [
+          "Each flagged catch block either handles/logs the error or carries an explicit explanation.",
+          "Existing tests pass after adding error handling.",
+        ],
+        agentPrompt: `Inspect silent error handlers at ${locs.join(", ")} and handle or log failures explicitly.`,
+      });
+    }
+
+    // Interface Design & Accessibility investigations (Wave 2, grouped by underlying issue)
+    const uiInvestigate = inferredRisks.filter((e) => e.dimension === "interface_design");
+    if (uiInvestigate.length > 0) {
+      const byRule = new Map();
+      for (const item of uiInvestigate) {
+        if (!byRule.has(item.ruleId)) byRule.set(item.ruleId, []);
+        byRule.get(item.ruleId).push(item);
+      }
+      for (const [ruleId, items] of byRule) {
+        const first = items[0];
+        const locs = uniq(items.flatMap((i) => [formatLocation(i), ...(i.evidence?.related || []).map(formatLocation)])).slice(0, 8);
+        add(`ui-inv-${ruleId}`, {
+          wave: 2,
+          area: "design",
+          kind: "investigation",
+          title: first.title,
+          severity: items.some((i) => i.severity === "medium") ? "medium" : "low",
+          tools: uniq(items.map((i) => i.tool.name)),
+          effort: { min: 1, max: 3, assumption: "Verify rendered interface behaviour and fix confirmed accessibility or layout gaps." },
+          evidence: locs,
+          evidenceIds: items.map((i) => i.id),
+          issue: items.slice(0, 3).map((i) => i.summary).join(" "),
+          consequence: first.evidence?.consequence || "Visitors using assistive technology, keyboards, or small screens may encounter barriers.",
+          action: first.evidence?.recommendedAction || "Inspect the rendered component in a browser and resolve accessibility or layout defects.",
+          acceptanceCriteria: first.evidence?.verificationCriteria || [
+            "Rendered component passes keyboard navigation, contrast, and responsive checks.",
+          ],
+          agentPrompt: `Inspect ${locs.join(", ")} in the browser or component source and fix: ${first.evidence?.recommendedAction || first.title}`,
+        });
+      }
+    }
+
+    // Product Journey investigations (unreachable / dead-end / circular navigation)
+    const journeyInvestigate = inferredRisks.filter((e) => e.dimension === "product_journeys");
+    if (journeyInvestigate.length > 0) {
+      const byRule = new Map();
+      for (const item of journeyInvestigate) {
+        if (!byRule.has(item.ruleId)) byRule.set(item.ruleId, []);
+        byRule.get(item.ruleId).push(item);
+      }
+      for (const [ruleId, items] of byRule) {
+        const first = items[0];
+        const locs = uniq(items.map(formatLocation)).slice(0, 8);
+        add(`journey-inv-${ruleId}`, {
+          wave: 2,
+          area: "product",
+          kind: "investigation",
+          title: items.length > 1 ? `${first.title} (${items.length} routes)` : first.title,
+          severity: items.some((i) => i.severity === "medium") ? "medium" : "low",
+          tools: ["product-journeys"],
+          effort: { min: 1, max: 3, assumption: "Verify user route reachability and navigation paths." },
+          evidence: locs,
+          evidenceIds: items.map((i) => i.id),
+          issue: items.slice(0, 3).map((i) => i.summary).join(" "),
+          consequence: first.evidence?.consequence || "Users may get stuck or miss important screens.",
+          action: first.evidence?.recommendedAction || "Verify how users enter and exit each flagged screen.",
+          acceptanceCriteria: first.evidence?.verificationCriteria || [
+            "Every intended page is reachable from navigation and leads cleanly to a next step.",
+          ],
+          agentPrompt: `Check route reachability and navigation for ${locs.join(", ")} without removing intentional safeguards.`,
+        });
+      }
+    }
+
+    // Wave 3: Grouped Recommended Simplifications across all 4 complementary areas
+    const simpGroups = new Map();
+    for (const item of recommendedSimplifications) {
+      const area = areaForDimension(item.dimension);
+      const groupKey =
+        item.ruleId === "redundant-override" || area === "copywriting" || area === "design"
+          ? `${area}:${item.ruleId}`
+          : `${area}:${item.id}`;
+      if (!simpGroups.has(groupKey)) {
+        simpGroups.set(groupKey, { key: groupKey, area, ruleId: item.ruleId, items: [] });
+      }
+      simpGroups.get(groupKey).items.push(item);
+    }
+
+    for (const grp of simpGroups.values()) {
+      const first = grp.items[0];
+      const locs = uniq(
+        grp.items.flatMap((i) => [formatLocation(i), ...(i.evidence?.related || []).map(formatLocation)])
+      ).slice(0, 8);
+      const isRepeatedOverride = grp.ruleId === "redundant-override";
+      const copyItems = grp.area === "copywriting" ? grp.items.map((i) => i.evidence?.copy).filter(Boolean).slice(0, 8) : null;
+      const title = isRepeatedOverride
+        ? "Remove overrides that only call the base method"
+        : grp.items.length > 1
+          ? `${first.title} (${grp.items.length} locations)`
+          : first.title;
+
+      const issueText = isRepeatedOverride
+        ? "Each override repeats a call that the class already inherits."
+        : grp.items.slice(0, 3).map((i) => i.summary).join(" ");
+      const consequenceText =
+        first.evidence?.consequence ||
+        (grp.area === "copywriting"
+          ? "Redundant or inflated wording slows users down and hides what matters."
+          : grp.area === "design"
+            ? "Extra visual layers crowd the interface and distract from primary tasks."
+            : grp.area === "product"
+              ? "Extra steps or repeated questions create avoidable friction."
+              : "Keeping redundant code or wrappers increases maintenance cost and drift.");
+      const actionText =
+        first.evidence?.deletion ||
+        first.evidence?.recommendedAction ||
+        "Verify current behaviour, then simplify or consolidate the flagged pattern.";
+      const criteria = first.evidence?.verificationCriteria || [
+        isRepeatedOverride
+          ? "Exercise the affected classes through their public entry points."
+          : "Verify the same inputs and user journeys work as expected after simplifying.",
+      ];
+
+      add(`simp-${grp.key}`, {
+        wave: 3,
+        area: grp.area,
+        kind: "simplification",
+        blockedByKeys: raw.some((t) => t.key === "baseline-tests") ? ["baseline-tests"] : [],
+        title,
+        severity: first.severity || "low",
+        tools: uniq(grp.items.map((i) => i.tool.name)),
+        effort: { min: 1, max: 3, assumption: "Verify existing behaviour, apply focused simplification, and re-run checks." },
+        evidence: locs,
+        evidenceIds: grp.items.map((i) => i.id),
+        issue: issueText,
+        consequence: consequenceText,
+        action: actionText,
+        acceptanceCriteria: criteria,
+        copyItems: copyItems && copyItems.length > 0 ? copyItems : null,
+        agentPrompt:
+          grp.area === "copywriting"
+            ? `Review and simplify user-facing wording at ${locs.join(", ")} while preserving essential instructions and user safeguards.`
+            : grp.area === "design"
+              ? `Simplify the flagged interface elements at ${locs.join(", ")} and check desktop and mobile layouts.`
+              : grp.area === "product"
+                ? `Simplify the user flow around ${locs.join(", ")} while preserving all auth, consent, payment, and confirmation safeguards.`
+                : `Verify callers and tests around ${locs.join(", ")}, then apply the focused code simplification.`,
+        _simpMeta: {
+          status: first.evidence?.proof === "source" ? "unused-in-source" : "candidate",
+          why:
+            isRepeatedOverride
+              ? "Each override repeats a call that the class already inherits."
+              : first.ruleId === "unused-private-function"
+                ? "The compiler found no reference to this private function in the file. Deleting it can make the surrounding code easier to read."
+                : first.ruleId === "repeated-search-fields"
+                  ? "Adding a searchable field in one place can leave the other search returning different results."
+                  : first.ruleId === "duplicate-implementation"
+                    ? "Both copies currently behave the same way. A change in one can leave the other behind."
+                    : first.ruleId === "overwritten-result"
+                      ? "The second call replaces the first result before any caller reads it."
+                      : consequenceText,
+          verify: criteria[0],
+        },
       });
     }
   } else {
@@ -652,11 +882,14 @@ export function buildBacklog({
   }
 
   const SEV_ORDER = { high: 0, medium: 1, low: 2 };
+  const KIND_ORDER = { remediation: 0, investigation: 1, simplification: 2 };
   raw.sort((a, b) => {
-    const ka = a.kind === "remediation" ? 0 : 1;
-    const kb = b.kind === "remediation" ? 0 : 1;
+    const wa = a.wave ?? 9;
+    const wb = b.wave ?? 9;
+    if (wa !== wb) return wa - wb;
+    const ka = KIND_ORDER[a.kind] ?? 9;
+    const kb = KIND_ORDER[b.kind] ?? 9;
     if (ka !== kb) return ka - kb;
-    if (a.wave !== b.wave) return a.wave - b.wave;
     return (SEV_ORDER[a.severity] ?? 9) - (SEV_ORDER[b.severity] ?? 9);
   });
 
@@ -673,44 +906,22 @@ export function buildBacklog({
     return makeTicket({ ...item, blockedBy }, repoName, ref);
   });
 
-  const groups = new Map();
-  for (const item of assessment?.triaged?.optionalImprovements || []) {
-    if (!item.evidence?.deletion) continue;
-    const repeatedOverride = item.ruleId === "redundant-override";
-    const key = repeatedOverride ? item.ruleId : item.id;
-    if (!groups.has(key)) {
-      groups.set(key, {
-        title: repeatedOverride ? "Remove overrides that only call the base method" : item.title,
-        status: item.evidence.proof === "source" ? "unused-in-source" : "candidate",
-        why: repeatedOverride
-          ? "Each override repeats a call that the class already inherits."
-          : item.ruleId === "unused-private-function"
-            ? "The compiler found no reference to this private function in the file. Deleting it can make the surrounding code easier to read."
-            : item.ruleId === "repeated-search-fields"
-            ? "Adding a searchable field in one place can leave the other search returning different results."
-            : item.ruleId === "duplicate-implementation"
-            ? "Both copies currently behave the same way. A change in one can leave the other behind."
-            : item.ruleId === "overwritten-result"
-              ? "The second call replaces the first result before any caller reads it."
-              : "A direct call can remove a step that adds no behavior.",
-        action: item.evidence.deletion,
-        verify: repeatedOverride
-          ? "Exercise the affected classes through their public entry points."
-          : "Exercise both paths and check that the same inputs give the same results after the change.",
-        evidenceIds: [],
-        locations: [],
-      });
-    }
-    const group = groups.get(key);
-    group.evidenceIds.push(item.id);
-    for (const site of [item, ...item.evidence.related]) {
-      const label = formatLocation(site);
-      if (!group.locations.some((location) => location.label === label)) {
-        group.locations.push({ label, githubUrl: formatGitHubUrl(label, repoName, ref) });
-      }
-    }
-  }
-  const simplifications = [...groups.values()].sort((a, b) => a.evidenceIds.length - b.evidenceIds.length);
+  const simplifications = raw
+    .filter((item) => item.kind === "simplification" && item._simpMeta)
+    .map((item) => {
+      const ticket = tickets.find((t) => t.id === item.id);
+      return {
+        ticketId: item.id,
+        area: item.area,
+        title: item.title,
+        status: item._simpMeta.status,
+        why: cleanDashes(item._simpMeta.why),
+        action: cleanDashes(item.action),
+        verify: cleanDashes(item._simpMeta.verify),
+        evidenceIds: item.evidenceIds || [],
+        locations: ticket ? ticket.locations : [],
+      };
+    });
 
   const waves = [1, 2, 3].map((wave) => {
     const items = tickets.filter((t) => t.wave === wave);
@@ -793,14 +1004,6 @@ export function renderBacklogMarkdown(report) {
     }
   }
 
-  if (backlog.simplifications?.length) {
-    lines.push("", "## Simplify after a behavior check", "");
-    for (const group of backlog.simplifications) {
-      lines.push(`### ${group.title}`, "", group.status === "unused-in-source" ? "Unused in the source. Check the build before removing it." : "Check behavior before changing this.", "", group.why, "", group.action, "", group.verify, "");
-      lines.push(group.locations.map(({ label, githubUrl }) => githubUrl
-        ? `[\`${label}\`](${githubUrl})` : `\`${label}\``).join(", "), "");
-    }
-  }
   lines.push("");
   if (backlog.tickets.length === 0) {
     lines.push("No confirmed remediation or investigation tickets were generated from the checks performed.");
@@ -814,6 +1017,7 @@ export function renderBacklogMarkdown(report) {
     for (const t of wave.tickets) {
       lines.push(`### ${t.id}: ${t.title}`);
       lines.push("");
+      lines.push(`- **Area:** ${t.areaLabel || "Engineering quality"}`);
       lines.push(`- **Kind:** ${t.kind}${t.requiresOperatorAuthorisation ? " (requires operator authorisation before destructive changes)" : ""}`);
       lines.push(`- **Severity:** ${t.severity}`);
       if (t.tools && t.tools.length) lines.push(`- **Tools:** ${t.tools.join(", ")}`);
@@ -830,6 +1034,19 @@ export function renderBacklogMarkdown(report) {
       lines.push("");
       lines.push(`**Recommended action:** ${t.action}`);
       lines.push("");
+      if (Array.isArray(t.copyItems) && t.copyItems.length > 0) {
+        lines.push("**Wording changes**");
+        lines.push("");
+        lines.push("| Location | Original wording | Why | Suggested change | Preserve |");
+        lines.push("|---|---|---|---|---|");
+        for (const c of t.copyItems) {
+          const escCell = (s) => cleanDashes(String(s || "")).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+          lines.push(
+            `| \`${escCell(c.location)}\` | ${escCell(c.originalWording)} | ${escCell(c.whyUnnecessary)} | ${escCell(c.suggestedChange)} | ${escCell(c.mustPreserve)} |`
+          );
+        }
+        lines.push("");
+      }
       lines.push("**Acceptance criteria**");
       lines.push("");
       for (const ac of t.acceptanceCriteria) {
@@ -849,11 +1066,11 @@ export function renderBacklogMarkdown(report) {
     lines.push("");
     lines.push("## Assessment Dimensions");
     lines.push("");
-    lines.push("| Dimension | Status | Fix now | Investigate | Improve later | Observations |");
-    lines.push("|---|---|---:|---:|---:|---:|");
+    lines.push("| Dimension | Status | Fix now | Simplify | Investigate | Improve later | Observations |");
+    lines.push("|---|---|---:|---:|---:|---:|---:|");
     for (const d of dimensions) {
       lines.push(
-        `| ${d.label} | ${d.status} | ${d.confirmedCount} | ${d.inferredCount} | ${d.improvementCount ?? d.optionalCount ?? 0} | ${d.observationCount} |`
+        `| ${d.label} | ${d.status} | ${d.confirmedCount} | ${d.simplificationCount ?? 0} | ${d.inferredCount} | ${d.improvementCount ?? d.optionalCount ?? 0} | ${d.observationCount} |`
       );
     }
   }

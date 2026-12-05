@@ -13,9 +13,9 @@ export const ASSESSMENT_PROFILES = {
   },
   "standard-79": {
     id: "standard-79",
-    label: "Automated Engineering Assessment (A$79)",
+    label: "Automated Engineering, Design, Copy & Product Assessment (A$79)",
     description:
-      "Containerised full-tree assessment combining classification, Gitleaks, Opengrep MIT SAST, OSV-Scanner, TypeScript AST, Oxlint, dependency-cruiser, Lizard, Ruff (Python), and Trivy IaC config checks.",
+      "Containerised full-tree assessment combining engineering scanners (Gitleaks, Opengrep MIT SAST, OSV-Scanner, TypeScript AST, Oxlint, dependency-cruiser, Lizard, Ruff, Trivy), Impeccable UI design checks, Vale copywriting analysis, and product user-journey review.",
     priceAud: 79,
     maxWallSeconds: 120,
     scanners: [
@@ -28,6 +28,8 @@ export const ASSESSMENT_PROFILES = {
       "lizard",
       "trivy-config",
       "ruff",
+      "impeccable",
+      "vale-copywriting",
     ],
   },
   "deep-security": {
@@ -47,6 +49,8 @@ export const ASSESSMENT_PROFILES = {
       "lizard",
       "trivy-config",
       "ruff",
+      "impeccable",
+      "vale-copywriting",
       "jscpd",
       "axe-playwright",
     ],
@@ -87,6 +91,14 @@ const CHECK_MAP = {
     profile.applicableChecks && profile.applicableChecks.ruff
       ? profile.applicableChecks.ruff
       : { applicable: false, reason: "No Python files detected" },
+  impeccable: (profile) =>
+    profile.applicableChecks && profile.applicableChecks.impeccable
+      ? profile.applicableChecks.impeccable
+      : { applicable: false, reason: "No user-facing web UI detected" },
+  "vale-copywriting": (profile) =>
+    profile.applicableChecks && profile.applicableChecks.copywriting
+      ? profile.applicableChecks.copywriting
+      : { applicable: false, reason: "No user-facing copy surface detected" },
   jscpd: () => ({ applicable: true, reason: "Cross-file duplication analysis" }),
   "axe-playwright": () => ({ applicable: false, reason: "Requires live deployed URL target" }),
 };

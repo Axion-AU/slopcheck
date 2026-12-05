@@ -7,6 +7,9 @@ export const DIMENSIONS = {
   DEPENDENCIES_LICENCES: "dependencies_licences",
   TESTING_CI: "testing_ci",
   WEB_SURFACES: "web_surfaces",
+  INTERFACE_DESIGN: "interface_design",
+  COPYWRITING: "copywriting",
+  PRODUCT_JOURNEYS: "product_journeys",
 };
 
 export const DIMENSION_LABELS = {
@@ -16,10 +19,43 @@ export const DIMENSION_LABELS = {
   [DIMENSIONS.DEPENDENCIES_LICENCES]: "Dependencies and Licences",
   [DIMENSIONS.TESTING_CI]: "Testing and CI Gates",
   [DIMENSIONS.WEB_SURFACES]: "Web Surfaces and Discoverability",
+  [DIMENSIONS.INTERFACE_DESIGN]: "Interface Design and Accessibility",
+  [DIMENSIONS.COPYWRITING]: "Copywriting and User Communication",
+  [DIMENSIONS.PRODUCT_JOURNEYS]: "Product Simplicity and User Journeys",
+};
+
+export const ASSESSMENT_AREAS = {
+  engineering: {
+    id: "engineering",
+    label: "Engineering quality",
+    dimensions: [
+      DIMENSIONS.SECRETS_SECURITY,
+      DIMENSIONS.TYPE_CORRECTNESS,
+      DIMENSIONS.ARCHITECTURE_COMPLEXITY,
+      DIMENSIONS.DEPENDENCIES_LICENCES,
+      DIMENSIONS.TESTING_CI,
+    ],
+  },
+  design: {
+    id: "design",
+    label: "Interface design",
+    dimensions: [DIMENSIONS.INTERFACE_DESIGN, DIMENSIONS.WEB_SURFACES],
+  },
+  copywriting: {
+    id: "copywriting",
+    label: "Copywriting",
+    dimensions: [DIMENSIONS.COPYWRITING],
+  },
+  product: {
+    id: "product",
+    label: "Product simplicity and journeys",
+    dimensions: [DIMENSIONS.PRODUCT_JOURNEYS],
+  },
 };
 
 export const CLASSIFICATIONS = {
   CONFIRMED_DEFECT: "confirmed_defect",
+  RECOMMENDED_SIMPLIFICATION: "recommended_simplification",
   INFERRED_RISK: "inferred_risk",
   OBSERVATION: "observation",
   OPTIONAL_IMPROVEMENT: "optional_improvement",
@@ -94,6 +130,12 @@ export function makeEvidenceItem(raw) {
       metric: raw.evidence && raw.evidence.metric ? raw.evidence.metric : null,
       advisory: raw.evidence && raw.evidence.advisory ? raw.evidence.advisory : null,
       cycle: raw.evidence && Array.isArray(raw.evidence.cycle) ? raw.evidence.cycle : null,
+      copy: raw.evidence && raw.evidence.copy ? raw.evidence.copy : null,
+      design: raw.evidence && raw.evidence.design ? raw.evidence.design : null,
+      journey: raw.evidence && raw.evidence.journey ? raw.evidence.journey : null,
+      consequence: raw.evidence && raw.evidence.consequence ? String(raw.evidence.consequence) : null,
+      recommendedAction: raw.evidence && raw.evidence.recommendedAction ? String(raw.evidence.recommendedAction) : null,
+      verificationCriteria: Array.isArray(raw.evidence?.verificationCriteria) ? raw.evidence.verificationCriteria : null,
     },
     triage: {
       status: (raw.triage && raw.triage.status) || TRIAGE_STATUS.ACTIVE,

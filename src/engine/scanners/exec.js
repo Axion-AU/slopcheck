@@ -15,10 +15,10 @@ export function resolveBin(name) {
   return name;
 }
 
-export function runProcess(cmd, args, { cwd, timeoutMs = 45000, allowedExitCodes = [0], maxBuffer = 16 * 1024 * 1024 } = {}) {
+export function runProcess(cmd, args, { cwd, env, timeoutMs = 45000, allowedExitCodes = [0], maxBuffer = 16 * 1024 * 1024 } = {}) {
   const started = Date.now();
   return new Promise((resolveRun) => {
-    execFile(cmd, args, { cwd, timeout: timeoutMs, maxBuffer }, (error, stdout, stderr) => {
+    execFile(cmd, args, { cwd, env, timeout: timeoutMs, maxBuffer }, (error, stdout, stderr) => {
       const durationMs = Date.now() - started;
       const code = error && typeof error.code === "number" ? error.code : error ? null : 0;
       const enoent = Boolean(error && error.code === "ENOENT");

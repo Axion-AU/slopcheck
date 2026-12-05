@@ -18,15 +18,20 @@ import { runReasoningLayer } from "../reasoning.js";
 import { SCANNER_STATUS, normalizeRepoPath } from "../schema.js";
 import { triageAssessment } from "../triage.js";
 import { reviewPythonDeletions } from "./deletion-review.js";
+import { runCopywritingStructuralAudit, runValeCopywritingScanner } from "./copywriting.js";
 import { runDepcruiseScanner } from "./depcruise.js";
+import { runEngineeringAudit } from "./engineering-audit.js";
 import { runGitleaksScanner } from "./gitleaks.js";
+import { runImpeccableScanner } from "./impeccable.js";
 import { runLizardScanner } from "./lizard.js";
 import { runOpengrepScanner } from "./opengrep.js";
 import { runOsvScanner } from "./osv.js";
 import { runOxlintScanner } from "./oxlint.js";
+import { runProductJourneysAnalysis } from "./product-journeys.js";
 import { runRuffScanner } from "./ruff.js";
 import { runTrivyConfigScanner } from "./trivy.js";
 import { runTsAstScanner } from "./ts-ast.js";
+import { runUiDesignScanner } from "./ui-design.js";
 import { analyseArchitecture } from "../../report/architecture.js";
 import { buildInventory } from "../../report/inventory.js";
 import { analyseQuality } from "../../report/quality.js";
@@ -67,6 +72,8 @@ function buildAdapterMap({ tree, effectiveDir, profile, paths, commitSha }) {
     lizard: () => runLizardScanner({ workDir: effectiveDir, profile, commitSha }),
     "trivy-config": () => runTrivyConfigScanner({ workDir: effectiveDir, profile, commitSha }),
     ruff: () => runRuffScanner({ workDir: effectiveDir, profile, commitSha }),
+    impeccable: () => runImpeccableScanner({ tree, profile, commitSha }),
+    "vale-copywriting": () => runValeCopywritingScanner({ tree, profile, commitSha }),
   };
 }
 
@@ -154,6 +161,23 @@ export async function runEngineAssessment({
     const architecture = analyseArchitecture(tree);
     const surfaces = analyseSurfaces(tree);
 
+    const disabledSet = new Set(disabledTools || []);
+    if (!disabledSet.has("engineering-audit")) {
+      allResults.push(runEngineeringAudit({ tree, profile, architecture, commitSha }));
+    }
+    if (!disabledSet.has("ui-design")) {
+      allResults.push(runUiDesignScanner({ tree, profile, commitSha }));
+    }
+    if (!disabledSet.has("copywriting-audit")) {
+      allResults.push(runCopywritingStructuralAudit({ tree, profile, commitSha }));
+    }
+    const journeyResult = !disabledSet.has("product-journeys")
+      ? runProductJourneysAnalysis({ tree, profile, commitSha })
+      : { scannerRun: { tool: "product-journeys", version: "4.0.0", status: SCANNER_STATUS.SKIPPED, durationMs: 0, findingsCount: 0, reason: "Disabled by caller policy" }, evidence: [], productModel: null };
+    if (!disabledSet.has("product-journeys")) {
+      allResults.push(journeyResult);
+    }
+
     const textPaths = Object.keys(tree.files || {});
     const testFiles = textPaths.filter((p) => profile.fileRoles[p] === "test").length;
     const sourceFiles = textPaths.filter(
@@ -207,7 +231,7 @@ export async function runEngineAssessment({
     };
 
     return {
-      version: "3.2.0",
+      version: "4.0.0",
       commitSha,
       assessmentProfile: selection.profile.id,
       selectedScanners: selection.selected,
@@ -220,6 +244,7 @@ export async function runEngineAssessment({
       inventory,
       architecture,
       surfaces,
+      productModel: journeyResult.productModel,
       sourceFiles,
       testFiles,
       resourceMetrics,

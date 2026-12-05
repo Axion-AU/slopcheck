@@ -1,0 +1,13 @@
+extends: existence
+message: "Placeholder text '%s' appears in user-facing copy."
+level: error
+ignorecase: true
+tokens:
+  - lorem ipsum
+  - coming soon
+  - acme corp
+  - placeholder text
+raw:
+  - '\bTBD\b'
+  - '\bTODO:\s*'
+  - '\[insert [^\]]+\]'
