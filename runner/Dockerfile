@@ -3,7 +3,6 @@ FROM node:22-bookworm-slim
 ENV DEBIAN_FRONTEND=noninteractive \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     OPENGREP_RULES_DIR=/opt/slopcheck-rules \
-    SLOPCHECK_VALE_CONFIG=/opt/slopcheck-vale/.vale.ini \
     SLOPCHECK_IN_CONTAINER=1
 
 # Core runtime dependencies and pinned Lizard (MIT)
@@ -23,8 +22,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 #   - Opengrep v2.1.0 (LGPL-2.1)
 #   - Trivy v0.77.0 (Apache-2.0)
 #   - Ruff 0.17.6 (MIT)
-#   - Impeccable engine-v0.1.37 (Apache-2.0)
-#   - Vale v3.29.0 (MIT)
 ARG TARGETARCH
 RUN set -eu; \
     arch="${TARGETARCH:-}"; \
@@ -48,18 +45,9 @@ RUN set -eu; \
     curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-${trivy_arch}.tar.gz" \
       | tar -xz -C /usr/local/bin trivy; \
     ruff_arch="$( [ "$arch" = "arm64" ] && echo "aarch64" || echo "x86_64" )"; \
-    curl -fsSL "https://github.com/astral-sh/ruff/releases/download/v0.17.6/ruff-${ruff_arch}-unknown-linux-musl.tar.gz" \
+    curl -fsSL "https://github.com/astral-sh/ruff/releases/download/0.17.6/ruff-${ruff_arch}-unknown-linux-musl.tar.gz" \
       | tar -xz --strip-components=1 -C /usr/local/bin "ruff-${ruff_arch}-unknown-linux-musl/ruff"; \
-    imp_arch="$( [ "$arch" = "arm64" ] && echo "arm64" || echo "x64" )"; \
-    imp_url="https://github.com/pbakaus/impeccable/releases/download/engine-v0.1.37/impeccable-linux-${imp_arch}"; \
-    curl -fsSL "$imp_url" -o /usr/local/bin/impeccable; \
-    curl -fsSL "${imp_url}.sha256" -o /tmp/impeccable.sha256; \
-    echo "$(cut -d' ' -f1 /tmp/impeccable.sha256)  /usr/local/bin/impeccable" | sha256sum -c -; \
-    rm -f /tmp/impeccable.sha256; \
-    vale_arch="$( [ "$arch" = "arm64" ] && echo "arm64" || echo "64-bit" )"; \
-    curl -fsSL "https://github.com/errata-ai/vale/releases/download/v3.29.0/vale_3.29.0_Linux_${vale_arch}.tar.gz" \
-      | tar -xz -C /usr/local/bin vale; \
-    chmod 0755 /usr/local/bin/gitleaks /usr/local/bin/osv-scanner /usr/local/bin/opengrep /usr/local/bin/trivy /usr/local/bin/ruff /usr/local/bin/impeccable /usr/local/bin/vale
+    chmod 0755 /usr/local/bin/gitleaks /usr/local/bin/osv-scanner /usr/local/bin/opengrep /usr/local/bin/trivy /usr/local/bin/ruff
 
 # Pinned GitLab security-products sast-rules v2.10.2 (MIT Expat language dirs only; exclude test fixtures)
 RUN set -eu; \
@@ -84,10 +72,35 @@ RUN npm install --omit=dev --no-audit --no-fund \
     && npm install --no-save --no-audit --no-fund typescript@5.8.3 oxlint@1.96.0 dependency-cruiser@18.9.0 \
     && rm -rf /root/.npm \
     && chmod -R a+rX /app
+
+# Pinned multi-arch UI & Copywriting engines:
+#   - Impeccable engine-v0.1.37 (Apache-2.0)
+#   - Vale v3.29.0 (MIT)
+RUN set -eu; \
+    arch="${TARGETARCH:-}"; \
+    if [ -z "$arch" ]; then \
+      m="$(uname -m)"; \
+      case "$m" in \
+        aarch64|arm64) arch="arm64" ;; \
+        *) arch="amd64" ;; \
+      esac; \
+    fi; \
+    imp_arch="$( [ "$arch" = "arm64" ] && echo "arm64" || echo "x64" )"; \
+    imp_url="https://github.com/pbakaus/impeccable/releases/download/engine-v0.1.37/impeccable-linux-${imp_arch}"; \
+    curl -fsSL "$imp_url" -o /usr/local/bin/impeccable; \
+    curl -fsSL "${imp_url}.sha256" -o /tmp/impeccable.sha256; \
+    echo "$(cut -d' ' -f1 /tmp/impeccable.sha256)  /usr/local/bin/impeccable" | sha256sum -c -; \
+    rm -f /tmp/impeccable.sha256; \
+    vale_arch="$( [ "$arch" = "arm64" ] && echo "arm64" || echo "64-bit" )"; \
+    curl -fsSL "https://github.com/vale-cli/vale/releases/download/v3.29.0/vale_3.29.0_Linux_${vale_arch}.tar.gz" \
+      | tar -xz -C /usr/local/bin vale; \
+    chmod 0755 /usr/local/bin/impeccable /usr/local/bin/vale
+
 COPY src ./src
 COPY runner ./runner
 COPY scripts ./scripts
 COPY test ./test
+ENV SLOPCHECK_VALE_CONFIG=/opt/slopcheck-vale/.vale.ini
 RUN mkdir -p /opt/slopcheck-vale \
     && cp -R /app/src/engine/vale-styles/. /opt/slopcheck-vale/ \
     && chmod -R a+rX /opt/slopcheck-vale
