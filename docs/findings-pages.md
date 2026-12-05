@@ -110,11 +110,27 @@ name client or private codebases.
 
 ## Publication checklist
 
-- [ ] Both pages return HTTP 200 on the live domain.
-- [ ] Both URLs are in `sitemap.xml` with today's `lastmod`.
-- [ ] `robots.txt` allows crawling and points at the sitemap (already true).
-- [ ] Canonical and `og:url` are self-referencing.
-- [ ] JSON-LD parses and matches visible content.
-- [ ] Internal links resolve: `/check/`, `/findings/`, `/findings/no-tests/`, `/care/`, `/#report`.
-- [ ] No private repository name or client claim appears on a public page.
-- [ ] The count on the aggregate page equals the matrix count.
+Live verification 2026-12-06 (Cloudflare Worker version `64f40b78`, commit
+`df8636e` after rebasing onto the funnel-instrumentation commit `d497fb6`).
+
+- [x] Both pages return HTTP 200 on the live domain.
+- [x] Both URLs are in `sitemap.xml` with `lastmod` 2026-12-06 (14 URLs total).
+- [x] `robots.txt` allows crawling and points at the sitemap (already true).
+- [x] Canonical and `og:url` are self-referencing on both pages.
+- [x] JSON-LD parses and matches visible content on both pages.
+- [x] Internal links resolve: `/check/`, `/findings/`, `/findings/no-tests/`, `/care/`, `/#report`.
+- [x] No private repository name or client claim appears on a public page.
+- [x] The count on the aggregate page equals the matrix count (7 / 6 / 6 / 4 / 4 / 1 / 1 / 1).
+
+Live URLs:
+
+- <https://slopcheck.axionventures.com.au/findings/>
+- <https://slopcheck.axionventures.com.au/findings/no-tests/>
+
+## Next, and what not to do yet
+
+The first two pages are shipped. Do not commission a third page until these two
+have search impressions and a qualified session, per the issue acceptance rule.
+When a third is justified, the next fault class in the ranking is "no licence
+file", which needs its own page and the same evidence treatment.
+
