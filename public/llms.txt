@@ -1,48 +1,41 @@
 # Slopcheck
 
-Slopcheck is a free, browser-only risk scan for fast-built web applications. It
-reads a public GitHub repository and reports structural problems that make a
-codebase expensive to own.
+Slopcheck is a free, browser-only structural risk scan for fast-built web applications. It reads a public GitHub repository and reports structural problems that make code expensive to own, with clickable file evidence for every finding.
 
 URL: https://slopcheck.axionventures.com.au/
+Paid report: https://slopcheck.axionventures.com.au/report/
+Methodology: https://slopcheck.axionventures.com.au/methodology/
+GitHub Action: https://slopcheck.axionventures.com.au/ci/
+Pricing (structured Markdown): https://slopcheck.axionventures.com.au/pricing.md
+Sample output: https://slopcheck.axionventures.com.au/sample-report/
 
-## What it checks
+## What the free scan checks
 
-- whether test files exist, and whether tests are sparse against the source count
-- TypeScript suppression markers, `as any` casts, and strict mode in tsconfig
-- committed `.env` files and key-shaped strings in sampled source files
-- committed `node_modules/`, `dist/`, `build/`, `.next/` and `coverage/` directories
-- a `package.json` without a lockfile, or lockfiles from more than one package manager
-- `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`,
-  `document.write`, `eval` and `new Function`
-- sampled source files over 900 lines
+- Whether test files exist, and whether tests scale against source count
+- TypeScript suppression markers, `as any` casts, and `strict` mode in `tsconfig.json`
+- Committed `.env` files and key-shaped strings in source files
+- Committed `node_modules/`, `dist/`, `build/`, `.next/`, `coverage/`, and platform output directories
+- A `package.json` without a lockfile, or lockfiles from multiple package managers
+- `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`, `document.write`, `eval` and `new Function`
+- Source files exceeding 900 lines
 
-## What it does not do
+## Scope and boundaries
 
-It is a heuristic scan, not a security audit or a code review. It reads at most
-40 files, 80 KB each and 600 KB in total, from the default branch. It does not
-run the code, test authentication, scan dependencies for vulnerabilities, check
-licensing or read git history. Every finding states what was checked, why it
-matters, its confidence and its limitation.
+Slopcheck is a static heuristic scan, not a security audit or code review. The free browser scan reads up to 40 files (80 KB each, 600 KB total) from the default branch and stores nothing. Detailed caps and exclusions live at https://slopcheck.axionventures.com.au/methodology/.
 
-## Who it is for
+## Key pages and guides
 
-A technical lead or agency principal who has inherited an AI-assisted codebase
-and needs a fast, checkable read on its structural risk before quoting for
-maintenance or a rebuild.
+- [Paid report overview](https://slopcheck.axionventures.com.au/report/): full-tree analysis, PDF report, and Wave 1 to 3 Markdown backlog.
+- [Sample A$79 report and backlog](https://slopcheck.axionventures.com.au/sample-report/): live output generated from our fixture repository.
+- [Methodology and limits](https://slopcheck.axionventures.com.au/methodology/): exact checks, score bands, technical caps, and static-analysis boundaries.
+- [GitHub Action setup](https://slopcheck.axionventures.com.au/ci/): run Slopcheck on pull requests.
+- [Teardowns](https://slopcheck.axionventures.com.au/teardowns/): live scans of real repositories, starting with [Axion-AU/zetto](https://slopcheck.axionventures.com.au/teardowns/zetto/).
+- [Structured pricing](https://slopcheck.axionventures.com.au/pricing.md): exact AUD prices, limits, inclusions, and refund policy.
+- Guides: [Free codebase risk check](https://slopcheck.axionventures.com.au/check/), [AI code review](https://slopcheck.axionventures.com.au/ai-code-review/), [Technical due diligence](https://slopcheck.axionventures.com.au/technical-due-diligence/), [Vibe coding risks](https://slopcheck.axionventures.com.au/vibe-coding-risks/), [Next.js code review](https://slopcheck.axionventures.com.au/nextjs-code-review/), [Lovable app review](https://slopcheck.axionventures.com.au/lovable-app-review/), [Bolt app review](https://slopcheck.axionventures.com.au/bolt-app-review/).
 
-## Where to start
+## Commercial offers
 
-- [Free codebase risk check](https://slopcheck.axionventures.com.au/check/) — what the scan covers and what it doesn't.
-- [AI code review](https://slopcheck.axionventures.com.au/ai-code-review/) — what to check when the code was generated.
-- [Technical due diligence](https://slopcheck.axionventures.com.au/technical-due-diligence/) — a first pass before buying or inheriting a codebase.
-- [Vibe coding risks](https://slopcheck.axionventures.com.au/vibe-coding-risks/) — the structural risks that survive the demo.
-- [Next.js code review](https://slopcheck.axionventures.com.au/nextjs-code-review/) — router, client boundary and build checks.
-- [Lovable app review](https://slopcheck.axionventures.com.au/lovable-app-review/) — keys, row level security and the exported repo.
-- [Bolt app review](https://slopcheck.axionventures.com.au/bolt-app-review/) — what travels with a StackBlitz export.
-
-## Paid product
-
-An automated written report at A$79 (inc GST) is in preparation: every finding
-in plain English, a remediation order and effort estimates, delivered by email.
-A human review at A$490 is available now.
+- **Automated Full-Tree Report and Engineering Ticket Backlog (A$79 AUD inc GST, one-off):**
+  Analyses the full repository tarball (up to 1,500 files, 8 MB text) across codebase architecture, CI gates, UI design/layout consistency, AI copy patterns, SEO/AI readiness, and npm/pnpm/yarn lockfile licences. Emails a client-ready PDF report and a Wave 1 to 3 Markdown ticket backlog with blocking edges, acceptance criteria, and coding-agent prompts.
+  Checkout: https://slopcheck.axionventures.com.au/report/#purchase
+- **Human review (A$490 AUD one-off, invoiced in advance):** manual codebase inspection by an engineer with a written one-page plain-English memo and one revision included via read-only access.

@@ -4,20 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Teardown: Zetto scores 19/100 on our own scan | Slopcheck</title>
-<meta name="description" content="We scanned Axion's own AI-built app, Zetto, with Slopcheck. It scored 19 out of 100: no test files anywhere, two defensible type escapes, and a deploy pipeline that never runs the type checker.">
+<meta name="description" content="Slopcheck teardown of Axion-AU/zetto: 1,642 lines of TypeScript, zero test files, two defensible casts, and a missing CI typecheck gate.">
+<meta name="robots" content="index,follow">
 <link rel="canonical" href="https://slopcheck.axionventures.com.au/teardowns/zetto/">
 <meta property="og:title" content="We scanned our own app. It scored 19 out of 100.">
-<meta property="og:description" content="A teardown of Axion-AU/zetto: no test files in 1,642 lines of TypeScript, two casts we will keep, and the CI step that would have caught more than either.">
+<meta property="og:description" content="Slopcheck teardown of Axion-AU/zetto: 1,642 lines of TypeScript, zero test files, two defensible casts, and a missing CI typecheck gate.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://slopcheck.axionventures.com.au/teardowns/zetto/">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%235eead4' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d5e56'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%23ffffff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/styles.css">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "Article",
   "headline": "We scanned our own app. It scored 19 out of 100.",
-  "description": "A Slopcheck teardown of Axion-AU/zetto: no test files in 1,642 lines of TypeScript, two defensible type escapes, and a deploy pipeline that never runs the type checker.",
+  "description": "Slopcheck teardown of Axion-AU/zetto: zero test files in 1,642 lines of TypeScript, two casts, and a missing CI typecheck gate.",
   "datePublished": "2026-12-05",
   "dateModified": "2026-12-05",
   "author": {
@@ -34,12 +35,6 @@
     "@type": "WebPage",
     "@id": "https://slopcheck.axionventures.com.au/teardowns/zetto/"
   },
-  "about": {
-    "@type": "SoftwareSourceCode",
-    "name": "zetto",
-    "codeRepository": "https://github.com/Axion-AU/zetto",
-    "programmingLanguage": "TypeScript"
-  },
   "inLanguage": "en-AU"
 }
 </script>
@@ -54,19 +49,21 @@
       <span>Slopcheck</span>
     </a>
     <nav aria-label="Main">
-      <a href="/#how">What it reads</a>
-      <a href="/#limits">What it cannot do</a>
-      <a href="/teardowns/">Teardowns</a>
+      <a href="/">Scanner</a>
+      <a href="/report/">Paid report</a>
+      <a href="/methodology/">Methodology</a>
+      <a href="/ci/">GitHub Action</a>
+      <a href="/teardowns/" aria-current="page">Teardowns</a>
     </nav>
   </div>
 </header>
 
 <main id="main">
-  <section class="hero page-hero wrap">
-    <p class="eyebrow">Teardown &middot; 5 December 2026</p>
+  <section class="page-hero wrap">
+    <p class="meta-line">Teardown · 5 December 2026</p>
     <h1>We scanned our own app. It scored 19 out of 100.</h1>
-    <p class="lede">Zetto is our Japanese tutor, built with Claude Code over a few weeks and published at <a href="https://github.com/Axion-AU/zetto">Axion-AU/zetto</a>. We ran the same scanner we sell against it. The result is not flattering in the way we expected, and the most useful finding is the one we are not going to fix.</p>
-    <p class="cta-row"><a class="btn" href="/#scan-form">Scan a public repo</a> <span class="cta-note">Same scan, free, in your browser.</span></p>
+    <p class="lede">Zetto is our Japanese tutor, built with Claude Code and published at <a href="https://github.com/Axion-AU/zetto">Axion-AU/zetto</a>. We ran Slopcheck against it; the most valuable engineering fix turned out to be one the scanner highlighted indirectly.</p>
+    <p class="cta-row"><a class="btn" href="/?repo=Axion-AU%2Fzetto">Run live scan on Zetto</a> <a class="btn ghost" href="/report/">See the A$79 report</a></p>
   </section>
 
   <section class="block wrap narrow prose">
@@ -77,41 +74,30 @@
         <div><dt>Findings</dt><dd>1 high, 0 medium, 1 low</dd></div>
         <div><dt>Coverage</dt><dd>24 of 49 files sampled, 69 KB read</dd></div>
       </dl>
-      <p class="fine">Run on 5 December 2026. The scanner samples up to 40 files; this repository had 24 worth reading, so the sample is the whole source tree rather than a slice of it.</p>
+      <p class="fine">Run on 5 December 2026. The repository had 24 source/config files worth reading, so the 40-file browser cap covered the entire source tree.</p>
     </div>
 
-    <h2>What the scan said</h2>
-    <p>The scan returned 19 out of 100: the band labelled <strong>Ship with fixes</strong>. Two findings produced that number.</p>
-    <p><strong>No test files in the repository &mdash; high, 16 points.</strong> The check looks across the whole file tree for test files and in <code>package.json</code> for a real test script. It found neither. Not a thin suite, not one smoke test. The repository is 1,642 lines of TypeScript across 16 files, and the part it protects is a live audio pipeline &mdash; a WebSocket to Gemini, hand-written Float32 to 16-bit PCM conversion, base64 chunking, playback scheduling, plus auth context and six screens over Supabase. That is where a regression is silent: nobody notices the sample rate drifting from 16 kHz to 24 kHz until the transcript comes back as noise, and by then the change is three commits back.</p>
-    <p>What the finding does not mean is that the app is untested. It has been used: someone talked into a microphone and got Japanese back. Manual verification is real verification. It just does not repeat, and it does not survive the person being busy. Read the <a href="/check/">free repo check</a> if you want the full rundown of what the test check can and cannot decide.</p>
-    <p>There is also a cliff in the scoring: one test file moves this repository from 19 to 10, two scores the same 10, and three scores 3. The score rewards the existence of tests far more than their quality. Use it as a floor, not a measurement.</p>
+    <h2>What the scan found</h2>
+    <p>The scan returned 19 out of 100 (<strong>Ship with fixes</strong>) from two findings:</p>
+    <p><strong>1. No test files in the repository (high, 16 points).</strong> Neither test files nor a real test script existed across 1,642 lines of TypeScript covering a live WebSocket audio pipeline (Float32 to 16-bit PCM conversion, chunking, playback scheduling, and auth state over Supabase). Manual microphone testing proves a build worked once, yet silent regressions easily slip in when sample rates change.</p>
+    <p><strong>2. Type escapes: two casts worth keeping (low, 3 points).</strong> Zero <code>@ts-ignore</code> markers and two <code>as any</code> casts, both in <code>src/hooks/useGeminiRealtime.ts</code> lines 117 and 167 for Safari's <code>webkitAudioContext</code> fallback. A global declaration could silence the rule, yet the cast carries no real ambiguity and we kept it as-is.</p>
 
-    <h2>Type escapes: two casts, and why they stay</h2>
-    <p><strong>TypeScript is being told to stop checking &mdash; low, 3 points.</strong> Zero <code>@ts-ignore</code> markers, two <code>as any</code> casts, both in <code>src/hooks/useGeminiRealtime.ts</code> on lines 117 and 167. Both are the same construct: <code>(window as any).webkitAudioContext</code>, the standard fallback for Safari's prefixed audio constructor. There is a cleaner way to write it &mdash; declare the property on <code>Window</code> in a <code>.d.ts</code> and drop the cast &mdash; but the cast is not hiding a bug, and we are not going to change two lines to make a number smaller.</p>
-    <p>That is the honest limit of this check: it counts syntax, and it cannot tell a defensible escape from a lazy one. So the finding is a true positive with a misleading implication, and it is the reason a scan is the first hour of a review rather than the review. The <a href="/ai-code-review/">AI code review page</a> sets out where that handover should happen.</p>
+    <h2>What passed clean</h2>
+    <p>TypeScript <code>strict</code> mode is enabled in <code>tsconfig.json</code>, one lockfile governs installs, only <code>.env.example</code> is committed, no build folders or unsafe HTML sinks exist, and no file exceeds 900 lines.</p>
 
-    <h2>What did not fire, and what that is worth</h2>
-    <p>Ten of the eleven checks applied to this repository, and eight came back clean &mdash; exactly the ones that usually embarrass an AI-built repository: <code>strict</code> is on in <code>tsconfig.json</code>, there is exactly one lockfile for one package manager, only <code>.env.example</code> is committed, there is no build output or <code>node_modules</code> in the tree, no <code>dangerouslySetInnerHTML</code> or <code>eval</code> anywhere, and no file runs past 900 lines. The structural floor is fine. The absence is behavioural: nothing verifies that the code does what it says.</p>
-
-    <h2>What the scan could not see</h2>
-    <p>Three things we found by reading, which no version of this scan would report:</p>
+    <h2>What manual reading added</h2>
     <ul>
-      <li>The deploy workflow runs <code>npm ci</code>, builds the web export and publishes to GitHub Pages. It never runs <code>tsc</code>. A type error ships as long as the bundle builds, which is the same failure the score is nominally about, one layer up.</li>
-      <li>There are three deploy configurations in one repository &mdash; the Pages workflow, <code>netlify.toml</code> and <code>vercel.json</code>. Three ways to ship, none gated by a check.</li>
-      <li>Whether Supabase row-level security is correct, whether the socket reconnects cleanly on a dropped connection, and whether the per-minute Gemini cost matches the numbers in <code>ECONOMICS.md</code> are all outside the tool. So is git history: a secret removed from the tree today is still in the history, and the scan reads the tree.</li>
+      <li>The deploy workflow ran <code>npm ci</code> and exported the bundle without running <code>tsc --noEmit</code>, motivating our paid-report CI gate audit.</li>
+      <li>Three separate deploy configs (Pages workflow, <code>netlify.toml</code>, <code>vercel.json</code>) sat side by side without shared checks.</li>
+      <li>Supabase RLS policies and socket reconnect behaviour require inspecting runtime auth boundaries directly.</li>
     </ul>
 
-    <h2>Fix order, and what each one costs</h2>
+    <h2>Prioritised fix plan</h2>
     <ol>
-      <li><strong>Run the type checker in CI.</strong> Add <code>npx tsc --noEmit</code> to the Pages workflow. About 20 minutes. It will not change the score at all, and it is the highest return per minute on this list.</li>
-      <li><strong>Test the pure functions first.</strong> The PCM conversion and the session reducer need no device and no network. Half a day to set up jest-expo and land the first file &mdash; score 10. Two more files covering auth state and the transcript reducer take it to 3, at roughly a day and a half in total.</li>
-      <li><strong>Leave the two casts.</strong> Or spend ten minutes on a type declaration if they offend you. No score benefit either way.</li>
-      <li><strong>Pick one deploy target.</strong> Fifteen minutes, and one less way to ship something unchecked.</li>
+      <li><strong>Run <code>tsc --noEmit</code> in CI (~20 minutes).</strong> High return per minute even though it leaves the free scan score unchanged.</li>
+      <li><strong>Test pure PCM conversion and session reducers first (~1 to 2 days).</strong> Cuts real regression risk cleanly.</li>
+      <li><strong>Pick one deploy target (~15 minutes).</strong> Removes dead deploy configuration drift.</li>
     </ol>
-    <p>Call it two days to go from 19 to 3. But 19 is not the number that matters here. Zero test files is.</p>
-
-    <p>The same analysis runs on every pull request as a free GitHub Action:
-    <a href="https://github.com/Axion-AU/slopcheck-action">Axion-AU/slopcheck-action</a>. It comments the score and the findings, updates its own comment, and only fails the build if you set a threshold. If you want the same read on your own repository, <a href="/check/">run the free scan</a>; it takes about a minute and stores nothing.</p>
   </section>
 
   <section class="block wrap narrow">
@@ -119,19 +105,54 @@
       <h2>Keep reading</h2>
       <ul>
         <li><a href="/teardowns/">All teardowns</a></li>
-        <li><a href="/ai-code-review/">AI code review: what to check</a></li>
-        <li><a href="/check/">Free GitHub repository risk check</a></li>
-        <li><a href="/technical-due-diligence/">Technical due diligence on an inherited codebase</a></li>
+        <li><a href="/sample-report/">Live A$79 sample report</a></li>
+        <li><a href="/methodology/">Methodology and limits</a></li>
+        <li><a href="/ci/">Install the GitHub Action</a></li>
       </ul>
     </div>
   </section>
 </main>
 
 <footer class="site">
-  <div class="wrap site-inner">
-    <p>Slopcheck is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
-    <p class="muted">Teardowns scan public repositories. We start with our own. The free scan runs in your browser; the paid report is generated automatically and the human review is done by a person.</p>
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <p><strong>Slopcheck</strong> by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne.</p>
+      <p class="muted">ABN 31 279 957 127. Browser scans run locally against GitHub; paid reports discard source after build.</p>
+    </div>
+    <div class="footer-col">
+        <h2>Product</h2>
+        <ul>
+          <li><a href="/">Free browser scanner</a></li>
+          <li><a href="/report/">Paid report (A$79)</a></li>
+          <li><a href="/sample-report/">Sample report</a></li>
+          <li><a href="/methodology/">Methodology and limits</a></li>
+          <li><a href="/ci/">GitHub Action</a></li>
+          <li><a href="/teardowns/">Teardowns</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Guides</h2>
+        <ul>
+          <li><a href="/check/">Codebase risk check</a></li>
+          <li><a href="/ai-code-review/">AI code review</a></li>
+          <li><a href="/technical-due-diligence/">Technical due diligence</a></li>
+          <li><a href="/vibe-coding-risks/">Vibe coding risks</a></li>
+          <li><a href="/nextjs-code-review/">Next.js code review</a></li>
+          <li><a href="/lovable-app-review/">Lovable app review</a></li>
+          <li><a href="/bolt-app-review/">Bolt app review</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Terms and access</h2>
+        <ul>
+          <li><a href="/terms/">Terms of sale</a></li>
+          <li><a href="/pricing.md">Pricing (Markdown)</a></li>
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="mailto:hello@axionventures.com.au">Contact</a></li>
+        </ul>
+      </div>
   </div>
 </footer>
+
 </body>
 </html>

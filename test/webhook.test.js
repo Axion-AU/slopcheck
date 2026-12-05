@@ -59,18 +59,27 @@ test("a mocked checkout.session.completed produces a real PDF written to disk", 
   assert.ok(emailCall, "Resend was called");
   assert.deepEqual(emailCall.json.to, ["buyer@example.com"]);
   assert.match(emailCall.json.subject, /messy-repo/);
-  assert.equal(emailCall.json.attachments.length, 1);
+  assert.equal(emailCall.json.attachments.length, 2);
   assert.match(emailCall.json.attachments[0].filename, /\.pdf$/);
+  assert.match(emailCall.json.attachments[1].filename, /-backlog\.md$/);
   const attachment = Buffer.from(emailCall.json.attachments[0].content, "base64");
   assert.equal(attachment.subarray(0, 8).toString("latin1"), "%PDF-1.4");
+  const backlogAttachment = Buffer.from(emailCall.json.attachments[1].content, "base64").toString("utf8");
+  assert.match(backlogAttachment, /# Slopcheck Remediation Backlog/);
 
   // The report link in the email must work: same signature, same expiry.
-  const link = emailCall.json.text.match(/https:\/\/slopcheck\.test\/report\/\S+/)[0];
+  const link = emailCall.json.text.match(/https:\/\/slopcheck\.test\/report\/[^\s]+/)[0];
   const download = await app(fetchImpl)(new Request(link), env);
   assert.equal(download.status, 200);
   assert.equal(download.headers.get("content-type"), "application/pdf");
   const downloaded = new Uint8Array(await download.arrayBuffer());
   assert.equal(new TextDecoder("latin1").decode(downloaded.subarray(0, 8)), "%PDF-1.4");
+
+  const mdLink = emailCall.json.text.match(/https:\/\/slopcheck\.test\/report\/[^\s]+format=md/)[0];
+  const mdDownload = await app(fetchImpl)(new Request(mdLink), env);
+  assert.equal(mdDownload.status, 200);
+  assert.match(mdDownload.headers.get("content-type"), /text\/markdown/);
+  assert.match(await mdDownload.text(), /SLOP-01/);
 });
 
 test("the webhook rejects a bad signature and does no work", async () => {

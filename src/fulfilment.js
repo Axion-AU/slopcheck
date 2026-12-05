@@ -1,22 +1,22 @@
-/* Fulfilment: one paid checkout in, one emailed PDF out.
+/* Fulfilment: one paid checkout in, one emailed PDF + Markdown backlog out.
  *
- * Called from the webhook route. Everything here is deterministic given the
- * repository content, the order id and the clock, so it can run under test with
- * a mocked fetch and an in-memory bucket.
+ * Supports two execution modes controlled by env.ANALYSIS_MODE:
+ *   - "inline" (default): runs static analysis inside the Worker directly
+ *   - "async": enqueues a durable job in R2/KV for the isolated nexus-debian
+ *     runner, then finalises delivery and emails when `/internal/jobs/:id/complete`
+ *     posts normalised evidence and triage results.
  *
- * Failure policy, from the commercial model: the buyer is emailed within
- * minutes with what went wrong, the order is marked refundable, and a refund is
- * attempted automatically when a payment intent is present. No source code is
- * retained: only the PDF and a small order record are written.
+ * Failure policy stays identical across modes: unrecoverable failures trigger
+ * automatic Stripe refund + explanatory buyer email; no source code is retained.
  */
 
-import { analyse } from "./analysis.js";
-import { parseRepo } from "./analysis.js";
+import { analyse, parseRepo } from "./analysis.js";
 import { fetchRepository, extractTarGz, RepoError } from "./repo/tar.js";
-import { buildReport } from "./report/report.js";
+import { buildReport, serialiseAssessment } from "./report/report.js";
 import { renderReportPdf } from "./report/render.js";
 import { buildDownloadUrl, signDownload } from "./report/link.js";
 import { buildFailureEmail, buildReportEmail, sendEmail } from "./email/resend.js";
+import { enqueueJob, completeJob, failJobAttempt, getJob, getJobRevision, ownsJobLease, deliveryKey } from "./jobs/queue.js";
 
 export const LINK_TTL_SECONDS = 7 * 24 * 60 * 60;
 
@@ -62,6 +62,7 @@ export async function refundPayment({ paymentIntent, apiKey, amount, fetchImpl =
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/x-www-form-urlencoded",
+        "Idempotency-Key": `assessment-refund/${paymentIntent}`,
       },
       body: form.toString(),
     });
@@ -78,20 +79,137 @@ export async function refundPayment({ paymentIntent, apiKey, amount, fetchImpl =
 
 function plainReason(error) {
   if (error instanceof RepoError) return error.message;
+  if (typeof error === "string" && error.length > 0) return error;
   return "The repository could not be read or the report generator failed on its content.";
 }
 
-/**
- * @param {object} options
- * @param {object} options.env bindings
- * @param {Function} [options.fetchImpl]
- * @param {Function} [options.now] () => Date
- * @param {object} [options.logger]
- * @param {object} options.store from createOrderStore()
- */
 export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new Date(), logger = console, store }) {
   const baseUrl = env.PUBLIC_BASE_URL || "https://slopcheck.axionventures.com.au";
   const signingSecret = env.REPORT_SIGNING_KEY || env.STRIPE_WEBHOOK_SECRET || "";
+
+  async function finaliseAndEmail(order, repo, report) {
+    if (!order.email) throw new Error("The checkout session carried no buyer email address.");
+
+    const pdf = renderReportPdf(report);
+    const reportKey = await store.putReport(order.id, pdf);
+    const backlogKey =
+      typeof store.putBacklog === "function" && report.backlogMarkdown
+        ? await store.putBacklog(order.id, report.backlogMarkdown)
+        : null;
+
+    const evidenceKey = report.adjudicated
+      ? await store.putEvidence(order.id, serialiseAssessment(report))
+      : null;
+    const expiresAt = Math.floor(Date.parse(order.createdAt) / 1000) + LINK_TTL_SECONDS;
+    const signature = await signDownload({ orderId: order.id, expiresAt, secret: signingSecret });
+    const link = buildDownloadUrl({ baseUrl, orderId: order.id, expiresAt, signature });
+    const backlogLink = `${link}&format=md`;
+
+    const message = buildReportEmail(report, {
+      link,
+      backlogLink,
+      evidenceLink: evidenceKey ? `${link}&format=json` : null,
+      linkExpiresOn: new Date(expiresAt * 1000).toISOString().slice(0, 10),
+    });
+
+    const attachments = [
+      { filename: `slopcheck-${repo.owner}-${repo.repo}.pdf`, bytes: pdf, contentType: "application/pdf" },
+    ];
+    if (report.backlogMarkdown) {
+      attachments.push({
+        filename: `slopcheck-${repo.owner}-${repo.repo}-backlog.md`,
+        bytes: new TextEncoder().encode(report.backlogMarkdown),
+        contentType: "text/markdown",
+      });
+    }
+
+    await sendEmail({
+      apiKey: env.RESEND_API_KEY,
+      idempotencyKey: `assessment/${order.id}`,
+      to: order.email,
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+      attachments,
+      fetchImpl,
+    });
+
+    if (env.OPS_EMAIL) {
+      sendEmail({
+        apiKey: env.RESEND_API_KEY,
+        to: env.OPS_EMAIL,
+        subject: `Paid report delivered: ${report.meta.repository} (${order.id})`,
+        text: `Repository: ${report.meta.repository}\nFindings: ${report.summary.totals.findings}\nTickets: ${report.backlog ? report.backlog.tickets.length : 0}\nAmount: ${order.amount || "unknown"} ${order.currency || ""}\nBuyer: ${order.email}\nOrder: ${order.id}`,
+        fetchImpl,
+      }).catch((error) => logger.warn && logger.warn("ops copy failed", error.message));
+    }
+
+    return {
+      reportKey,
+      backlogKey,
+      evidenceKey,
+      downloadExpiresAt: expiresAt,
+      score: report.score,
+      findings: report.summary.totals.findings,
+      tickets: report.backlog ? report.backlog.tickets.length : 0,
+      pdfBytes: pdf.length,
+    };
+  }
+
+  async function failOrderAndRefund(order, { reason, code = "report_failed" }) {
+    logger.error && logger.error("order failed", { orderId: order.id, reason, code });
+
+    const refund = await refundPayment({
+      paymentIntent: order.paymentIntent,
+      apiKey: env.STRIPE_SECRET_KEY,
+      amount: order.amount,
+      fetchImpl,
+    });
+
+    const refunded = refund.ok === true;
+    const note = refunded
+      ? null
+      : refund.reason === "no_key"
+      ? "The refund will be issued by Axion Ventures directly."
+      : "The refund will be issued manually and confirmed by email.";
+
+    Object.assign(order, {
+      status: refunded ? "refunded" : "refund_pending",
+      failureReason: reason,
+      failureCode: code,
+      refundId: refund.ok ? refund.refundId : null,
+      refundError: refund.ok ? null : `${refund.reason}${refund.detail ? `: ${refund.detail}` : ""}`,
+      updatedAt: now().toISOString(),
+    });
+
+    if (order.email) {
+      const message = buildFailureEmail({
+        repository: order.repository || "your repository",
+        orderId: order.id,
+        reason,
+        refunded,
+        refundNote: note,
+      });
+      try {
+        await sendEmail({
+          apiKey: env.RESEND_API_KEY,
+          to: order.email,
+          subject: message.subject,
+          text: message.text,
+          html: message.html,
+          fetchImpl,
+        });
+        order.failureEmailSent = true;
+      } catch (emailError) {
+        order.failureEmailSent = false;
+        order.failureEmailError = emailError.message;
+        logger.error && logger.error("failure email failed", { orderId: order.id, error: emailError.message });
+      }
+    }
+
+    await store.saveOrder(order);
+    return { ok: false, order, reason };
+  }
 
   async function deliver(order) {
     const repo = parseRepo(order.repository);
@@ -118,54 +236,100 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       ref: "default branch",
     });
 
-    const pdf = renderReportPdf(report);
-    const reportKey = await store.putReport(order.id, pdf);
+    return finaliseAndEmail(order, repo, report);
+  }
 
-    const expiresAt = Math.floor(now().getTime() / 1000) + LINK_TTL_SECONDS;
-    const signature = await signDownload({ orderId: order.id, expiresAt, secret: signingSecret });
-    const link = buildDownloadUrl({ baseUrl, orderId: order.id, expiresAt, signature });
-
-    const message = buildReportEmail(report, {
-      link,
-      linkExpiresOn: new Date(expiresAt * 1000).toISOString().slice(0, 10),
-    });
-
-    if (!order.email) throw new Error("The checkout session carried no buyer email address.");
-
-    await sendEmail({
-      apiKey: env.RESEND_API_KEY,
-      to: order.email,
-      subject: message.subject,
-      text: message.text,
-      html: message.html,
-      attachments: [{ filename: `slopcheck-${repo.owner}-${repo.repo}.pdf`, bytes: pdf }],
-      fetchImpl,
-    });
-
-    // Accounting copy. Failure here must not fail the order.
-    if (env.OPS_EMAIL) {
-      sendEmail({
-        apiKey: env.RESEND_API_KEY,
-        to: env.OPS_EMAIL,
-        subject: `Paid report delivered: ${report.meta.repository} (${order.id})`,
-        text: `Repository: ${report.meta.repository}\nScore: ${report.score}/100 ${report.grade.label}\nFindings: ${report.summary.totals.findings}\nAmount: ${order.amount || "unknown"} ${order.currency || ""}\nBuyer: ${order.email}\nOrder: ${order.id}`,
-        fetchImpl,
-      }).catch((error) => logger.warn("ops copy failed", error.message));
+  async function completeOrderFromRunner({ orderId, workerId = null, payload }) {
+    const order = await store.getOrder(orderId);
+    if (!order) return { ok: false, status: 404, reason: "order_not_found" };
+    if (order.status === "delivered") {
+      await completeJob({ store, jobId: orderId, workerId, now });
+      return { ok: true, alreadyDelivered: true, order };
     }
 
-    return {
-      reportKey,
-      downloadExpiresAt: expiresAt,
-      score: report.score,
-      findings: report.summary.totals.findings,
-      pdfBytes: pdf.length,
+    const job = await getJob(store, orderId);
+    if (!ownsJobLease(job, workerId, now)) return { ok: false, status: 409, reason: "lease_lost" };
+    const repo = parseRepo(order.repository);
+    if (!repo) return { ok: false, status: 400, reason: "bad_repository" };
+
+    const key = deliveryKey(orderId);
+    let checkpoint = await store.getStoredJson(key);
+    if (!checkpoint) {
+      const assessment = payload?.assessment;
+      if (!assessment?.profile || !assessment.triaged) {
+        return { ok: false, status: 400, reason: "invalid_assessment_payload" };
+      }
+      const revision = await getJobRevision(store, orderId);
+      if (revision && assessment.commitSha !== revision) {
+        return { ok: false, status: 409, reason: "revision_mismatch" };
+      }
+      await store.createJson(key, { assessment, tree: payload.tree || null });
+      checkpoint = await store.getStoredJson(key);
+    }
+    const { assessment } = checkpoint;
+    const treeSummary = checkpoint.tree || { paths: Object.keys(assessment.profile.fileRoles || {}), files: {} };
+    const coveragePaths = Number.isFinite(treeSummary.treeFiles) ? treeSummary.treeFiles : (treeSummary.paths || []).length;
+    const analysedCount = Number.isFinite(treeSummary.analysedFiles) ? treeSummary.analysedFiles : coveragePaths;
+
+    const syntheticTree = {
+      paths: Array.isArray(treeSummary.paths) ? treeSummary.paths : Object.keys(assessment.profile.fileRoles || {}),
+      files: treeSummary.files || {},
+      treeFiles: coveragePaths,
+      analysedFiles: analysedCount,
+      omissions: treeSummary.omissions,
+      snapshot: treeSummary.snapshot,
+      truncated: Boolean(treeSummary.truncated),
+      bytesRead: Number(treeSummary.bytesRead || 0),
     };
+
+    const report = buildReport({
+      repo,
+      tree: syntheticTree,
+      orderId: order.id,
+      generatedAt: new Date(order.createdAt),
+      ref: (assessment && assessment.commitSha) || "default branch",
+      assessment,
+    });
+
+    try {
+      const result = await finaliseAndEmail(order, repo, report);
+      Object.assign(order, result, { status: "delivered", updatedAt: now().toISOString() });
+      await store.saveOrder(order);
+      await completeJob({ store, jobId: orderId, workerId, now });
+      return { ok: true, order, result };
+    } catch (deliveryError) {
+      // Artefacts may already be saved; mark delivery error so retryable re-attempt does not lose order
+      order.status = "delivery_failed";
+      order.failureReason = deliveryError && deliveryError.message ? deliveryError.message : "delivery_failed";
+      order.updatedAt = now().toISOString();
+      await store.saveOrder(order);
+      return { ok: false, status: 502, reason: order.failureReason, order };
+    }
+  }
+
+  async function failOrderFromRunner({ orderId, workerId = null, code = "runner_failed", message = "Analysis failed", retryable = true }) {
+    const order = await store.getOrder(orderId);
+    if (!order) return { ok: false, status: 404, reason: "order_not_found" };
+
+    const res = await failJobAttempt({ store, jobId: orderId, workerId, code, message, retryable, now });
+    if (!res.ok) return { ok: false, status: 409, reason: res.reason };
+
+    if (res.exhausted) {
+      await failOrderAndRefund(order, { reason: message, code });
+    } else {
+      order.status = "retrying";
+      order.lastError = message;
+      order.updatedAt = now().toISOString();
+      await store.saveOrder(order);
+    }
+    return { ok: true, job: res.job, exhausted: res.exhausted, order };
   }
 
   async function processCheckoutSession(session, { eventId = null } = {}) {
     const { rawRepo, email } = readSession(session);
     const id = orderIdFor(session);
     const timestamp = now().toISOString();
+    const isAsync = env.ANALYSIS_MODE === "async";
 
     const order = {
       id,
@@ -177,10 +341,31 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       paymentIntent: (session && session.payment_intent) || null,
       createdAt: timestamp,
       updatedAt: timestamp,
-      status: "processing",
+      status: isAsync ? "queued" : "processing",
       storeDurable: store.durable,
     };
-    await store.saveOrder(order);
+    if (isAsync) {
+      if (!await store.createJson(`orders/${order.id}.json`, order)) {
+        const existing = await store.getOrder(order.id);
+        if (existing.status !== "queued") return { ok: true, order: existing };
+        Object.assign(order, existing);
+      }
+    } else {
+      await store.saveOrder(order);
+    }
+
+    if (isAsync) {
+      const repo = parseRepo(order.repository);
+      if (!repo) {
+        return failOrderAndRefund(order, {
+          code: "bad_repository",
+          reason: `The repository address provided at checkout ("${order.repository || "empty"}") is not a valid public GitHub repository URL.`,
+        });
+      }
+      const job = await enqueueJob({ store, order, now });
+      logger.info && logger.info("job enqueued", { orderId: order.id, jobId: job.id });
+      return { ok: true, queued: true, order, job };
+    }
 
     try {
       const result = await deliver(order);
@@ -189,62 +374,17 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       logger.info && logger.info("order delivered", { orderId: order.id, repository: order.repository });
       return { ok: true, order };
     } catch (error) {
-      const reason = plainReason(error);
-      logger.error && logger.error("order failed", { orderId: order.id, reason, error: error.message });
-
-      const refund = await refundPayment({
-        paymentIntent: order.paymentIntent,
-        apiKey: env.STRIPE_SECRET_KEY,
-        amount: order.amount,
-        fetchImpl,
+      return failOrderAndRefund(order, {
+        reason: plainReason(error),
+        code: error.code || "report_failed",
       });
-
-      const refunded = refund.ok === true;
-      const note = refunded
-        ? null
-        : refund.reason === "no_key"
-        ? "The refund will be issued by Axion Ventures directly."
-        : "The refund will be issued manually and confirmed by email.";
-
-      Object.assign(order, {
-        status: refunded ? "refunded" : "refund_pending",
-        failureReason: reason,
-        failureCode: error.code || "report_failed",
-        refundId: refund.ok ? refund.refundId : null,
-        refundError: refund.ok ? null : `${refund.reason}${refund.detail ? `: ${refund.detail}` : ""}`,
-        updatedAt: now().toISOString(),
-      });
-
-      if (order.email) {
-        const message = buildFailureEmail({
-          repository: order.repository || "your repository",
-          orderId: order.id,
-          reason,
-          refunded,
-          refundNote: note,
-        });
-        try {
-          await sendEmail({
-            apiKey: env.RESEND_API_KEY,
-            to: order.email,
-            subject: message.subject,
-            text: message.text,
-            html: message.html,
-            fetchImpl,
-          });
-          order.failureEmailSent = true;
-        } catch (emailError) {
-          // The refund still stands; this only affects whether the buyer was told.
-          order.failureEmailSent = false;
-          order.failureEmailError = emailError.message;
-          logger.error && logger.error("failure email failed", { orderId: order.id, error: emailError.message });
-        }
-      }
-
-      await store.saveOrder(order);
-      return { ok: false, order, reason };
     }
   }
 
-  return { processCheckoutSession, deliver };
+  return {
+    processCheckoutSession,
+    deliver,
+    completeOrderFromRunner,
+    failOrderFromRunner,
+  };
 }

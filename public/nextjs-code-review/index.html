@@ -3,40 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Next.js code review: where AI-generated apps go wrong</title>
-<meta name="description" content="A Next.js code review that starts where AI-generated apps break: server and client boundaries, leaked environment variables, committed .next output, disabled type checks and missing tests.">
+<title>Next.js code review: where generated apps break | Slopcheck</title>
+<meta name="description" content="Check App Router boundaries, public env variable leaks, committed .next caches, suppressed builds, and test coverage in Next.js repos.">
+<meta name="robots" content="index,follow">
 <link rel="canonical" href="https://slopcheck.axionventures.com.au/nextjs-code-review/">
-<meta property="og:title" content="Next.js code review: where AI-generated apps go wrong">
-<meta property="og:description" content="Server and client boundaries, leaked env vars, committed build output, and the four other places an AI-written Next.js app quietly fails.">
+<meta property="og:title" content="Next.js code review: high-leverage structural checks">
+<meta property="og:description" content="Check App Router boundaries, public env variable leaks, committed .next caches, suppressed builds, and test coverage in Next.js repos.">
 <meta property="og:type" content="article">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%235eead4' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta property="og:url" content="https://slopcheck.axionventures.com.au/nextjs-code-review/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d5e56'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%23ffffff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/styles.css">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "WebPage",
-      "@id": "https://slopcheck.axionventures.com.au/nextjs-code-review/",
-      "url": "https://slopcheck.axionventures.com.au/nextjs-code-review/",
-      "name": "Next.js code review: where AI-generated apps go wrong",
-      "description": "Where AI-written Next.js applications break: server and client boundaries, environment variables, committed build output, type escapes and test coverage.",
-      "inLanguage": "en-AU",
-      "isPartOf": { "@type": "WebSite", "name": "Slopcheck", "url": "https://slopcheck.axionventures.com.au/" }
-    },
-    {
-      "@type": "BreadcrumbList",
-      "itemListElement": [
-        { "@type": "ListItem", "position": 1, "name": "Slopcheck", "item": "https://slopcheck.axionventures.com.au/" },
-        { "@type": "ListItem", "position": 2, "name": "Next.js code review", "item": "https://slopcheck.axionventures.com.au/nextjs-code-review/" }
-      ]
-    }
-  ]
+  "@type": "Article",
+  "headline": "Next.js code review: high-leverage structural checks",
+  "description": "Check App Router boundaries, public env variable leaks, committed .next caches, suppressed builds, and test coverage in Next.js repos.",
+  "datePublished": "2026-12-05",
+  "dateModified": "2026-12-05",
+  "author": {
+    "@type": "Organization",
+    "name": "Axion Ventures",
+    "url": "https://axionventures.com.au"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Slopcheck",
+    "url": "https://slopcheck.axionventures.com.au/"
+  },
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://slopcheck.axionventures.com.au/nextjs-code-review/"
+  },
+  "inLanguage": "en-AU"
 }
 </script>
 </head>
 <body>
-<a class="skip" href="#start">Skip to the article</a>
+<a class="skip" href="#main">Skip to content</a>
 
 <header class="site">
   <div class="wrap site-inner">
@@ -45,117 +49,92 @@
       <span>Slopcheck</span>
     </a>
     <nav aria-label="Main">
-      <a href="/check/">What to check</a>
-      <a href="/ai-code-review/">AI code review</a>
-      <a href="/technical-due-diligence/">Due diligence</a>
-      <a href="/">Free scan</a>
+      <a href="/" aria-current="page">Scanner</a>
+      <a href="/report/">Paid report</a>
+      <a href="/methodology/">Methodology</a>
+      <a href="/ci/">GitHub Action</a>
+      <a href="/teardowns/">Teardowns</a>
     </nav>
   </div>
 </header>
 
-<main>
-  <section class="hero page-hero wrap">
-    <p class="eyebrow">Framework guide</p>
-    <h1>Next.js code review: where AI-generated apps go wrong</h1>
-    <p class="lede">
-      Next.js is the default choice of every model that is asked to build a web app, which
-      means a lot of Next.js now exists that was never reviewed. The failures cluster in the
-      same few places, and most of them are structural rather than clever.
+<main id="main">
+  <section class="page-hero wrap">
+    <h1>Next.js code review: high-leverage structural checks</h1>
+    <p class="lede">Next.js App Router apps built quickly share predictable failure clusters across client boundaries, environment prefixes, and build hygiene.</p>
+    <p class="cta-row">
+      <a class="btn" href="/#scan-form">Scan a public repo</a>
+      <a class="btn ghost" href="/report/">A$79 full-tree report</a>
     </p>
   </section>
 
-  <section id="start" class="block wrap narrow">
-    <h2>1. The server and client boundary has dissolved</h2>
-    <p>
-      The App Router made a distinction that matters: server components have no browser, client
-      components have no secrets. AI-written code tends to put <code>"use client"</code> at the
-      top of a page when the build complains, which quietly moves a whole subtree to the
-      browser. The pages still render, so nothing looks broken. What has actually happened is
-      that the data fetching, and sometimes the privileged call, now runs on the client.
-    </p>
-    <p>
-      Read for it deliberately. In a healthy app, <code>"use client"</code> sits on a small number of files near the edges of the tree. In a rushed app it is on most of them.
-    </p>
-
-    <h2>2. Secrets are exposed through the public prefix</h2>
-    <p>
-      Any environment variable beginning <code>NEXT_PUBLIC_</code> is compiled into the
-      JavaScript bundle and is readable by anyone who opens developer tools. The mistake is
-      predictable: a variable needed in a component gets renamed with the prefix until it works,
-      and an API key that should never have left the server starts shipping to every visitor.
-    </p>
-    <p>
-      Grep the repository for <code>NEXT_PUBLIC_</code> and read each name. A Stripe publishable key is fine. A secret key or service role token is an incident.
-    </p>
-
-    <h2>3. Committed build output and cache</h2>
-    <p>
-      <code>.next/</code> in the tree is common in AI-generated repositories because it was
-      built locally and committed by accident after a <code>.gitignore</code> was never
-      finished. It bloats the repository into hundreds of megabytes, makes diffs useless, and
-      lets a stale build sit next to current source. The same applies to <code>node_modules/</code>
-      and any <code>out/</code> directory from a static export.
-    </p>
-
-    <h2>4. Type checks and lint suppressed to make the build pass</h2>
-    <p>
-      A <code>next.config</code> with <code>typescript.ignoreBuildErrors</code> or
-      <code>eslint.ignoreDuringBuilds</code> is the clearest single signal that the build was
-      the goal and the code was the obstacle. It is a five-word change that removes the only
-      automatic check the project had. Alongside it, count the <code>as any</code> casts and
-      <code>@ts-expect-error</code> markers; a scattering is normal, a pattern is not.
-    </p>
-
-    <h2>5. No tests, and no story for one</h2>
-    <p>
-      Next.js apps are not hard to test — route handlers, server actions and plain components
-      are all testable in isolation. Vibe-coded ones almost never are, because nothing was
-      written to make them so. If the repository has a <code>"test"</code> script that exits
-      with an error, you have found the whole strategy.
-    </p>
-
-    <h2>6. Unsafe HTML in a framework that warns you about it</h2>
-    <p>
-      <code>dangerouslySetInnerHTML</code> earns its name. It appears when someone needs to
-      render rich text and skips the sanitiser, and it turns any stored user content into a
-      script execution path. 
-    </p>
-
-    <h2>How to review one in an afternoon</h2>
-    <p>
-      Count first: files, tests, type escapes, presence of <code>.next</code> or
-      <code>node_modules</code> in the tree, and how many files carry <code>"use client"</code>.
-      Those five numbers tell you whether this is a codebase that can absorb a second developer,
-      and they take minutes rather than days. Then read the money paths — auth, payments, data
-      access — which is where a person is genuinely needed.
-    </p>
-
-    <h2>Get the counts</h2>
-    <p>
-      Slopcheck samples a public Next.js repository and reports the structural findings above,
-      with the files behind each one. It is a heuristic scan rather than a code review: it reads
-      at most 40 files, up to 80 KB each, does not run the app, and cannot see private
-      repositories. It will not find every problem, and it does not claim to.
-    </p>
-    <p><a class="btn" href="/#scan-form">Scan a repository free</a></p>
-    <p class="fine">No signup, nothing stored, public repositories only.</p>
+  <section class="block wrap narrow prose">
+    <h2>Five structural hotspots in fast-built Next.js apps</h2>
+<ul>
+  <li><strong>Blurred <code>"use client"</code> boundaries:</strong> Pushing interactive directives too high in the component tree pulls data orchestration into browser bundles.</li>
+  <li><strong><code>NEXT_PUBLIC_</code> secrets:</strong> Every variable carrying that prefix compiles directly into client JavaScript.</li>
+  <li><strong>Committed <code>.next/</code> folders:</strong> Bloats clones and lets stale artifacts diverge from source components.</li>
+  <li><strong>Build suppression flags:</strong> Disabling TypeScript or lint checks during builds hides breaking contract mismatches until production.</li>
+  <li><strong>Untested route handlers and actions:</strong> Server actions and payment webhooks can and should be tested directly through exported interfaces.</li>
+</ul>
+<p>Start by scanning the repository with <a href="/#scan-form">Slopcheck</a>, then automate checks on pull requests via the free <a href="/ci/">GitHub Action</a>.</p>
   </section>
+
+
 
   <section class="block wrap narrow">
-    <h2>Keep reading</h2>
-    <ul class="limits-list">
-      <li><a href="/check/">What to check in an AI-built codebase</a></li>
-      <li><a href="/vibe-coding-risks/">Vibe coding risks that show up after launch</a></li>
-      <li><a href="/technical-due-diligence/">Technical due diligence on an AI-built app</a></li>
-    </ul>
+    <div class="related">
+      <h2>Keep reading</h2>
+      <ul>
+        <li><a href="/">Free browser scanner</a></li>
+        <li><a href="/ci/">GitHub Action setup</a></li>
+        <li><a href="/ai-code-review/">AI code review</a></li>
+        <li><a href="/report/">Automated A$79 report</a></li>
+      </ul>
+    </div>
   </section>
 </main>
 
 <footer class="site">
-  <div class="wrap site-inner">
-    <p>Slopcheck is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
-    <p class="muted">The free scan runs in your browser. The paid report is generated automatically; the human review is done by a person.</p>
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <p><strong>Slopcheck</strong> by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne.</p>
+      <p class="muted">ABN 31 279 957 127. Browser scans run locally against GitHub; paid reports discard source after build.</p>
+    </div>
+    <div class="footer-col">
+        <h2>Product</h2>
+        <ul>
+          <li><a href="/">Free browser scanner</a></li>
+          <li><a href="/report/">Paid report (A$79)</a></li>
+          <li><a href="/sample-report/">Sample report</a></li>
+          <li><a href="/methodology/">Methodology and limits</a></li>
+          <li><a href="/ci/">GitHub Action</a></li>
+          <li><a href="/teardowns/">Teardowns</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Guides</h2>
+        <ul>
+          <li><a href="/check/">Codebase risk check</a></li>
+          <li><a href="/ai-code-review/">AI code review</a></li>
+          <li><a href="/technical-due-diligence/">Technical due diligence</a></li>
+          <li><a href="/vibe-coding-risks/">Vibe coding risks</a></li>
+          <li><a href="/nextjs-code-review/">Next.js code review</a></li>
+          <li><a href="/lovable-app-review/">Lovable app review</a></li>
+          <li><a href="/bolt-app-review/">Bolt app review</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Terms and access</h2>
+        <ul>
+          <li><a href="/terms/">Terms of sale</a></li>
+          <li><a href="/pricing.md">Pricing (Markdown)</a></li>
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="mailto:hello@axionventures.com.au">Contact</a></li>
+        </ul>
+      </div>
   </div>
 </footer>
+
 </body>
 </html>

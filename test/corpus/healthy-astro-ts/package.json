@@ -1,0 +1,12 @@
+{
+  "name": "healthy-civic-astro",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test src/**/*.test.ts",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "astro": "^5.0.0"
+  }
+}

@@ -426,3 +426,135 @@ test("parseRepo rejects owners or repos starting with a dash or dot", () => {
   assert.equal(parseRepo("-bad/repo"), null);
   assert.equal(parseRepo("owner/.hidden"), null);
 });
+
+test("type-escapes includes files with only @ts-ignore or @ts-expect-error in evidence", () => {
+  const paths = ["package.json", "test/a.test.js", "src/ignore-only.ts", "src/expect-only.ts"];
+  const result = analyse({
+    paths,
+    files: {
+      ...filesWith(paths),
+      "src/ignore-only.ts": "// @ts-ignore\nconst a = 1;\n",
+      "src/expect-only.ts": "// @ts-expect-error\nconst b = 2;\n",
+    },
+  });
+  const finding = result.findings.find((item) => item.id === "type-escapes");
+  assert.ok(finding);
+  assert.deepEqual(finding.evidence, ["src/ignore-only.ts", "src/expect-only.ts"]);
+});
+
+test("strict-off parses JSONC tsconfig.json with comments and trailing commas", () => {
+  const paths = ["package.json", "tsconfig.json", "test/a.test.js"];
+  const off = analyse({
+    paths,
+    files: {
+      ...filesWith(paths),
+      "tsconfig.json": `{
+        // comment with https://example.com
+        "compilerOptions": {
+          /* block comment */
+          "target": "ES2022",
+          "strict": false,
+        },
+      }`,
+    },
+  });
+  assert.ok(ids(off).includes("strict-off"));
+
+  const on = analyse({
+    paths,
+    files: {
+      ...filesWith(paths),
+      "tsconfig.json": `{
+        // strict enabled
+        "compilerOptions": {
+          "strict": true,
+        },
+      }`,
+    },
+  });
+  assert.ok(!ids(on).includes("strict-off"));
+});
+
+test("unsafe-html ignores comments and string literals", () => {
+  const paths = ["package.json", "src/a.js", "test/a.test.js"];
+  const safe = analyse({
+    paths,
+    files: {
+      ...filesWith(paths),
+      "src/a.js": `
+        // Never use eval(userInput) or el.innerHTML = userInput
+        /* Also avoid dangerouslySetInnerHTML */
+        const doc = "document.write('x') and new Function('a')";
+        const ok = 1;
+      `,
+    },
+  });
+  assert.ok(!ids(safe).includes("unsafe-html"));
+});
+
+test("secret-pattern fullTree mode does not describe files as sampled", () => {
+  const paths = ["package.json", "src/config.js", "test/a.test.js"];
+  const result = analyse({
+    meta: { fullTree: true },
+    paths,
+    files: {
+      ...filesWith(paths),
+      "src/config.js": 'const apiKey = "sk-live-abcdefghijklmnopqrstuvwx";\n',
+    },
+  });
+  const finding = result.findings.find((item) => item.id === "secret-pattern");
+  assert.ok(finding);
+  assert.doesNotMatch(finding.checked, /\bsampled\b/i);
+  assert.doesNotMatch(finding.limitation, /\bsampled\b/i);
+});
+
+test("unsafe-html ignores regex literals containing eval or innerHTML", () => {
+  const paths = ["package.json", "src/scanner.js", "test/a.test.js"];
+  const scannerSafe = analyse({
+    paths,
+    files: {
+      ...filesWith(paths),
+      "src/scanner.js": "const p = /\\.(?:inner|outer)HTML\\s*=|\\beval\\(/g;\nexport const hit = (s) => p.test(s);\n",
+    },
+  });
+  assert.ok(!ids(scannerSafe).includes("unsafe-html"));
+
+  const withSink = analyse({
+    paths,
+    files: {
+      ...filesWith(paths),
+      "src/scanner.js": "const p = /\\beval\\(/g;\nif (p.test(x)) document.body.innerHTML = x;\n",
+    },
+  });
+  assert.ok(ids(withSink).includes("unsafe-html"));
+});
+
+test("committed-build flags platform output directories and excludes them from sourceCount", () => {
+  const paths = [
+    "package.json",
+    "src/a.js",
+    "test/a.test.js",
+    ".cloudflare/output/v1/workers/default/assets/analysis.js",
+  ];
+  const result = analyse({ paths, files: filesWith(paths) });
+  assert.ok(ids(result).includes("committed-build"));
+  assert.equal(result.coverage.sourceFiles, 1);
+});
+
+test("secret-pattern ignores fixture paths and synthetic test/mock secret assignments in test files", () => {
+  const paths = [
+    "package.json",
+    "src/a.js",
+    "test/webhook.test.js",
+    "test/fixtures/messy-repo/config.js",
+  ];
+  const result = analyse({
+    paths,
+    files: {
+      ...filesWith(paths),
+      "test/webhook.test.js": 'const SECRET = "whsec_test_secret";\nconst TOKEN = "dummy-token-value-1234";\n',
+      "test/fixtures/messy-repo/config.js": 'export const KEY = "sk-live-abcdefghijklmnopqrstuvwx";\n',
+    },
+  });
+  assert.ok(!ids(result).includes("secret-pattern"));
+});

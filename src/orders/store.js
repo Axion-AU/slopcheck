@@ -5,6 +5,7 @@
  *   events/{eventId}        replay marker, written once per Stripe event
  *   orders/{orderId}.json   order record
  *   reports/{orderId}.pdf   the generated report
+ *   backlogs/{orderId}.md   the generated engineering ticket backlog
  *
  * KV (env.ORDERS) is used when bound, because it is cheaper for the tiny
  * records; the PDF always goes to R2. With neither bound, an in-memory map
@@ -16,7 +17,19 @@ const KEY = {
   event: (id) => `events/${id}`,
   order: (id) => `orders/${id}.json`,
   report: (id) => `reports/${id}.pdf`,
+  evidence: (id) => `evidence/${id}.json`,
+  backlog: (id) => `backlogs/${id}.md`,
 };
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8");
+
+function toBytes(value) {
+  if (value instanceof Uint8Array) return value;
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  return encoder.encode(String(value ?? ""));
+}
 
 class MemoryBackend {
   constructor() {
@@ -24,13 +37,33 @@ class MemoryBackend {
     this.durable = false;
   }
   async get(key) {
-    return this.map.has(key) ? this.map.get(key) : null;
+    if (!this.map.has(key)) return null;
+    const entry = this.map.get(key);
+    return {
+      bytes: toBytes(entry.value),
+      contentType: entry.contentType || null,
+      version: entry.version,
+    };
   }
-  async put(key, value) {
-    this.map.set(key, value);
+  async put(key, value, options = {}) {
+    const contentType = options && options.httpMetadata && options.httpMetadata.contentType;
+    this.map.set(key, { value: toBytes(value), contentType: contentType || null, version: crypto.randomUUID() });
+  }
+  async replace(key, value, version) {
+    if (this.map.get(key)?.version !== version) return false;
+    await this.put(key, value);
+    return true;
+  }
+  async create(key, value) {
+    if (this.map.has(key)) return false;
+    await this.put(key, value);
+    return true;
   }
   async has(key) {
     return this.map.has(key);
+  }
+  async list(prefix = "") {
+    return [...this.map.keys()].filter((k) => k.startsWith(prefix)).sort();
   }
 }
 
@@ -46,15 +79,33 @@ class R2Backend {
     return {
       bytes: new Uint8Array(buffer),
       contentType: object.httpMetadata && object.httpMetadata.contentType,
+      version: object.etag,
     };
   }
   async put(key, value, options = {}) {
-    const body = typeof value === "string" ? value : value;
-    await this.bucket.put(key, body, options);
+    await this.bucket.put(key, value, options);
+  }
+  async replace(key, value, version) {
+    const result = await this.bucket.put(key, value, { onlyIf: { etagMatches: version } });
+    return result !== null;
+  }
+  async create(key, value) {
+    const result = await this.bucket.put(key, value, { onlyIf: new Headers({ "If-None-Match": "*" }) });
+    return result !== null;
   }
   async has(key) {
     const head = await this.bucket.head(key);
     return !!head;
+  }
+  async list(prefix = "") {
+    const keys = [];
+    let cursor;
+    do {
+      const page = await this.bucket.list({ prefix, cursor });
+      keys.push(...page.objects.map((item) => item.key));
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+    return keys.sort();
   }
 }
 
@@ -65,13 +116,24 @@ class KVBackend {
   }
   async get(key) {
     const value = await this.kv.get(key);
-    return value === null || value === undefined ? null : value;
+    if (value === null || value === undefined) return null;
+    if (typeof value === "object" && value.bytes instanceof Uint8Array) return value;
+    return { bytes: toBytes(value), contentType: null };
   }
   async put(key, value) {
-    await this.kv.put(key, value);
+    if (typeof value === "string") {
+      await this.kv.put(key, value);
+    } else {
+      await this.kv.put(key, decoder.decode(toBytes(value)));
+    }
   }
   async has(key) {
     return (await this.kv.get(key)) !== null;
+  }
+  async list(prefix = "") {
+    const res = await this.kv.list({ prefix });
+    const keys = (res && Array.isArray(res.keys)) ? res.keys : [];
+    return keys.map((k) => k.name).sort();
   }
 }
 
@@ -81,6 +143,7 @@ export function createOrderStore(env = {}) {
 
   return {
     durable: recordBackend.durable,
+    durableReports: reportBackend.durable,
 
     /**
      * Claim an event id. Returns false when the event has already been seen,
@@ -112,7 +175,9 @@ export function createOrderStore(env = {}) {
       const raw = await recordBackend.get(KEY.order(orderId));
       if (raw === null) return null;
       try {
-        return typeof raw === "string" ? JSON.parse(raw) : raw;
+        if (typeof raw === "string") return JSON.parse(raw);
+        if (raw && raw.bytes) return JSON.parse(decoder.decode(raw.bytes));
+        return raw;
       } catch {
         return null;
       }
@@ -127,6 +192,78 @@ export function createOrderStore(env = {}) {
 
     async getReport(orderId) {
       return reportBackend.get(KEY.report(orderId));
+    },
+
+    async putBacklog(orderId, markdown) {
+      await reportBackend.put(KEY.backlog(orderId), toBytes(markdown), {
+        httpMetadata: { contentType: "text/markdown; charset=utf-8" },
+      });
+      return KEY.backlog(orderId);
+    },
+
+    async getBacklog(orderId) {
+      return reportBackend.get(KEY.backlog(orderId));
+    },
+
+    async putEvidence(orderId, json) {
+      const key = KEY.evidence(orderId);
+      await reportBackend.put(key, toBytes(json), {
+        httpMetadata: { contentType: "application/json" },
+      });
+      return key;
+    },
+
+    async getEvidence(orderId) {
+      return reportBackend.get(KEY.evidence(orderId));
+    },
+
+    async createJson(key, value) {
+      if (typeof reportBackend.create !== "function") throw new Error("Atomic storage requires the report bucket");
+      return reportBackend.create(key, JSON.stringify(value));
+    },
+
+    async hasStored(key) {
+      return reportBackend.has(key);
+    },
+
+    async getStoredJson(key) {
+      const raw = await reportBackend.get(key);
+      return raw ? JSON.parse(decoder.decode(raw.bytes)) : null;
+    },
+
+    async getVersionedJson(key) {
+      const raw = await reportBackend.get(key);
+      return raw ? { value: JSON.parse(decoder.decode(raw.bytes)), version: raw.version } : null;
+    },
+
+    async replaceJson(key, value, version) {
+      if (!version) throw new Error("Cannot replace a record without its storage version");
+      return reportBackend.replace(key, JSON.stringify(value), version);
+    },
+
+    async listStoredKeys(prefix) {
+      return reportBackend.list(prefix);
+    },
+
+    async putJson(key, value) {
+      await recordBackend.put(key, JSON.stringify(value));
+      return value;
+    },
+
+    async getJson(key) {
+      const raw = await recordBackend.get(key);
+      if (raw === null) return null;
+      try {
+        if (typeof raw === "string") return JSON.parse(raw);
+        if (raw && raw.bytes) return JSON.parse(decoder.decode(raw.bytes));
+        return raw;
+      } catch {
+        return null;
+      }
+    },
+
+    async listKeys(prefix = "") {
+      return recordBackend.list(prefix);
     },
   };
 }

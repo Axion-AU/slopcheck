@@ -3,40 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vibe coding risks: the bill that arrives six months later</title>
-<meta name="description" content="Vibe coding ships fast. The costs show up later: no tests, disabled type checks, leaked keys, a lockfile nobody owns. The six risks worth checking before you scale.">
+<title>Vibe coding risks that surface after launch | Slopcheck</title>
+<meta name="description" content="Why fast AI-built MVPs accumulate brittle tests, disabled type checks, missing lockfiles, and oversized monoliths unless checked early.">
+<meta name="robots" content="index,follow">
 <link rel="canonical" href="https://slopcheck.axionventures.com.au/vibe-coding-risks/">
-<meta property="og:title" content="Vibe coding risks: the bill that arrives six months later">
-<meta property="og:description" content="Vibe coding ships fast and bills later. The six structural risks worth checking before the codebase gets expensive.">
+<meta property="og:title" content="Vibe coding risks that arrive six months later">
+<meta property="og:description" content="Why fast AI-built MVPs accumulate brittle tests, disabled type checks, missing lockfiles, and oversized monoliths unless checked early.">
 <meta property="og:type" content="article">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%235eead4' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta property="og:url" content="https://slopcheck.axionventures.com.au/vibe-coding-risks/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d5e56'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%23ffffff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/styles.css">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "WebPage",
-      "@id": "https://slopcheck.axionventures.com.au/vibe-coding-risks/",
-      "url": "https://slopcheck.axionventures.com.au/vibe-coding-risks/",
-      "name": "Vibe coding risks: the bill that arrives six months later",
-      "description": "The six structural risks that vibe-coded applications carry into production, and how to check for them before the codebase gets expensive.",
-      "inLanguage": "en-AU",
-      "isPartOf": { "@type": "WebSite", "name": "Slopcheck", "url": "https://slopcheck.axionventures.com.au/" }
-    },
-    {
-      "@type": "BreadcrumbList",
-      "itemListElement": [
-        { "@type": "ListItem", "position": 1, "name": "Slopcheck", "item": "https://slopcheck.axionventures.com.au/" },
-        { "@type": "ListItem", "position": 2, "name": "Vibe coding risks", "item": "https://slopcheck.axionventures.com.au/vibe-coding-risks/" }
-      ]
-    }
-  ]
+  "@type": "Article",
+  "headline": "Vibe coding risks that arrive six months later",
+  "description": "Why fast AI-built MVPs accumulate brittle tests, disabled type checks, missing lockfiles, and oversized monoliths unless checked early.",
+  "datePublished": "2026-12-05",
+  "dateModified": "2026-12-05",
+  "author": {
+    "@type": "Organization",
+    "name": "Axion Ventures",
+    "url": "https://axionventures.com.au"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Slopcheck",
+    "url": "https://slopcheck.axionventures.com.au/"
+  },
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://slopcheck.axionventures.com.au/vibe-coding-risks/"
+  },
+  "inLanguage": "en-AU"
 }
 </script>
 </head>
 <body>
-<a class="skip" href="#start">Skip to the article</a>
+<a class="skip" href="#main">Skip to content</a>
 
 <header class="site">
   <div class="wrap site-inner">
@@ -45,115 +49,93 @@
       <span>Slopcheck</span>
     </a>
     <nav aria-label="Main">
-      <a href="/check/">What to check</a>
-      <a href="/ai-code-review/">AI code review</a>
-      <a href="/lovable-app-review/">Lovable review</a>
-      <a href="/">Free scan</a>
+      <a href="/" aria-current="page">Scanner</a>
+      <a href="/report/">Paid report</a>
+      <a href="/methodology/">Methodology</a>
+      <a href="/ci/">GitHub Action</a>
+      <a href="/teardowns/">Teardowns</a>
     </nav>
   </div>
 </header>
 
-<main>
-  <section class="hero page-hero wrap">
-    <p class="eyebrow">Risk</p>
-    <h1>Vibe coding risks that show up six months later</h1>
-    <p class="lede">
-      Vibe coding is a fair description of a real method: describe the outcome, let a model
-      write it, keep what works. It ships. What it does not do is leave behind the scaffolding
-      that a second person needs, and that is the part you pay for later.
+<main id="main">
+  <section class="page-hero wrap">
+    <h1>Vibe coding risks that arrive six months later</h1>
+    <p class="lede">Prompt-driven apps ship remarkably fast. Most post-launch slowdowns come from skipping the small structural safeguards that keep teams moving safely.</p>
+    <p class="cta-row">
+      <a class="btn" href="/#scan-form">Scan a public repo</a>
+      <a class="btn ghost" href="/report/">A$79 full-tree report</a>
     </p>
   </section>
 
-  <section id="start" class="block wrap narrow">
-    <h2>The risk is not the code you wrote</h2>
-    <p>
-      A vibe-coded app is usually readable. The functions are short, the names are sensible,
-      the framework conventions are followed because the model learned them. Reading it, you
-      would not immediately see the problem. The problem is that every safeguard was skipped in
-      the same direction, so the codebase has no memory of what it must not break.
-    </p>
-
-    <h2>1. There are no tests, so nothing is pinned</h2>
-    <p>
-      This is the root risk and the rest are consequences. Without tests, the only specification
-      of correct behaviour is the current behaviour. Every future change is a coin flip, and
-      the first person to touch a payment path will discover that by breaking it.
-    </p>
-
-    <h2>2. The type system was turned off when it got in the way</h2>
-    <p>
-      A model that is told to make the build pass will suppress the error rather than satisfy
-      the type. <code>as any</code> and <code>@ts-ignore</code> accumulate quietly, and if strict
-      mode was never on, the whole safety net is cosmetic. The cost arrives as runtime errors
-      that a compiler would have caught for free.
-    </p>
-
-    <h2>3. A key is in the repository</h2>
-    <p>
-      The fastest way to make an integration work is to paste the key into the file. That file
-      then goes into git, and git keeps it. This is the one risk with a clock on it: assume
-      anything that has been in a repository must be rotated, and rotate before you do anything
-      else on this list.
-    </p>
-
-    <h2>4. Nobody owns the install</h2>
-    <p>
-      A missing lockfile, or two lockfiles from different package managers, means the build is
-      not reproducible. It works on the machine where it was built. Six months later, after a
-      dependency releases a breaking minor version, it does not work anywhere, and there is no
-      record of what changed because the record was never written down.
-    </p>
-
-    <h2>5. Generated output is committed</h2>
-    <p>
-      A <code>node_modules</code> or <code>.next</code> folder in the tree makes every clone
-      slower and every diff unreadable. Worse, it lets the deployed artefact drift from the
-      source that supposedly produced it. When those two disagree, nobody can tell you which
-      one is live.
-    </p>
-
-    <h2>6. One file became the application</h2>
-    <p>
-      Vibe coding optimises for adding the next feature to the place where the model has the
-      most context. That place is usually a single large component. Files over 900 lines with
-      several unrelated jobs are where the next developer's week disappears, because there is
-      no way to change one thing without touching everything.
-    </p>
-
-    <h2>None of this means rewrite it</h2>
-    <p>
-      Most of these are cheap to fix in the right order: rotate the key, add a lockfile, turn
-      strict mode on, write tests around the money paths, and split the worst file. The point of
-      finding them early is that the order is obvious while the app is small and ambiguous once
-      it is load-bearing.
-    </p>
-
-    <h2>Find out where you stand</h2>
-    <p>
-      Slopcheck checks a public GitHub repository for all six of these and names the files
-      behind each finding, in your browser, without an account. It is a heuristic scan rather
-      than an audit: it samples up to 40 files, does not run the code, and cannot see what is
-      outside the sample, so treat a clean result as a reason to relax slightly, never as proof.
-    </p>
-    <p><a class="btn" href="/#scan-form">Scan a repository free</a></p>
-    <p class="fine">Public repositories only. Nothing is stored.</p>
+  <section class="block wrap narrow prose">
+    <p>When every prompt optimizes for shipping the next screen, structural debt accumulates uniformly across six areas:</p>
+<ol>
+  <li><strong>Zero regression safety net:</strong> Manual clicking works until checkout or onboarding changes quietly break older paths.</li>
+  <li><strong>Silenced type checks:</strong> Adding <code>as any</code> or disabling <code>strict</code> makes green builds trivial today and debugging slow later.</li>
+  <li><strong>Leaked integration secrets:</strong> Copy-pasting API keys into tracked files creates permanent rotation obligations in git history.</li>
+  <li><strong>Unpinned installs:</strong> Missing or competing lockfiles break repeatable deploys months down the road.</li>
+  <li><strong>Committed build caches:</strong> Tracking <code>.next/</code> or <code>node_modules/</code> obscures diffs and lets built assets drift from source.</li>
+  <li><strong>Monolithic files:</strong> Appending features to one growing component turns routine updates into risky cross-cutting edits.</li>
+</ol>
+<p>Check where your project stands in one minute with the <a href="/#scan-form">free scan</a>, or get a sequenced Wave 1 to 3 recovery backlog with the <a href="/report/">A$79 automated report</a>.</p>
   </section>
+
+
 
   <section class="block wrap narrow">
-    <h2>Keep reading</h2>
-    <ul class="limits-list">
-      <li><a href="/check/">What to check in an AI-built codebase</a></li>
-      <li><a href="/lovable-app-review/">Reviewing a Lovable app before launch</a></li>
-      <li><a href="/technical-due-diligence/">Technical due diligence before you buy an app</a></li>
-    </ul>
+    <div class="related">
+      <h2>Keep reading</h2>
+      <ul>
+        <li><a href="/">Free browser scanner</a></li>
+        <li><a href="/lovable-app-review/">Lovable app review</a></li>
+        <li><a href="/bolt-app-review/">Bolt app review</a></li>
+        <li><a href="/report/">Automated A$79 report</a></li>
+      </ul>
+    </div>
   </section>
 </main>
 
 <footer class="site">
-  <div class="wrap site-inner">
-    <p>Slopcheck is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
-    <p class="muted">The free scan runs in your browser. The paid report is generated automatically; the human review is done by a person.</p>
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <p><strong>Slopcheck</strong> by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne.</p>
+      <p class="muted">ABN 31 279 957 127. Browser scans run locally against GitHub; paid reports discard source after build.</p>
+    </div>
+    <div class="footer-col">
+        <h2>Product</h2>
+        <ul>
+          <li><a href="/">Free browser scanner</a></li>
+          <li><a href="/report/">Paid report (A$79)</a></li>
+          <li><a href="/sample-report/">Sample report</a></li>
+          <li><a href="/methodology/">Methodology and limits</a></li>
+          <li><a href="/ci/">GitHub Action</a></li>
+          <li><a href="/teardowns/">Teardowns</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Guides</h2>
+        <ul>
+          <li><a href="/check/">Codebase risk check</a></li>
+          <li><a href="/ai-code-review/">AI code review</a></li>
+          <li><a href="/technical-due-diligence/">Technical due diligence</a></li>
+          <li><a href="/vibe-coding-risks/">Vibe coding risks</a></li>
+          <li><a href="/nextjs-code-review/">Next.js code review</a></li>
+          <li><a href="/lovable-app-review/">Lovable app review</a></li>
+          <li><a href="/bolt-app-review/">Bolt app review</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Terms and access</h2>
+        <ul>
+          <li><a href="/terms/">Terms of sale</a></li>
+          <li><a href="/pricing.md">Pricing (Markdown)</a></li>
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="mailto:hello@axionventures.com.au">Contact</a></li>
+        </ul>
+      </div>
   </div>
 </footer>
+
 </body>
 </html>

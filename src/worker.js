@@ -1,20 +1,20 @@
 /* Cloudflare Worker entry point.
  *
  * Routes:
- *   POST /webhook/stripe        Stripe checkout.session.completed
- *   GET  /report/:orderId       signed, expiring PDF download
- *   GET  /health                binding presence, no secrets
- *   everything else             static site via the ASSETS binding
- *
- * The static site is unchanged: with no route match the request is handed to
- * Workers Static Assets exactly as before. Deploying this entry point is
- * therefore safe for the live site, but it is not deployed here because the
- * bindings it needs (R2 bucket, secrets) do not exist yet.
+ *   POST /webhook/stripe             Stripe checkout.session.completed
+ *   GET  /report/:orderId            Signed expiring PDF/MD download
+ *   GET  /health                     Binding presence, no secret values
+ *   POST /internal/jobs/claim        Runner job lease claim (bearer auth)
+ *   POST /internal/jobs/:id/heartbeat  Runner lease heartbeat (bearer auth)
+ *   POST /internal/jobs/:id/complete Finalise report & deliver emails (bearer auth)
+ *   POST /internal/jobs/:id/fail     Retry or refund failed job (bearer auth)
+ *   everything else                  Static site via ASSETS binding
  */
 
 import { createOrderStore } from "./orders/store.js";
 import { createFulfilment } from "./fulfilment.js";
-import { describeFailure, verifyStripeSignature } from "./webhook/signature.js";
+import { claimNextJob, heartbeatJob, pinJobRevision } from "./jobs/queue.js";
+import { constantTimeEqual, describeFailure, verifyStripeSignature } from "./webhook/signature.js";
 import { verifyDownload } from "./report/link.js";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -25,6 +25,24 @@ function json(body, status = 200, extraHeaders = {}) {
 
 function methodAllowed(request, allowed) {
   return allowed.includes(request.method);
+}
+
+function verifyRunnerAuth(request, expectedToken) {
+  if (typeof expectedToken !== "string" || expectedToken.length === 0) return false;
+  const auth = request.headers.get("authorization") || "";
+  const prefix = "Bearer ";
+  if (!auth.startsWith(prefix)) return false;
+  const provided = auth.slice(prefix.length);
+  return constantTimeEqual(provided, expectedToken);
+}
+
+async function readJsonBody(request) {
+  try {
+    const text = await request.text();
+    return text ? JSON.parse(text) : {};
+  } catch {
+    return null;
+  }
 }
 
 async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
@@ -43,8 +61,6 @@ async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
   });
 
   if (!verification.ok) {
-    // Deliberately terse: a caller probing the endpoint learns nothing about
-    // whether the secret is wrong or the payload was altered.
     return json({ error: describeFailure(verification.reason), code: verification.reason }, 400);
   }
 
@@ -59,39 +75,49 @@ async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
     return json({ error: "Event is missing an id or type." }, 400);
   }
 
-  if (event.type !== "checkout.session.completed") {
+  if (!["checkout.session.completed", "checkout.session.async_payment_succeeded"].includes(event.type)) {
     return json({ received: true, ignored: true, type: event.type });
   }
 
-  const fresh = await store.claimEvent(event.id);
-  if (!fresh) {
-    return json({ received: true, duplicate: true, id: event.id });
+  const session = event.data?.object;
+  if (!session) return json({ error: "Checkout event has no session." }, 400);
+  const asyncOrder = env.ANALYSIS_MODE === "async";
+  if (asyncOrder) {
+    if (!store.durableReports || !env.RUNNER_AUTH_TOKEN || !env.RESEND_API_KEY || !env.STRIPE_SECRET_KEY ||
+        !env.SLOPCHECK_PAYMENT_LINK_ID || !["true", "false"].includes(env.CHECKOUT_LIVEMODE)) {
+      return json({ error: "Checkout attribution is not configured." }, 503);
+    }
+    if (session.payment_link !== env.SLOPCHECK_PAYMENT_LINK_ID || event.livemode !== (env.CHECKOUT_LIVEMODE === "true") ||
+        session.mode !== "payment" || session.payment_status !== "paid" || session.currency !== "aud" ||
+        session.amount_total !== 7900 || !/^cs_(?:test|live)_[A-Za-z0-9_]+$/.test(session.id || "") ||
+        !/^pi_[A-Za-z0-9_]+$/.test(session.payment_intent || "")) {
+      return json({ received: true, ignored: true });
+    }
   }
-
-  const session = event.data && event.data.object ? event.data.object : null;
-  if (!session) {
-    return json({ error: "checkout.session.completed carried no session object." }, 400);
+  if (asyncOrder ? await store.eventSeen(event.id) : !await store.claimEvent(event.id)) {
+    return json({ received: true, duplicate: true, id: event.id });
   }
 
   const work = fulfilment
     .processCheckoutSession(session, { eventId: event.id })
     .catch((error) => {
-      // processCheckoutSession handles its own failures; reaching here means
-      // something outside that (the store itself) broke. Log, keep the 200 so
-      // Stripe does not retry forever against a broken backend.
       console.error("webhook fulfilment crashed", error && error.message);
       return null;
     });
 
-  if (ctx && typeof ctx.waitUntil === "function") {
-    // Stripe needs a 2xx in about 10 seconds. Report generation can take longer,
-    // so the work continues after the response.
+  if (ctx && typeof ctx.waitUntil === "function" && env.ANALYSIS_MODE !== "async") {
     ctx.waitUntil(work);
     return json({ received: true, id: event.id });
   }
 
   const result = await work;
-  return json({ received: true, id: event.id, processed: result ? result.order.status : "error" });
+  if (asyncOrder && !result) return json({ error: "Order storage is temporarily unavailable." }, 503);
+  if (asyncOrder) await store.claimEvent(event.id);
+  return json({
+    received: true,
+    id: event.id,
+    processed: result ? result.order.status : "error",
+  });
 }
 
 async function handleDownload(request, { env, store, seed, orderId }) {
@@ -123,6 +149,31 @@ async function handleDownload(request, { env, store, seed, orderId }) {
     );
   }
 
+  const format = (url.searchParams.get("format") || "pdf").toLowerCase();
+  if (format === "json") {
+    const evidence = await store.getEvidence(orderId);
+    if (!evidence) return json({ error: "No evidence file is stored for this order." }, 404);
+    return new Response(evidence.bytes, {
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Disposition": `attachment; filename="slopcheck-${orderId}-evidence.json"`,
+        "Cache-Control": "private, max-age=300",
+      },
+    });
+  }
+  if (format === "md" || format === "markdown") {
+    const backlog = typeof store.getBacklog === "function" ? await store.getBacklog(orderId) : null;
+    if (!backlog) return json({ error: "No backlog is stored for this order." }, 404);
+    return new Response(backlog.bytes, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Disposition": `attachment; filename="slopcheck-${orderId}-backlog.md"`,
+        "Cache-Control": "private, max-age=300",
+      },
+    });
+  }
+
   const report = await store.getReport(orderId);
   if (!report) return json({ error: "No report is stored for this order." }, 404);
 
@@ -136,9 +187,66 @@ async function handleDownload(request, { env, store, seed, orderId }) {
   });
 }
 
+async function handleInternalJobs(request, path, { env, store, fulfilment, now }) {
+  if (!methodAllowed(request, ["POST"])) return json({ error: "Method not allowed." }, 405);
+  if (!verifyRunnerAuth(request, env.RUNNER_AUTH_TOKEN)) {
+    return json({ error: "Unauthorised runner token." }, 401);
+  }
+
+  const body = await readJsonBody(request);
+  if (body === null) return json({ error: "Invalid JSON body." }, 400);
+
+  if (path === "/internal/jobs/claim") {
+    if (!body.workerId || typeof body.workerId !== "string") {
+      return json({ error: "workerId is required." }, 400);
+    }
+    const job = await claimNextJob({
+      store,
+      workerId: body.workerId,
+      supportedProfiles: Array.isArray(body.supportedProfiles) ? body.supportedProfiles : null,
+      leaseSeconds: Number.isFinite(body.leaseSeconds) ? body.leaseSeconds : 300,
+      now,
+    });
+    return json({ ok: true, job });
+  }
+
+  const match = path.match(/^\/internal\/jobs\/([A-Za-z0-9_.:-]+)\/(heartbeat|pin|complete|fail)$/);
+  if (!match) return json({ error: "Unknown internal route." }, 404);
+  const [, jobId, action] = match;
+
+  if (action === "pin") {
+    const result = await pinJobRevision({ store, jobId, workerId: body.workerId, revision: body.revision, now });
+    return json(result, result.ok ? 200 : 409);
+  }
+
+  if (action === "heartbeat") {
+    const res = await heartbeatJob({ store, jobId, workerId: body.workerId, now });
+    return json(res, res.ok ? 200 : 409);
+  }
+
+  if (action === "complete") {
+    const res = await fulfilment.completeOrderFromRunner({
+      orderId: jobId,
+      workerId: body.workerId || null,
+      payload: body,
+    });
+    return json(res, res.ok ? 200 : res.status || 400);
+  }
+
+  const failRes = await fulfilment.failOrderFromRunner({
+    orderId: jobId,
+    workerId: body.workerId || null,
+    code: body.code || "runner_failed",
+    message: body.message || "Analysis job failed",
+    retryable: body.retryable !== false,
+  });
+  return json(failRes, failRes.ok ? 200 : failRes.status || 400);
+}
+
 function handleHealth(env, store) {
   return json({
     ok: true,
+    analysisMode: env.ANALYSIS_MODE === "async" ? "async" : "inline",
     configured: {
       stripeWebhookSecret: !!env.STRIPE_WEBHOOK_SECRET,
       stripeSecretKey: !!env.STRIPE_SECRET_KEY,
@@ -147,15 +255,12 @@ function handleHealth(env, store) {
       orderKv: !!env.ORDERS,
       githubToken: !!env.GITHUB_TOKEN,
       signingKey: !!(env.REPORT_SIGNING_KEY || env.STRIPE_WEBHOOK_SECRET),
+      runnerAuthToken: !!env.RUNNER_AUTH_TOKEN,
     },
     storeDurable: store.durable,
   });
 }
 
-/**
- * Build a request handler with injected dependencies. Tests use this; the
- * default export below uses the platform's fetch and clock.
- */
 export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = console } = {}) {
   return async function fetch(request, env = {}, ctx = null) {
     const seed = now();
@@ -164,12 +269,16 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
     const store = createOrderStore(env);
     const fulfilment = createFulfilment({ env, fetchImpl, now, logger, store });
 
-    if (path === "/webhook/stripe" || path === "/webhook/stripe/") {
+    if (path === "/webhook/stripe") {
       return handleWebhook(request, { env, store, fulfilment, ctx, seed });
     }
 
     if (path === "/health") {
       return handleHealth(env, store);
+    }
+
+    if (path.startsWith("/internal/jobs/")) {
+      return handleInternalJobs(request, path, { env, store, fulfilment, now });
     }
 
     const download = path.match(/^\/report\/([A-Za-z0-9_.:-]+)$/);

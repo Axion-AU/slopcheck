@@ -31,7 +31,7 @@ function toBase64(bytes) {
  * @param {string} input.subject
  * @param {string} input.text
  * @param {string} [input.html]
- * @param {Array<{filename: string, bytes: Uint8Array}>} [input.attachments]
+ * @param {Array<{filename: string, bytes: Uint8Array, contentType?: string}>} [input.attachments]
  * @param {Function} [input.fetchImpl]
  */
 export async function sendEmail({
@@ -41,6 +41,7 @@ export async function sendEmail({
   text,
   html,
   attachments = [],
+  idempotencyKey,
   from = DEFAULT_FROM,
   fetchImpl = fetch,
 }) {
@@ -61,7 +62,7 @@ export async function sendEmail({
     body.attachments = attachments.map((file) => ({
       filename: file.filename,
       content: toBase64(file.bytes),
-      content_type: "application/pdf",
+      content_type: file.contentType || "application/pdf",
     }));
   }
 
@@ -72,6 +73,7 @@ export async function sendEmail({
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
       body: JSON.stringify(body),
     });
@@ -122,20 +124,53 @@ function htmlShell(title, bodyHtml) {
 </body></html>`;
 }
 
-/** The delivery email: PDF attached and a signed link as a fallback. */
-export function buildReportEmail(report, { link, linkExpiresOn }) {
+/** The delivery email: PDF + Markdown backlog attached and signed links as fallback. */
+export function buildReportEmail(report, { link, backlogLink, evidenceLink, linkExpiresOn }) {
+  if (report.adjudicated) {
+    const first = report.executive.first;
+    const next = first ? `${first.title}. ${first.action}` : "Read the summary first.";
+    const downloads = [["PDF assessment", link], ["Markdown backlog", backlogLink], ["Technical evidence (JSON)", evidenceLink]]
+      .filter(([, url]) => url);
+    return {
+      subject: `Your SlopCheck assessment for ${report.meta.repository}`,
+      text: [next, "", ...downloads.map(([label, url]) => `${label}: ${url}`),
+        "", `Download links expire on ${linkExpiresOn}. Reply to this email with questions.`].join("\n"),
+      html: htmlShell(`Your assessment for ${report.meta.repository}`,
+        paragraph(next) + downloads.map(([label, url]) =>
+          `<p><a href="${escapeHtml(url)}">${escapeHtml(label)}</a></p>`).join("") +
+        paragraph(`Download links expire on ${linkExpiresOn}. Reply to this email with questions.`)),
+    };
+  }
+
   const { repository } = report.meta;
   const subject = `Your Slopcheck report for ${repository}`;
+  const ticketCount = report.backlog && Array.isArray(report.backlog.tickets) ? report.backlog.tickets.length : 0;
+  const totalEffort = report.backlog && report.backlog.totalEffort ? report.backlog.totalEffort : report.plan.total;
+  const mdLink = backlogLink || `${link}&format=md`;
+
+  const headlineRowText = report.adjudicated
+    ? `Verdict: ${report.adjudicated.verdictLabel} (${report.adjudicated.counts.fixNow} fix now, ${report.adjudicated.counts.investigate} investigate)`
+    : `Score: ${report.score} of 100 (${report.grade.label})`;
+  const headlineRowHtml = report.adjudicated
+    ? `<tr><td style="padding:6px 0;color:#6b7785">Verdict</td><td style="padding:6px 0;text-align:right;font-weight:600">${escapeHtml(
+        report.adjudicated.verdictLabel
+      )} (${report.adjudicated.counts.fixNow} fix now, ${report.adjudicated.counts.investigate} investigate)</td></tr>`
+    : `<tr><td style="padding:6px 0;color:#6b7785">Score</td><td style="padding:6px 0;text-align:right;font-weight:600">${report.score} / 100 (${escapeHtml(
+        report.grade.label
+      )})</td></tr>`;
 
   const text = [
-    `Your report for ${repository} is attached as a PDF.`,
+    `Your report and engineering ticket backlog for ${repository} are attached (PDF and Markdown).`,
     ``,
-    `Score: ${report.score} of 100 — ${report.grade.label}`,
+    headlineRowText,
+    report.decisionPosture ? `Posture: ${report.decisionPosture.label}. ${report.decisionPosture.guidance}` : ``,
     `Findings: ${report.summary.totals.findings} (${report.summary.totals.high} high severity)`,
-    `Estimated remediation: ${report.plan.total.min} to ${report.plan.total.max} hours`,
+    `Tickets: ${ticketCount} actionable tickets across 3 waves`,
+    `Estimated remediation: ${totalEffort.min} to ${totalEffort.max} hours`,
     ``,
-    `If the attachment does not open, download it here until ${linkExpiresOn}:`,
-    link,
+    `If the attachments do not open, download them here until ${linkExpiresOn}:`,
+    `PDF report: ${link}`,
+    `Markdown backlog: ${mdLink}`,
     ``,
     `Order ${report.meta.orderId}. Generated ${report.meta.generatedAtLabel}.`,
     ``,
@@ -147,35 +182,39 @@ export function buildReportEmail(report, { link, linkExpiresOn }) {
     `This report is a heuristic review of the repository at one commit. It is not a security audit or professional advice, and a clean result is not a guarantee.`,
     ``,
     `Questions: reply to this email and they are answered within two business days.`,
-  ].join("\n");
+  ]
+    .filter((line) => line !== undefined)
+    .join("\n");
 
   const html = htmlShell(
     `Your report for ${repository}`,
     [
       paragraph(
-        `Your report is attached as a PDF. The copy below is the same document, available to download until ${linkExpiresOn}.`
+        `Your written report (PDF) and agent-ready ticket backlog (Markdown) are attached. Both files are also available to download until ${linkExpiresOn}.`
       ),
       `<table style="width:100%;border-collapse:collapse;margin:0 0 18px;font:14px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#2a3038">
-        <tr><td style="padding:6px 0;color:#6b7785">Score</td><td style="padding:6px 0;text-align:right;font-weight:600">${report.score} / 100 — ${escapeHtml(
-        report.grade.label
-      )}</td></tr>
+        ${headlineRowHtml}
         <tr><td style="padding:6px 0;color:#6b7785">Findings</td><td style="padding:6px 0;text-align:right">${
           report.summary.totals.findings
         } (${report.summary.totals.high} high)</td></tr>
+        <tr><td style="padding:6px 0;color:#6b7785">Tickets</td><td style="padding:6px 0;text-align:right">${ticketCount} across 3 waves</td></tr>
         <tr><td style="padding:6px 0;color:#6b7785">Remediation</td><td style="padding:6px 0;text-align:right">${
-          report.plan.total.min
-        }–${report.plan.total.max} hours</td></tr>
+          totalEffort.min
+        } to ${totalEffort.max} hours</td></tr>
       </table>`,
       paragraph("What to fix first:"),
       `<ol style="margin:0 0 18px;padding-left:22px;font:14px/1.6 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#2a3038">${report.summary.topActions
         .map((action) => `<li style="margin-bottom:8px">${escapeHtml(action.title)} <span style="color:#6b7785">(${
         action.effort.min
-      }–${action.effort.max} h)</span></li>`)
+      }-${action.effort.max} h)</span></li>`)
         .join("")}</ol>`,
-      `<p style="margin:0 0 6px"><a href="${escapeHtml(
+      `<p style="margin:0 0 8px"><a href="${escapeHtml(
         link
-      )}" style="display:inline-block;background:#0f6f63;color:#ffffff;text-decoration:none;padding:11px 18px;border-radius:6px;font:600 14px -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">Download the report</a></p>
-      <p style="margin:0 0 14px;font:12px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#6b7785">This link expires on ${linkExpiresOn}. The attachment does not.</p>`,
+      )}" style="display:inline-block;background:#0f6f63;color:#ffffff;text-decoration:none;padding:11px 18px;border-radius:6px;font:600 14px -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">Download PDF report</a>
+      <a href="${escapeHtml(
+        mdLink
+      )}" style="display:inline-block;margin-left:8px;border:1px solid #cbd5e1;color:#0b1015;text-decoration:none;padding:10px 16px;border-radius:6px;font:600 14px -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">Download Markdown backlog</a></p>
+      <p style="margin:0 0 14px;font:12px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#6b7785">Links expire on ${linkExpiresOn}. The email attachments do not.</p>`,
       paragraph(
         `Order ${report.meta.orderId}. Generated ${report.meta.generatedAtLabel}. No source code is kept after the report is built.`
       ),

@@ -160,13 +160,39 @@ export class PdfDocument {
   }
 
   newPage() {
-    this.page = { ops: [] };
+    this.page = { ops: [], annots: [] };
     this.pages.push(this.page);
     return this.pages.length;
   }
 
   get pageCount() {
     return this.pages.length;
+  }
+
+  /** Attach an external URI clickable link over top-down box (x, y, w, h). */
+  addUriLink(x, y, w, h, uri) {
+    if (!this.page || !uri) return;
+    const x1 = num(x);
+    const y1 = num(this.height - y - h);
+    const x2 = num(x + w);
+    const y2 = num(this.height - y);
+    const safeUri = String(uri).replace(/[()\\]/g, "\\$&");
+    this.page.annots.push({ kind: "uri", rect: `[${x1} ${y1} ${x2} ${y2}]`, uri: safeUri });
+  }
+
+  /** Attach an internal /GoTo page link over top-down box (x, y, w, h). */
+  addInternalLink(x, y, w, h, targetPageIndex, targetTopY = 50) {
+    if (!this.page || !Number.isInteger(targetPageIndex) || targetPageIndex < 0) return;
+    const x1 = num(x);
+    const y1 = num(this.height - y - h);
+    const x2 = num(x + w);
+    const y2 = num(this.height - y);
+    this.page.annots.push({
+      kind: "goto",
+      rect: `[${x1} ${y1} ${x2} ${y2}]`,
+      targetPageIndex,
+      targetBottomY: num(this.height - targetTopY),
+    });
   }
 
   /** Draw text with the baseline at `y` points from the top. */
@@ -218,7 +244,18 @@ export class PdfDocument {
     const fontId = (index) => 3 + index;
     const contentId = (pageIndex) => 3 + fontEntries.length + pageIndex * 2;
     const pageId = (pageIndex) => contentId(pageIndex) + 1;
-    const objectCount = 2 + fontEntries.length + this.pages.length * 2;
+    const baseObjectCount = 2 + fontEntries.length + this.pages.length * 2;
+
+    const allAnnots = [];
+    const pageAnnotIds = this.pages.map((page) =>
+      (page.annots || []).map((a) => {
+        const id = baseObjectCount + allAnnots.length + 1;
+        allAnnots.push(a);
+        return id;
+      })
+    );
+
+    const objectCount = baseObjectCount + allAnnots.length;
     const infoId = objectCount + 1;
 
     const objects = new Array(objectCount);
@@ -230,7 +267,7 @@ export class PdfDocument {
         .join(" ")}] >>`;
 
     const fontResource = fontEntries
-      .map(([key, def], index) => `/${def.name} ${fontId(index)} 0 R`)
+      .map(([, def], index) => `/${def.name} ${fontId(index)} 0 R`)
       .join(" ");
     for (let i = 0; i < fontEntries.length; i++) {
       const def = fontEntries[i][1];
@@ -246,9 +283,23 @@ export class PdfDocument {
         body: contentBytes,
         tail: "\nendstream",
       };
+      const annotsList = pageAnnotIds[index];
+      const annotsEntry = annotsList.length > 0 ? ` /Annots [${annotsList.map((id) => `${id} 0 R`).join(" ")}]` : "";
       objects[pageId(index) - 1] =
         `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(this.width)} ${num(this.height)}] ` +
-        `/Resources << /Font << ${fontResource} >> >> /Contents ${contentId(index)} 0 R >>`;
+        `/Resources << /Font << ${fontResource} >> >>${annotsEntry} /Contents ${contentId(index)} 0 R >>`;
+    });
+
+    allAnnots.forEach((a, idx) => {
+      const targetObj = baseObjectCount + idx;
+      if (a.kind === "uri") {
+        objects[targetObj] =
+          `<< /Type /Annot /Subtype /Link /Rect ${a.rect} /Border [0 0 0] /A << /S /URI /URI (${a.uri}) >> >>`;
+      } else {
+        const destPage = Math.min(this.pages.length - 1, Math.max(0, a.targetPageIndex));
+        objects[targetObj] =
+          `<< /Type /Annot /Subtype /Link /Rect ${a.rect} /Border [0 0 0] /Dest [${pageId(destPage)} 0 R /XYZ null ${a.targetBottomY} null] >>`;
+      }
     });
 
     const infoParts = [];

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitHub Action: run Slopcheck on pull requests | Slopcheck</title>
+<meta name="description" content="Install Axion-AU/slopcheck-action to check pull requests for missing tests, silenced TypeScript checks, committed secrets, and build output.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://slopcheck.axionventures.com.au/ci/">
+<meta property="og:title" content="Slopcheck GitHub Action for pull requests">
+<meta property="og:description" content="Install Axion-AU/slopcheck-action to check pull requests for missing tests, silenced TypeScript checks, committed secrets, and build output.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://slopcheck.axionventures.com.au/ci/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d5e56'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%23ffffff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Run Slopcheck on every pull request",
+  "url": "https://slopcheck.axionventures.com.au/ci/",
+  "inLanguage": "en-AU"
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site">
+  <div class="wrap site-inner">
+    <a class="brand" href="/" aria-label="Slopcheck home">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 24l6-16 5 11 6-11"></path></svg>
+      <span>Slopcheck</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="/">Scanner</a>
+      <a href="/report/">Paid report</a>
+      <a href="/methodology/">Methodology</a>
+      <a href="/ci/" aria-current="page">GitHub Action</a>
+      <a href="/teardowns/">Teardowns</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="page-hero wrap narrow">
+    <h1>Run Slopcheck on every pull request</h1>
+    <p class="lede">
+      The free GitHub Action runs the 11 structural checks on pull requests, posts one continuously updated summary comment, and optionally fails CI above a chosen risk score.
+    </p>
+    <p class="cta-row">
+      <a class="btn" href="https://github.com/Axion-AU/slopcheck-action">View Action on GitHub</a>
+      <a class="btn ghost" href="/">Run browser scan now</a>
+    </p>
+  </section>
+
+  <section class="block wrap">
+    <h2>Workflow setup</h2>
+    <p class="section-lede">
+      Add this file as <code>.github/workflows/slopcheck.yml</code> in any repository. It runs with zero external runtime dependencies and keeps PR discussions tidy by editing a single comment per pull request.
+    </p>
+    <div class="snippet-box">
+      <pre class="snippet"><code id="ci-yaml">name: Slopcheck
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  slopcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Axion-AU/slopcheck-action@v1
+        with:
+          threshold: 70</code></pre>
+      <div class="snippet-actions">
+        <button type="button" id="copy-yaml-btn" class="btn-secondary">Copy YAML</button>
+        <span id="copy-yaml-status" class="muted" role="status" aria-live="polite"></span>
+      </div>
+    </div>
+    <p class="snippet-note">MIT licensed. Makes zero outbound network calls during analysis.</p>
+  </section>
+
+  <section class="block wrap narrow prose">
+    <h2>Recommended workflow options</h2>
+    <ul>
+      <li><strong>Threshold gating:</strong> Set <code>threshold: 70</code> initially to catch high-risk regressions without blocking existing legacy codebases. Lower the threshold as you clear Wave 1 and Wave 2 tickets.</li>
+      <li><strong>Pair with test and type gates:</strong> Slopcheck checks structural risk, not compiler errors or unit tests. Keep <code>tsc --noEmit</code> and your test suite as required branch protections alongside it.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <p><strong>Slopcheck</strong> by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne.</p>
+      <p class="muted">ABN 31 279 957 127. Browser scans run locally against GitHub; paid reports discard source after build.</p>
+    </div>
+    <div class="footer-col">
+        <h2>Product</h2>
+        <ul>
+          <li><a href="/">Free browser scanner</a></li>
+          <li><a href="/report/">Paid report (A$79)</a></li>
+          <li><a href="/sample-report/">Sample report</a></li>
+          <li><a href="/methodology/">Methodology and limits</a></li>
+          <li><a href="/ci/">GitHub Action</a></li>
+          <li><a href="/teardowns/">Teardowns</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Guides</h2>
+        <ul>
+          <li><a href="/check/">Codebase risk check</a></li>
+          <li><a href="/ai-code-review/">AI code review</a></li>
+          <li><a href="/technical-due-diligence/">Technical due diligence</a></li>
+          <li><a href="/vibe-coding-risks/">Vibe coding risks</a></li>
+          <li><a href="/nextjs-code-review/">Next.js code review</a></li>
+          <li><a href="/lovable-app-review/">Lovable app review</a></li>
+          <li><a href="/bolt-app-review/">Bolt app review</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Terms and access</h2>
+        <ul>
+          <li><a href="/terms/">Terms of sale</a></li>
+          <li><a href="/pricing.md">Pricing (Markdown)</a></li>
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="mailto:hello@axionventures.com.au">Contact</a></li>
+        </ul>
+      </div>
+  </div>
+</footer>
+<script type="module" src="/ci.js"></script>
+</body>
+</html>

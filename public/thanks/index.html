@@ -4,10 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Your report is on its way | Slopcheck</title>
-<meta name="description" content="Your Slopcheck written report is being generated and will arrive by email shortly.">
+<meta name="description" content="Your Slopcheck written PDF report and Markdown ticket backlog are being generated and will arrive by email shortly.">
 <meta name="robots" content="noindex,follow">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%235eead4' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta property="og:title" content="Your report is on its way | Slopcheck">
+<meta property="og:description" content="Your Slopcheck written PDF report and Markdown ticket backlog are being generated and will arrive by email shortly.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://slopcheck.axionventures.com.aunull">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d5e56'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%23ffffff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/styles.css">
+
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -19,37 +24,72 @@
       <span>Slopcheck</span>
     </a>
     <nav aria-label="Main">
-      <a href="/#how">What it reads</a>
-      <a href="/#limits">What it cannot do</a>
-      <a href="/#report">Written report</a>
+      <a href="/">Scanner</a>
+      <a href="/report/" aria-current="page">Paid report</a>
+      <a href="/methodology/">Methodology</a>
+      <a href="/ci/">GitHub Action</a>
+      <a href="/teardowns/">Teardowns</a>
     </nav>
   </div>
 </header>
 
 <main id="main">
   <section class="page-hero wrap narrow">
-    <p class="eyebrow">Payment received</p>
-    <h1>Your report is being generated</h1>
+    <h1>Your report and ticket backlog are being generated</h1>
     <p class="lede">
-      It is built from the repository you named and sent to the email address you used at
-      checkout. Most reports arrive within a few minutes. Check the spam folder before
-      assuming it has not arrived.
+      We are analysing your repository and emailing both the PDF report and the Markdown ticket backlog to your checkout address. Most orders arrive within minutes; check your spam folder before assuming delivery failed.
     </p>
     <p>
-      If the repository could not be read, you will get an email explaining why and a
-      refund. If nothing arrives within an hour, write to
-      <a href="mailto:hello@axionventures.com.au">hello@axionventures.com.au</a> with the
-      order reference from your Stripe receipt.
+      If the repository could not be read or was private, you will receive an explanation and an automatic full refund. If nothing arrives within an hour, email
+      <a href="mailto:hello@axionventures.com.au">hello@axionventures.com.au</a> with your Stripe order reference.
     </p>
-    <p><a class="btn" href="/">Run another scan</a></p>
+    <p class="cta-row">
+      <a class="btn" href="/">Run another scan</a>
+      <a class="btn ghost" href="/terms/">Terms of sale</a>
+    </p>
   </section>
 </main>
 
 <footer class="site">
-  <div class="wrap site-inner">
-    <p>Slopcheck is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
-    <p class="muted">Terms of sale: <a href="/terms/">/terms/</a></p>
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <p><strong>Slopcheck</strong> by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne.</p>
+      <p class="muted">ABN 31 279 957 127. Browser scans run locally against GitHub; paid reports discard source after build.</p>
+    </div>
+    <div class="footer-col">
+        <h2>Product</h2>
+        <ul>
+          <li><a href="/">Free browser scanner</a></li>
+          <li><a href="/report/">Paid report (A$79)</a></li>
+          <li><a href="/sample-report/">Sample report</a></li>
+          <li><a href="/methodology/">Methodology and limits</a></li>
+          <li><a href="/ci/">GitHub Action</a></li>
+          <li><a href="/teardowns/">Teardowns</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Guides</h2>
+        <ul>
+          <li><a href="/check/">Codebase risk check</a></li>
+          <li><a href="/ai-code-review/">AI code review</a></li>
+          <li><a href="/technical-due-diligence/">Technical due diligence</a></li>
+          <li><a href="/vibe-coding-risks/">Vibe coding risks</a></li>
+          <li><a href="/nextjs-code-review/">Next.js code review</a></li>
+          <li><a href="/lovable-app-review/">Lovable app review</a></li>
+          <li><a href="/bolt-app-review/">Bolt app review</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Terms and access</h2>
+        <ul>
+          <li><a href="/terms/">Terms of sale</a></li>
+          <li><a href="/pricing.md">Pricing (Markdown)</a></li>
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="mailto:hello@axionventures.com.au">Contact</a></li>
+        </ul>
+      </div>
   </div>
 </footer>
+
 </body>
 </html>

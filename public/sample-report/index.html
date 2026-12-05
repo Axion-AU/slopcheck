@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sample engineering assessment | SlopCheck</title>
+<meta name="description" content="Download a sample PDF, Markdown backlog and JSON evidence.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://slopcheck.axionventures.com.au/sample-report/">
+<meta property="og:title" content="Sample engineering assessment | SlopCheck">
+<meta property="og:description" content="Download a sample PDF, Markdown backlog and JSON evidence.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://slopcheck.axionventures.com.au/sample-report/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d5e56'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%23ffffff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site">
+  <div class="wrap site-inner">
+    <a class="brand" href="/" aria-label="Slopcheck home">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 24l6-16 5 11 6-11"></path></svg>
+      <span>Slopcheck</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="/" aria-current="page">Scanner</a>
+      <a href="/report/">Paid report</a>
+      <a href="/methodology/">Methodology</a>
+      <a href="/ci/">GitHub Action</a>
+      <a href="/teardowns/">Teardowns</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+      <section class="page-hero wrap">
+        <h1>Sample engineering assessment</h1>
+        <p class="lede">This small example shows how the report explains duplicated code and gives you a way to check a proposed removal. It uses test files and a limited set of checks.</p>
+        <ul>
+          <li><a href="/sample-report/assessment.pdf">PDF assessment</a></li>
+          <li><a href="/sample-report/backlog.md">Markdown backlog</a></li>
+          <li><a href="/sample-report/evidence.json">JSON evidence</a></li>
+        </ul>
+      </section>
+      <section class="block wrap">
+        <h2>Sample simplification</h2>
+        <h3>readPrice forwards directly to price</h3><p>Route the 1 direct call site(s) to price. Verify the caller contract with existing tests before removing readPrice.</p><h3>searchFields has matching implementations</h3><p>Compare callers and input contracts. If both implementations own the same rule, keep it in one place and retain tests for both calling paths. Keep independent policies separate.</p><h3>Searches repeat the same field list</h3><p>Both paths search description, reference, slug, title. Share the list if both searches should cover the same fields. Keep each path's visibility and permissions checks where they are.</p>
+      </section>
+</main>
+
+<footer class="site">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <p><strong>Slopcheck</strong> by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne.</p>
+      <p class="muted">ABN 31 279 957 127. Browser scans run locally against GitHub; paid reports discard source after build.</p>
+    </div>
+    <div class="footer-col">
+        <h2>Product</h2>
+        <ul>
+          <li><a href="/">Free browser scanner</a></li>
+          <li><a href="/report/">Paid report (A$79)</a></li>
+          <li><a href="/sample-report/">Sample report</a></li>
+          <li><a href="/methodology/">Methodology and limits</a></li>
+          <li><a href="/ci/">GitHub Action</a></li>
+          <li><a href="/teardowns/">Teardowns</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Guides</h2>
+        <ul>
+          <li><a href="/check/">Codebase risk check</a></li>
+          <li><a href="/ai-code-review/">AI code review</a></li>
+          <li><a href="/technical-due-diligence/">Technical due diligence</a></li>
+          <li><a href="/vibe-coding-risks/">Vibe coding risks</a></li>
+          <li><a href="/nextjs-code-review/">Next.js code review</a></li>
+          <li><a href="/lovable-app-review/">Lovable app review</a></li>
+          <li><a href="/bolt-app-review/">Bolt app review</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Terms and access</h2>
+        <ul>
+          <li><a href="/terms/">Terms of sale</a></li>
+          <li><a href="/pricing.md">Pricing (Markdown)</a></li>
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="mailto:hello@axionventures.com.au">Contact</a></li>
+        </ul>
+      </div>
+  </div>
+</footer>
+
+</body>
+</html>
