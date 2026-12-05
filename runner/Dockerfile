@@ -107,7 +107,7 @@ RUN mkdir -p /opt/slopcheck-vale \
 
 # Non-root unprivileged execution identity; /app stays read-only, writable scratch lives in /tmp
 RUN useradd -l -u 65532 -r -s /usr/sbin/nologin sloprunner \
-    && chmod -R a+rX /app
+    && chmod -R a+rX /app/src /app/runner /app/scripts /app/test
 USER 65532:65532
 
 CMD ["node", "runner/worker.mjs"]

@@ -112,6 +112,7 @@ try {
     verdict: report.adjudicated ? report.adjudicated.verdictLabel : report.decisionPosture?.label,
     classification: {
       applicationType: report.classification.applicationType,
+      interfacePurpose: report.classification.interfacePurpose,
       languages: report.classification.languages,
       frameworks: report.classification.frameworks,
       packageManagers: report.classification.packageManagers,
@@ -120,6 +121,7 @@ try {
     },
     coverage: report.coverage,
     scannerRuns: report.scannerRuns,
+    areas: report.areas,
     dimensions: (report.dimensions || []).map((d) => ({
       id: d.id,
       status: d.status,
@@ -131,11 +133,13 @@ try {
     counts: {
       confirmedDefects: assessment.triaged.confirmedDefects.length,
       inferredRisks: assessment.triaged.inferredRisks.length,
+      recommendedSimplifications: (assessment.triaged.recommendedSimplifications || []).length,
       optionalImprovements: assessment.triaged.optionalImprovements.length,
       observations: assessment.triaged.observations.length,
       corroboratedHotspots: assessment.triaged.corroboratedHotspots.length,
       ticketsTotal: report.backlog.tickets.length,
       remediationTickets: report.backlog.tickets.filter((t) => t.kind === "remediation").length,
+      simplificationTickets: report.backlog.tickets.filter((t) => t.kind === "simplification").length,
       investigationTickets: report.backlog.tickets.filter((t) => t.kind === "investigation").length,
     },
     files: { pdfPath, mdPath, assessmentPath, jsonPath, pdfBytes: pdf.length },
