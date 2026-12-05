@@ -1,0 +1,77 @@
+import { defineConfig, defineWorker, bindings, triggers } from "cf/config";
+
+export default defineConfig(({ mode }) => {
+  const sharedVars = {
+    ANALYSIS_MODE: bindings.text("async"),
+    OPS_EMAIL: bindings.text("mail@finneh.xyz"),
+  };
+
+  if (mode === "sandbox") {
+    return {
+      worker: defineWorker({
+        name: "slopcheck-sandbox",
+        compatibilityDate: "2026-12-01",
+        compatibilityFlags: ["nodejs_compat"],
+        entrypoint: "./src/worker.js",
+        observability: { enabled: true },
+        assets: {
+          notFoundHandling: "single-page-application",
+          runWorkerFirst: ["/webhook/*", "/report/*", "/internal/*", "/health"],
+        },
+        triggers: [triggers.scheduled({ schedule: "* * * * *" })],
+        env: {
+          ...sharedVars,
+          ASSETS: bindings.assets(),
+          REPORT_BUCKET: bindings.r2({ name: "slopcheck-reports-sandbox" }),
+          PUBLIC_BASE_URL: bindings.text("https://slopcheck-sandbox.finneh.workers.dev"),
+          DELIVERY_DELAY_MIN_SECONDS: bindings.text("20"),
+          DELIVERY_DELAY_MAX_SECONDS: bindings.text("40"),
+        },
+      }),
+    };
+  }
+
+  if (mode === "hooks") {
+    return {
+      worker: defineWorker({
+        name: "slopcheck-hooks",
+        compatibilityDate: "2026-12-01",
+        compatibilityFlags: ["nodejs_compat"],
+        entrypoint: "./src/worker.js",
+        observability: { enabled: true },
+        triggers: [triggers.scheduled({ schedule: "* * * * *" })],
+        env: {
+          ...sharedVars,
+          REPORT_BUCKET: bindings.r2({ name: "slopcheck-reports" }),
+          PUBLIC_BASE_URL: bindings.text("https://slopcheck-hooks.finneh.workers.dev"),
+          DELIVERY_DELAY_MIN_MINUTES: bindings.text("30"),
+          DELIVERY_DELAY_MAX_MINUTES: bindings.text("90"),
+        },
+      }),
+    };
+  }
+
+  return {
+    worker: defineWorker({
+      name: "slopcheck",
+      compatibilityDate: "2026-12-01",
+      compatibilityFlags: ["nodejs_compat"],
+      entrypoint: "./src/worker.js",
+      observability: { enabled: true },
+      domains: ["slopcheck.axionventures.com.au"],
+      assets: {
+        notFoundHandling: "single-page-application",
+        runWorkerFirst: ["/webhook/*", "/report/*", "/internal/*", "/health"],
+      },
+      triggers: [triggers.scheduled({ schedule: "* * * * *" })],
+      env: {
+        ...sharedVars,
+        ASSETS: bindings.assets(),
+        REPORT_BUCKET: bindings.r2({ name: "slopcheck-reports" }),
+        PUBLIC_BASE_URL: bindings.text("https://slopcheck.axionventures.com.au"),
+        DELIVERY_DELAY_MIN_MINUTES: bindings.text("30"),
+        DELIVERY_DELAY_MAX_MINUTES: bindings.text("90"),
+      },
+    }),
+  };
+});

@@ -35,7 +35,22 @@ const PRIORITY = [
   ".gitignore",
 ];
 
-const BUILD_DIRS = ["node_modules", "dist", "build", ".next", "coverage"];
+const BUILD_DIRS = [
+  "node_modules",
+  "dist",
+  "build",
+  ".next",
+  "coverage",
+  ".cloudflare",
+  ".wrangler",
+  ".vercel",
+  ".netlify",
+  ".nuxt",
+  ".svelte-kit",
+  ".astro",
+  ".turbo",
+];
+const BUILD_SEGMENTS = new Set(BUILD_DIRS);
 
 // Lockfiles grouped by the manager that owns them; two formats from one manager
 // are a migration, not a disagreement.
@@ -149,8 +164,7 @@ export function pickFiles(paths) {
   // Then source files: shallow first, spread across top-level folders.
   const sources = unique
     .filter(isSource)
-    .filter((p) => !/^(?:node_modules|vendor|dist|build|\.next|coverage)\//i.test(p))
-    .filter((p) => !/(?:^|\/)(?:node_modules|vendor|dist|build|\.next|coverage)\//i.test(p))
+    .filter((p) => !p.toLowerCase().split("/").some((seg) => seg === "vendor" || BUILD_SEGMENTS.has(seg)))
     .sort((a, b) => {
       const da = depthOf(a);
       const db = depthOf(b);
@@ -199,21 +213,193 @@ function safeJSON(text) {
   }
 }
 
+/** Parse JSON with // line comments, /* block comments and trailing commas. */
+export function safeJSONC(text) {
+  if (typeof text !== "string") return null;
+  let out = "";
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < text.length && text[i] !== "\n") i++;
+      if (i < text.length) out += "\n";
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i += 1;
+      out += " ";
+      continue;
+    }
+    out += ch;
+  }
+
+  // Remove trailing commas before closing } or ] outside strings.
+  let cleaned = "";
+  inString = false;
+  escaped = false;
+  for (let i = 0; i < out.length; i++) {
+    const ch = out[i];
+    if (inString) {
+      cleaned += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      cleaned += ch;
+      continue;
+    }
+    if (ch === ",") {
+      let j = i + 1;
+      while (j < out.length && /\s/.test(out[j])) j++;
+      if (out[j] === "}" || out[j] === "]") continue;
+    }
+    cleaned += ch;
+  }
+
+  return safeJSON(cleaned);
+}
+
 function severityRank(severity) {
   return severity === "high" ? 3 : severity === "medium" ? 2 : 1;
 }
 
 /**
- * Remove comments and string/template literals so a count of code constructs
- * does not include prose or example text.
+ * Remove comments, string/template literals, and JS/TS regex literals so a
+ * count of code constructs does not include prose, examples, or detector regexes.
  */
 function stripCommentsAndStrings(text) {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/(^|[^:])\/\/[^\n]*/g, "$1 ")
-    .replace(/`(?:\\[\s\S]|[^`\\])*`/g, "``")
-    .replace(/"(?:\\[\s\S]|[^"\\\n])*"/g, '""')
-    .replace(/'(?:\\[\s\S]|[^'\\\n])*'/g, "''");
+  let out = "";
+  let regexAllowed = true;
+  const regexBeforeKeyword = /(?:^|[^A-Za-z0-9_$])(?:return|throw|case|typeof|void|delete|in|instanceof|new|await|yield)$/;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+
+    // Block comment
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i += 1;
+      out += " ";
+      continue;
+    }
+
+    // Line comment
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < text.length && text[i] !== "\n") i++;
+      if (i < text.length) out += "\n";
+      regexAllowed = true;
+      continue;
+    }
+
+    // String literals
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      i++;
+      while (i < text.length) {
+        if (text[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (text[i] === quote || text[i] === "\n") break;
+        i++;
+      }
+      out += quote === '"' ? '""' : "''";
+      regexAllowed = false;
+      continue;
+    }
+
+    // Template literal
+    if (ch === "`") {
+      i++;
+      while (i < text.length) {
+        if (text[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (text[i] === "`") break;
+        i++;
+      }
+      out += "``";
+      regexAllowed = false;
+      continue;
+    }
+
+    // Regex literal in expression position (single line, handles char classes)
+    if (ch === "/" && regexAllowed && next && next !== "/" && next !== "*") {
+      let j = i + 1;
+      let inClass = false;
+      let closed = false;
+      while (j < text.length && text[j] !== "\n") {
+        const c = text[j];
+        if (c === "\\") {
+          j += 2;
+          continue;
+        }
+        if (c === "[") inClass = true;
+        else if (c === "]" && inClass) inClass = false;
+        else if (c === "/" && !inClass) {
+          closed = true;
+          break;
+        }
+        j++;
+      }
+      if (closed) {
+        j++;
+        while (j < text.length && /[a-z]/i.test(text[j])) j++;
+        i = j - 1;
+        out += "/_/";
+        regexAllowed = false;
+        continue;
+      }
+    }
+
+    out += ch;
+    if (!/\s/.test(ch)) {
+      if ("=(,[!&:?;{}+-*~^%<>".includes(ch)) {
+        regexAllowed = true;
+      } else if (")]".includes(ch)) {
+        regexAllowed = false;
+      } else if (/[A-Za-z0-9_$]/.test(ch)) {
+        const tail = out.slice(-16);
+        regexAllowed = regexBeforeKeyword.test(tail);
+      } else {
+        regexAllowed = false;
+      }
+    } else if (ch === "\n") {
+      const trimmedEnd = out.trimEnd();
+      if (!trimmedEnd || "[;{},(=:?&|!+-*/".includes(trimmedEnd[trimmedEnd.length - 1])) {
+        regexAllowed = true;
+      }
+    }
+  }
+
+  return out;
 }
 
 function isTypeScript(path) {
@@ -239,7 +425,7 @@ export function gradeFor(score) {
     return {
       label: "Clean enough",
       tone: "ok",
-      line: "Nothing structural stands out in the sample. That is not a clean bill of health — it means the usual failure patterns are absent.",
+      line: "Nothing structural stands out in the sample. This is not a clean bill of health; it means the usual failure patterns are absent.",
     };
   }
   if (score < 30) {
@@ -290,8 +476,9 @@ export function analyse(input) {
     ([path, text]) => typeof path === "string" && typeof text === "string"
   );
 
-  const sourceEntries = fileEntries.filter(([path]) => isSource(path));
-  const sourceText = sourceEntries.map(([, text]) => text).join("\n");
+  const sourceEntries = fileEntries.filter(
+    ([path]) => isSource(path) && !/(^|\/)fixtures\//i.test(path)
+  );
   const sourcePaths = allPaths.filter(
     (path) =>
       isSource(path) &&
@@ -391,7 +578,11 @@ export function analyse(input) {
         ? "Counts TypeScript files across the whole tree, after removing comments and string literals. One suppression can be entirely reasonable."
         : "Counts TypeScript files in the 40-file sample, after removing comments and string literals. A marker in an unsampled file is invisible, and one suppression can be entirely reasonable.",
       evidence: tsEntries
-        .filter(([, text]) => /@ts-(?:ignore|expect-error)\b|\bas\s+any\b/.test(stripCommentsAndStrings(text)))
+        .filter(
+          ([, text]) =>
+            /@ts-(?:ignore|expect-error)\b/.test(text) ||
+            /\bas\s+any\b/.test(stripCommentsAndStrings(text))
+        )
         .map(([path]) => path)
         .slice(0, 5),
     });
@@ -399,7 +590,7 @@ export function analyse(input) {
 
   /* 4. strict-off -------------------------------------------------- */
   const tsconfig =
-    typeof files["tsconfig.json"] === "string" ? safeJSON(files["tsconfig.json"]) : null;
+    typeof files["tsconfig.json"] === "string" ? safeJSONC(files["tsconfig.json"]) : null;
   if (tsconfig && typeof tsconfig === "object") {
     const options = tsconfig.compilerOptions;
     const strictOff = !options || options.strict === false || options.strict === undefined;
@@ -459,6 +650,8 @@ export function analyse(input) {
   const secretHits = [];
   for (const [path, text] of fileEntries) {
     if (DOC_EXT.test(path)) continue;
+    if (/(^|\/)fixtures\//i.test(path)) continue;
+    const isTestFile = TEST_PATH.test(path);
     if (secretPatterns.some((re) => re.test(text))) {
       secretHits.push(path);
       continue;
@@ -466,6 +659,7 @@ export function analyse(input) {
     for (const match of text.matchAll(assignedSecret)) {
       const value = match[1].toLowerCase();
       if (/your|example|placeholder|changeme|xxxx|redacted|process\.env|<|\$\{/.test(value)) continue;
+      if (isTestFile && /\b(?:test|dummy|fake|mock|sample)\b|[_-](?:test|dummy|fake|mock|sample)[_-]?/i.test(value)) continue;
       secretHits.push(path);
       break;
     }
@@ -477,8 +671,9 @@ export function analyse(input) {
       severity: "high",
       points: 26,
       title: "A key-shaped string is committed in the repo",
-      checked:
-        "Matched sampled non-documentation files against common API-key, token and private-key patterns.",
+      checked: fullTree
+        ? "Matched non-documentation files in the repository against common API-key, token and private-key patterns."
+        : "Matched sampled non-documentation files against common API-key, token and private-key patterns.",
       why: "A credential pattern was found in a file that is part of the repository. If it is live, rotate it now. Deleting the line does not remove it from git history.",
       confidence: "medium",
       limitation:
@@ -502,7 +697,7 @@ export function analyse(input) {
       points: 8,
       title: "Build output or dependencies are committed",
       checked:
-        "Looked in the tree for node_modules/, dist/, build/, .next/ and coverage/ directories.",
+        "Looked in the tree for node_modules/, dist/, build/, .next/, coverage/ and platform build output directories.",
       why: "Generated files and installed packages belong in .gitignore. Committed build output drifts from source and makes review unreliable.",
       confidence: "medium",
       limitation:
@@ -550,7 +745,16 @@ export function analyse(input) {
 
   /* 10. unsafe-html ------------------------------------------------ */
   const unsafePattern = /dangerouslySetInnerHTML|\.(?:inner|outer)HTML\s*=|insertAdjacentHTML\s*\(|document\.write\s*\(|(?:^|[^.\w])eval\(|new Function\(/g;
-  const unsafeCount = countMatches(sourceText, unsafePattern);
+  const unsafeEntries = sourceEntries
+    .map(([path, text]) => [path, stripCommentsAndStrings(text)])
+    .filter(([, stripped]) => {
+      unsafePattern.lastIndex = 0;
+      return unsafePattern.test(stripped);
+    });
+  const unsafeCount = unsafeEntries.reduce(
+    (sum, [, stripped]) => sum + countMatches(stripped, unsafePattern),
+    0
+  );
   if (unsafeCount > 0) {
     push({
       id: "unsafe-html",
@@ -565,13 +769,7 @@ export function analyse(input) {
       limitation: fullTree
         ? "Matches syntax, not data flow. The value may be a constant or already sanitised."
         : "Matches syntax, not data flow. The value may be a constant or already sanitised, and code in unsampled files is not seen.",
-      evidence: sourceEntries
-        .filter(([, text]) => {
-          const re = /dangerouslySetInnerHTML|\.(?:inner|outer)HTML\s*=|insertAdjacentHTML\s*\(|document\.write\s*\(|(?:^|[^.\w])eval\(|new Function\(/;
-          return re.test(text);
-        })
-        .map(([path]) => path)
-        .slice(0, 5),
+      evidence: unsafeEntries.map(([path]) => path).slice(0, 5),
     });
   }
 

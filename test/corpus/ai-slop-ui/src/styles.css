@@ -1,0 +1,19 @@
+body {
+  font-family: Inter, sans-serif;
+  background: #0f172a;
+  color: #f8fafc;
+}
+.hero {
+  background: linear-gradient(135deg, #6366f1, #a855f7, #ec4899);
+  padding: 40px;
+}
+.card {
+  border: 1px solid #334155;
+  box-shadow: 0 0 36px rgba(99, 102, 241, 0.45);
+  border-left: 4px solid #6366f1;
+}
+.badge { font-size: 9px; }
+a:focus, button:focus { outline: none; }
+@media (max-width: 640px) {
+  nav { display: none; }
+}

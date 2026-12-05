@@ -4,20 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI code review: what to check in generated code | Slopcheck</title>
-<meta name="description" content="An AI code review should look past style and at structure. Check tests, type escapes, secrets, lockfiles and unsafe HTML in AI-built repositories.">
+<meta name="description" content="AI-generated code often reads cleanly on the surface. Inspect test coverage, type integrity, secrets, lockfiles, and HTML sinks before shipping.">
+<meta name="robots" content="index,follow">
 <link rel="canonical" href="https://slopcheck.axionventures.com.au/ai-code-review/">
-<meta property="og:title" content="AI code review: what to check when the code was generated">
-<meta property="og:description" content="An AI code review should look past style and at structure. Check tests, type escapes, secrets, lockfiles and unsafe HTML in AI-built repositories.">
+<meta property="og:title" content="AI code review: verify structure, not formatting">
+<meta property="og:description" content="AI-generated code often reads cleanly on the surface. Inspect test coverage, type integrity, secrets, lockfiles, and HTML sinks before shipping.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://slopcheck.axionventures.com.au/ai-code-review/">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%235eead4' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d5e56'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%23ffffff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/styles.css">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "Article",
-  "headline": "AI code review: what to check when the code was generated",
-  "description": "An AI code review should look past style and at structure. Check tests, type escapes, secrets, lockfiles and unsafe HTML in AI-built repositories.",
+  "headline": "AI code review: verify structure, not formatting",
+  "description": "AI-generated code often reads cleanly on the surface. Inspect test coverage, type integrity, secrets, lockfiles, and HTML sinks before shipping.",
   "datePublished": "2026-12-05",
   "dateModified": "2026-12-05",
   "author": {
@@ -44,26 +45,18 @@
   "mainEntity": [
     {
       "@type": "Question",
-      "name": "Can an AI review a codebase on its own?",
+      "name": "Can AI tools safely review their own code?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "It can surface patterns and explain code, but it cannot confirm correctness or test authorisation. Use an automated scan for structural signals, then have a person read the risky parts."
+        "text": "Models catch syntax patterns well, yet static structural checks establish objective facts about test presence, lockfiles, CI gates, and dependency licences without guessing."
       }
     },
     {
       "@type": "Question",
-      "name": "Does Slopcheck review the code quality?",
+      "name": "What should we fix first after running a scan?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "No. It reports structural risk signals such as missing tests, type suppressions, committed secrets and unsafe HTML sinks. It does not judge naming, architecture or whether the app is any good."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "What is the first thing to check in AI-generated code?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Whether there are real tests, and whether TypeScript strict mode is on. Both tell you how much of the code's behaviour is actually verified."
+        "text": "Rotate any exposed credentials first, lock down CI tests and type checking second, then isolate large modules and UI/copy issues."
       }
     }
   ]
@@ -80,79 +73,106 @@
       <span>Slopcheck</span>
     </a>
     <nav aria-label="Main">
-      <a href="/#how">What it reads</a>
-      <a href="/#limits">What it cannot do</a>
-      <a href="/#report">Written report</a>
+      <a href="/" aria-current="page">Scanner</a>
+      <a href="/report/">Paid report</a>
+      <a href="/methodology/">Methodology</a>
+      <a href="/ci/">GitHub Action</a>
+      <a href="/teardowns/">Teardowns</a>
     </nav>
   </div>
 </header>
 
 <main id="main">
-  <section class="hero page-hero wrap">
-    <p class="eyebrow">Free repo scan &middot; no signup &middot; nothing stored</p>
-    <h1>AI code review: what to check when the code was generated</h1>
-    <p class="lede">Generated code usually looks clean. The review that matters is not about formatting or naming; it is about whether the repository can be trusted, changed and handed on.</p>
-    <p class="cta-row"><a class="btn" href="/#scan-form">Scan a public repo</a> <span class="cta-note">Paste <code>owner/repository</code>. No account, nothing stored.</span></p>
+  <section class="page-hero wrap">
+    <h1>AI code review: verify structure, not formatting</h1>
+    <p class="lede">Generated code usually matches idiomatic syntax at first glance. Review the structural controls underneath so the second month of iteration does not stall.</p>
+    <p class="cta-row">
+      <a class="btn" href="/#scan-form">Scan a public repo</a>
+      <a class="btn ghost" href="/report/">A$79 full-tree report</a>
+    </p>
   </section>
 
   <section class="block wrap narrow prose">
-<p>AI-assisted code arrives fast, plausible and internally consistent. That is exactly why a normal read-through is a weak test: the code was written to look like code, and it often does. An AI code review earns its keep when it stops judging style and starts checking the structural signals that decide what maintenance will cost.</p>
-
-<h2>Review the repository, not just the diff</h2>
-<p>A pull request review asks whether this change is correct. A codebase review asks whether the ground under the change is stable. For an AI-built project you want the second one, because the risk is rarely a single bad function. It is the accumulated absence of tests, the type system switched off to get a build through, and the environment file that got committed while chasing a deployment.</p>
-
-<h2>Six things an AI code review should check</h2>
+    <p>Line-by-line PR reading misses codebase-wide gaps. AI coding assistants optimize for making the current screen work, which frequently leaves gaps across test suites, compiler configuration, and dependency pinning.</p>
+<h2>What a structural AI code review checks</h2>
 <ul>
-  <li><strong>Are there tests at all?</strong> Not a test runner in <code>package.json</code> &mdash; actual test files, and enough of them to cover behaviour rather than one smoke test.</li>
-  <li><strong>Is the type system doing any work?</strong> <code>@ts-ignore</code>, <code>@ts-expect-error</code>, <code>as any</code> and a non-strict <code>tsconfig</code> are all ways of paying later for a build that passed today.</li>
-  <li><strong>Are secrets in the repository?</strong> A committed <code>.env</code>, or a key-shaped string in source. Rotate anything real; deleting the file is not enough once it is in history.</li>
-  <li><strong>Can it be installed reproducibly?</strong> One package manager, one lockfile. A <code>package.json</code> with no lockfile means every install can resolve differently.</li>
-  <li><strong>Is build output committed?</strong> <code>node_modules/</code>, <code>dist/</code>, <code>.next/</code> and <code>coverage/</code> in the tree make the repository noisy and reviews meaningless.</li>
-  <li><strong>Where does untrusted HTML go?</strong> <code>dangerouslySetInnerHTML</code>, <code>innerHTML</code>, <code>document.write</code>, <code>eval</code> and <code>new Function</code> are the sinks worth tracing by hand.</li>
+  <li><strong>Behaviour tests over manual clicking:</strong> Verify real test files exist for critical billing, auth, and state-transition modules.</li>
+  <li><strong>Real compiler guarantees:</strong> Audit <code>tsconfig.json</code> <code>strict</code> flags and remove accumulated type escapes.</li>
+  <li><strong>Credential separation:</strong> Confirm keys live in runtime environment configuration rather than tracked config files.</li>
+  <li><strong>Single-lockfile reproducibility:</strong> Ensure clean installs produce identical dependency trees across developer laptops and CI.</li>
+  <li><strong>HTML sanitisation at boundaries:</strong> Audit every <code>dangerouslySetInnerHTML</code> or <code>innerHTML</code> sink handling user input.</li>
 </ul>
+<h2>Start with evidence</h2>
+<p>Paste any public repository into the <a href="/#scan-form">Slopcheck scanner</a> to pinpoint file-level risk in one pass, or order the <a href="/report/">full-tree A$79 report and backlog</a> to turn structural findings into an ordered implementation queue.</p>
+  </section>
 
-<h2>What neither a model nor a scan can see</h2>
-<p>No automated pass can tell you whether the business logic is right, whether authorisation is enforced on the server, whether the data model will survive growth, or whether the dependencies carry known vulnerabilities. Those need a person who can read the code and the infrastructure together.</p>
-<p>Be sceptical of an AI reviewer that only produces comments. A review is only useful if it ends in a short list: fix now, fix before handover, accept. Volume of comments is not a measure of anything.</p>
-
-<h2>Use a scan as the first hour of the review</h2>
-<p>Slopcheck does the cheap, checkable part in about a minute: it samples up to 40 files from a public repository and reports the structural findings above, each with the files behind it. It is a heuristic scan, not a code review and not a security audit. What it gives you is a starting point you can verify, and a way to compare two candidate codebases on the same terms before you spend a day reading either one.</p>
+  <section id="faq" class="block wrap narrow">
+    <h2>Questions on this guide</h2>
+    <div class="faq">
+      <article>
+        <h3>Can AI tools safely review their own code?</h3>
+        <p>Models catch syntax patterns well, yet static structural checks establish objective facts about test presence, lockfiles, CI gates, and dependency licences without guessing.</p>
+      </article>
+      <article>
+        <h3>What should we fix first after running a scan?</h3>
+        <p>Rotate any exposed credentials first, lock down CI tests and type checking second, then isolate large modules and UI/copy issues.</p>
+      </article>
+    </div>
   </section>
 
   <section class="block wrap narrow">
-    <h2>Questions this page gets</h2>
-    <div class="faq">
-      <article>
-        <h3>Can an AI review a codebase on its own?</h3>
-        <p>It can surface patterns and explain code, but it cannot confirm correctness or test authorisation. Use an automated scan for structural signals, then have a person read the risky parts.</p>
-      </article>
-      <article>
-        <h3>Does Slopcheck review the code quality?</h3>
-        <p>No. It reports structural risk signals such as missing tests, type suppressions, committed secrets and unsafe HTML sinks. It does not judge naming, architecture or whether the app is any good.</p>
-      </article>
-      <article>
-        <h3>What is the first thing to check in AI-generated code?</h3>
-        <p>Whether there are real tests, and whether TypeScript strict mode is on. Both tell you how much of the code's behaviour is actually verified.</p>
-      </article>
-    </div>
-
     <div class="related">
       <h2>Keep reading</h2>
       <ul>
-        <li><a href="/">Slopcheck home and scanner</a></li>
-        <li><a href="/vibe-coding-risks/">Vibe coding risks that survive the demo</a></li>
-        <li><a href="/nextjs-code-review/">Next.js code review checklist</a></li>
-        <li><a href="/teardowns/zetto/">Teardown: a real scan, findings included</a></li>
+        <li><a href="/">Free browser scanner</a></li>
+        <li><a href="/vibe-coding-risks/">Vibe coding risks</a></li>
+        <li><a href="/nextjs-code-review/">Next.js code review</a></li>
+        <li><a href="/report/">Automated A$79 report</a></li>
       </ul>
     </div>
   </section>
 </main>
 
 <footer class="site">
-  <div class="wrap site-inner">
-    <p>Slopcheck is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
-    <p class="muted">The free scan runs in your browser. The paid report is generated automatically; the human review is done by a person.</p>
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <p><strong>Slopcheck</strong> by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne.</p>
+      <p class="muted">ABN 31 279 957 127. Browser scans run locally against GitHub; paid reports discard source after build.</p>
+    </div>
+    <div class="footer-col">
+        <h2>Product</h2>
+        <ul>
+          <li><a href="/">Free browser scanner</a></li>
+          <li><a href="/report/">Paid report (A$79)</a></li>
+          <li><a href="/sample-report/">Sample report</a></li>
+          <li><a href="/methodology/">Methodology and limits</a></li>
+          <li><a href="/ci/">GitHub Action</a></li>
+          <li><a href="/teardowns/">Teardowns</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Guides</h2>
+        <ul>
+          <li><a href="/check/">Codebase risk check</a></li>
+          <li><a href="/ai-code-review/">AI code review</a></li>
+          <li><a href="/technical-due-diligence/">Technical due diligence</a></li>
+          <li><a href="/vibe-coding-risks/">Vibe coding risks</a></li>
+          <li><a href="/nextjs-code-review/">Next.js code review</a></li>
+          <li><a href="/lovable-app-review/">Lovable app review</a></li>
+          <li><a href="/bolt-app-review/">Bolt app review</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Terms and access</h2>
+        <ul>
+          <li><a href="/terms/">Terms of sale</a></li>
+          <li><a href="/pricing.md">Pricing (Markdown)</a></li>
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="mailto:hello@axionventures.com.au">Contact</a></li>
+        </ul>
+      </div>
   </div>
 </footer>
+
 </body>
 </html>

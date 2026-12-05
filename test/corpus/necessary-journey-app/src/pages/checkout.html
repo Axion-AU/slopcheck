@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+<head><title>Checkout</title></head>
+<body>
+  <header><nav><a href="/">Home</a><a href="/login">Sign in</a><a href="/checkout">Billing</a><a href="/confirm-delete">Delete account</a></nav></header>
+  <main>
+    <h1>Confirm subscription payment</h1>
+    <p>Total due today: A$79 AUD. Cancel anytime.</p>
+    <form action="/thanks" method="post">
+      <input name="cardLast4" type="text" required />
+      <button type="submit">Pay A$79</button>
+    </form>
+  </main>
+  <footer><a href="/">Home</a><a href="/consent">Privacy</a></footer>
+</body>
+</html>

@@ -40,8 +40,10 @@ export class MemoryBucket {
   }
 
   async put(key, body, options = {}) {
+    if (options.onlyIf?.get?.("If-None-Match") === "*" && this.objects.has(key)) return null;
+    if (options.onlyIf?.etagMatches && this.objects.get(key)?.etag !== options.onlyIf.etagMatches) return null;
     const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
-    this.objects.set(key, { bytes: new Uint8Array(bytes), httpMetadata: options.httpMetadata || {} });
+    this.objects.set(key, { bytes: new Uint8Array(bytes), httpMetadata: options.httpMetadata || {}, etag: crypto.randomUUID() });
     this.puts++;
   }
 
@@ -52,9 +54,14 @@ export class MemoryBucket {
       key,
       size: entry.bytes.length,
       httpMetadata: entry.httpMetadata,
+      etag: entry.etag,
       arrayBuffer: async () => entry.bytes.buffer.slice(entry.bytes.byteOffset, entry.bytes.byteOffset + entry.bytes.byteLength),
       text: async () => new TextDecoder().decode(entry.bytes),
     };
+  }
+
+  async delete(key) {
+    this.objects.delete(key);
   }
 }
 
@@ -135,11 +142,15 @@ export function checkoutEvent({
   return {
     id: eventId,
     type,
+    livemode: false,
     data: {
       object: {
         id: sessionId,
         object: "checkout.session",
         amount_total: 7900,
+        mode: "payment",
+        payment_status: "paid",
+        payment_link: "plink_sandbox",
         currency: "aud",
         payment_intent: "pi_test_1",
         customer_details: { email },

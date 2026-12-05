@@ -160,13 +160,39 @@ export class PdfDocument {
   }
 
   newPage() {
-    this.page = { ops: [] };
+    this.page = { ops: [], annots: [] };
     this.pages.push(this.page);
     return this.pages.length;
   }
 
   get pageCount() {
     return this.pages.length;
+  }
+
+  /** Attach an external URI clickable link over top-down box (x, y, w, h). */
+  addUriLink(x, y, w, h, uri) {
+    if (!this.page || !uri) return;
+    const x1 = num(x);
+    const y1 = num(this.height - y - h);
+    const x2 = num(x + w);
+    const y2 = num(this.height - y);
+    const safeUri = String(uri).replace(/[()\\]/g, "\\$&");
+    this.page.annots.push({ kind: "uri", rect: `[${x1} ${y1} ${x2} ${y2}]`, uri: safeUri });
+  }
+
+  /** Attach an internal /GoTo page link over top-down box (x, y, w, h). */
+  addInternalLink(x, y, w, h, targetPageIndex, targetTopY = 50) {
+    if (!this.page || !Number.isInteger(targetPageIndex) || targetPageIndex < 0) return;
+    const x1 = num(x);
+    const y1 = num(this.height - y - h);
+    const x2 = num(x + w);
+    const y2 = num(this.height - y);
+    this.page.annots.push({
+      kind: "goto",
+      rect: `[${x1} ${y1} ${x2} ${y2}]`,
+      targetPageIndex,
+      targetBottomY: num(this.height - targetTopY),
+    });
   }
 
   /** Draw text with the baseline at `y` points from the top. */
@@ -197,11 +223,104 @@ export class PdfDocument {
     );
   }
 
-  line(x1, y1, x2, y2, { color = [0.85, 0.85, 0.85], lineWidth = 0.5 } = {}) {
+  line(x1, y1, x2, y2, { color = [0.85, 0.85, 0.85], lineWidth = 0.5, dashed = false } = {}) {
+    const dash = dashed ? "[3 2] 0 d " : "[] 0 d ";
     this.page.ops.push(
-      `${num(color[0])} ${num(color[1])} ${num(color[2])} RG ${num(lineWidth)} w ` +
-        `${num(x1)} ${num(this.height - y1)} m ${num(x2)} ${num(this.height - y2)} l S`
+      `${dash}${num(color[0])} ${num(color[1])} ${num(color[2])} RG ${num(lineWidth)} w ` +
+        `${num(x1)} ${num(this.height - y1)} m ${num(x2)} ${num(this.height - y2)} l S` +
+        (dashed ? " [] 0 d" : "")
     );
+  }
+
+  /** Draw a rounded rectangle with top-left corner at (x, y). */
+  roundRect(x, y, w, h, r = 4, { fill = null, stroke = null, lineWidth = 0.7 } = {}) {
+    const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+    const k = rad * 0.5522847498;
+    const x0 = x;
+    const x1 = x + w;
+    const yTop = this.height - y;
+    const yBot = this.height - (y + h);
+    const path = [
+      `${num(x0 + rad)} ${num(yTop)} m`,
+      `${num(x1 - rad)} ${num(yTop)} l`,
+      `${num(x1 - rad + k)} ${num(yTop)} ${num(x1)} ${num(yTop - rad + k)} ${num(x1)} ${num(yTop - rad)} c`,
+      `${num(x1)} ${num(yBot + rad)} l`,
+      `${num(x1)} ${num(yBot + rad - k)} ${num(x1 - rad + k)} ${num(yBot)} ${num(x1 - rad)} ${num(yBot)} c`,
+      `${num(x0 + rad)} ${num(yBot)} l`,
+      `${num(x0 + rad - k)} ${num(yBot)} ${num(x0)} ${num(yBot + rad - k)} ${num(x0)} ${num(yBot + rad)} c`,
+      `${num(x0)} ${num(yTop - rad)} l`,
+      `${num(x0)} ${num(yTop - rad + k)} ${num(x0 + rad - k)} ${num(yTop)} ${num(x0 + rad)} ${num(yTop)} c`,
+    ].join(" ");
+    const ops = [];
+    if (fill && stroke) {
+      ops.push(`${num(fill[0])} ${num(fill[1])} ${num(fill[2])} rg ${num(stroke[0])} ${num(stroke[1])} ${num(stroke[2])} RG ${num(lineWidth)} w ${path} B`);
+    } else if (fill) {
+      ops.push(`${num(fill[0])} ${num(fill[1])} ${num(fill[2])} rg ${path} f`);
+    } else if (stroke) {
+      ops.push(`${num(stroke[0])} ${num(stroke[1])} ${num(stroke[2])} RG ${num(lineWidth)} w ${path} S`);
+    }
+    if (ops.length) this.page.ops.push(ops.join(" "));
+  }
+
+  /** Draw a circle centred at top-down (cx, cy). */
+  circle(cx, cy, r, { fill = null, stroke = null, lineWidth = 0.7 } = {}) {
+    const k = r * 0.5522847498;
+    const cyPdf = this.height - cy;
+    const path = [
+      `${num(cx)} ${num(cyPdf + r)} m`,
+      `${num(cx + k)} ${num(cyPdf + r)} ${num(cx + r)} ${num(cyPdf + k)} ${num(cx + r)} ${num(cyPdf)} c`,
+      `${num(cx + r)} ${num(cyPdf - k)} ${num(cx + k)} ${num(cyPdf - r)} ${num(cx)} ${num(cyPdf - r)} c`,
+      `${num(cx - k)} ${num(cyPdf - r)} ${num(cx - r)} ${num(cyPdf - k)} ${num(cx - r)} ${num(cyPdf)} c`,
+      `${num(cx - r)} ${num(cyPdf + k)} ${num(cx - k)} ${num(cyPdf + r)} ${num(cx)} ${num(cyPdf + r)} c`,
+    ].join(" ");
+    if (fill && stroke) {
+      this.page.ops.push(`${num(fill[0])} ${num(fill[1])} ${num(fill[2])} rg ${num(stroke[0])} ${num(stroke[1])} ${num(stroke[2])} RG ${num(lineWidth)} w ${path} B`);
+    } else if (fill) {
+      this.page.ops.push(`${num(fill[0])} ${num(fill[1])} ${num(fill[2])} rg ${path} f`);
+    } else if (stroke) {
+      this.page.ops.push(`${num(stroke[0])} ${num(stroke[1])} ${num(stroke[2])} RG ${num(lineWidth)} w ${path} S`);
+    }
+  }
+
+  /** Draw a vector arrow from (x1, y1) to (x2, y2) in top-down coordinates. */
+  arrow(x1, y1, x2, y2, { color = [0.35, 0.42, 0.48], lineWidth = 1.0, dashed = false, headSize = 5 } = {}) {
+    this.line(x1, y1, x2, y2, { color, lineWidth, dashed });
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 1) return;
+    const ux = dx / len;
+    const uy = dy / len;
+    const bx = x2 - ux * headSize;
+    const by = y2 - uy * headSize;
+    const px = -uy * (headSize * 0.55);
+    const py = ux * (headSize * 0.55);
+    const p1x = bx + px;
+    const p1y = by + py;
+    const p2x = bx - px;
+    const p2y = by - py;
+    this.page.ops.push(
+      `${num(color[0])} ${num(color[1])} ${num(color[2])} rg ` +
+        `${num(x2)} ${num(this.height - y2)} m ${num(p1x)} ${num(this.height - p1y)} l ${num(p2x)} ${num(this.height - p2y)} l f`
+    );
+  }
+
+  /** Draw centred text at horizontal midpoint cx and baseline y. */
+  textCentered(cx, y, value, opts = {}) {
+    const font = opts.font || "regular";
+    const size = opts.size || 10;
+    const w = textWidth(String(value ?? ""), font, size);
+    return this.text(cx - w / 2, y, value, opts);
+  }
+
+  /** Draw a compact status pill/badge at top-left (x, y). Returns badge width. */
+  badge(x, y, label, { bg = [0.92, 0.94, 0.96], fg = [0.18, 0.22, 0.28], font = "monoBold", size = 7.2, padX = 6, padY = 3 } = {}) {
+    const str = String(label || "");
+    const w = textWidth(str, font, size) + padX * 2;
+    const h = size + padY * 2;
+    this.roundRect(x, y, w, h, 3, { fill: bg });
+    this.text(x + padX, y + padY + size - 0.8, str, { font, size, color: fg });
+    return w;
   }
 
   /** Serialise to bytes. */
@@ -218,7 +337,18 @@ export class PdfDocument {
     const fontId = (index) => 3 + index;
     const contentId = (pageIndex) => 3 + fontEntries.length + pageIndex * 2;
     const pageId = (pageIndex) => contentId(pageIndex) + 1;
-    const objectCount = 2 + fontEntries.length + this.pages.length * 2;
+    const baseObjectCount = 2 + fontEntries.length + this.pages.length * 2;
+
+    const allAnnots = [];
+    const pageAnnotIds = this.pages.map((page) =>
+      (page.annots || []).map((a) => {
+        const id = baseObjectCount + allAnnots.length + 1;
+        allAnnots.push(a);
+        return id;
+      })
+    );
+
+    const objectCount = baseObjectCount + allAnnots.length;
     const infoId = objectCount + 1;
 
     const objects = new Array(objectCount);
@@ -230,7 +360,7 @@ export class PdfDocument {
         .join(" ")}] >>`;
 
     const fontResource = fontEntries
-      .map(([key, def], index) => `/${def.name} ${fontId(index)} 0 R`)
+      .map(([, def], index) => `/${def.name} ${fontId(index)} 0 R`)
       .join(" ");
     for (let i = 0; i < fontEntries.length; i++) {
       const def = fontEntries[i][1];
@@ -246,9 +376,23 @@ export class PdfDocument {
         body: contentBytes,
         tail: "\nendstream",
       };
+      const annotsList = pageAnnotIds[index];
+      const annotsEntry = annotsList.length > 0 ? ` /Annots [${annotsList.map((id) => `${id} 0 R`).join(" ")}]` : "";
       objects[pageId(index) - 1] =
         `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(this.width)} ${num(this.height)}] ` +
-        `/Resources << /Font << ${fontResource} >> >> /Contents ${contentId(index)} 0 R >>`;
+        `/Resources << /Font << ${fontResource} >> >>${annotsEntry} /Contents ${contentId(index)} 0 R >>`;
+    });
+
+    allAnnots.forEach((a, idx) => {
+      const targetObj = baseObjectCount + idx;
+      if (a.kind === "uri") {
+        objects[targetObj] =
+          `<< /Type /Annot /Subtype /Link /Rect ${a.rect} /Border [0 0 0] /A << /S /URI /URI (${a.uri}) >> >>`;
+      } else {
+        const destPage = Math.min(this.pages.length - 1, Math.max(0, a.targetPageIndex));
+        objects[targetObj] =
+          `<< /Type /Annot /Subtype /Link /Rect ${a.rect} /Border [0 0 0] /Dest [${pageId(destPage)} 0 R /XYZ null ${a.targetBottomY} null] >>`;
+      }
     });
 
     const infoParts = [];

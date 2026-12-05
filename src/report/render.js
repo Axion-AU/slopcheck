@@ -1,589 +1,572 @@
-/* PDF layout for the paid report.
- *
- * Cover page is dark, interior pages are light so the document prints and
- * forwards cleanly. Everything is laid out with a single top-down cursor and
- * every block declares the height it needs before drawing, so a page break can
- * never orphan a heading at the bottom of a page.
- */
+/* Customer summary and technical report rendered from one assessment. */
 
-import { PdfDocument, textWidth, wrapText } from "../pdf/pdf.js";
+import { textWidth, wrapText } from "../pdf/pdf.js";
+import { formatLocation } from "../engine/schema.js";
+import {
+  renderApplicationOverviewDiagram,
+  renderArchitectureDiagram,
+  renderAssessmentSummaryVisual,
+  renderCopyComparisonVisual,
+  renderInterfacePatternVisual,
+  renderUserJourneyDiagram,
+} from "./diagrams.js";
+import {
+  ACCENT_DARK,
+  BODY,
+  CONTENT_W,
+  FOOTER_SPACE,
+  M,
+  MUTED,
+  PAGE_H,
+  PAGE_W,
+  PdfLayout,
+  RULE,
+  SEVERITY_COLOUR,
+  TEXT,
+  formatBytes,
+  severityColour,
+} from "./pdf-renderer.js";
 
-const M = 46;
-const PAGE_W = 595.28;
-const PAGE_H = 841.89;
-const CONTENT_W = PAGE_W - M * 2;
-const FOOTER_SPACE = 58;
+/* ---- Part A, B, C, D, E Adjudicated Customer & Technical Report ------ */
 
-const INK = [0.031, 0.043, 0.063];
-const PAPER = [1, 1, 1];
-const ACCENT = [0.369, 0.918, 0.831];
-const ACCENT_DARK = [0.09, 0.42, 0.38];
-const TEXT = [0.11, 0.13, 0.16];
-const BODY = [0.29, 0.33, 0.37];
-const MUTED = [0.46, 0.51, 0.56];
-const RULE = [0.85, 0.87, 0.89];
-const PANEL = [0.96, 0.972, 0.976];
+function renderPartAStartHere(pdf, r, tocAnchors) {
+  const review = r.executive;
+  pdf.heading("Your engineering assessment", "Part A - Understand your application", 170);
+  pdf.recordSection("part-a", "Part A: Understand Your Application");
+  pdf.para(r.meta.repository, { font: "bold", size: 12, gap: 5 });
+  pdf.para(review.purpose, { size: 10.6, gap: 8 });
 
-const SEVERITY_COLOUR = {
-  high: [0.78, 0.16, 0.16],
-  medium: [0.68, 0.46, 0.03],
-  low: [0.22, 0.4, 0.72],
-};
+  pdf.subheading("Overall condition");
+  pdf.para(review.judgement, { size: 10.3, gap: 8 });
+  renderAssessmentSummaryVisual(pdf, r);
+  renderApplicationOverviewDiagram(pdf, r);
 
-function severity(c) {
-  return SEVERITY_COLOUR[(c || "").toLowerCase()] || MUTED;
+  if (review.first) {
+    const first = review.first;
+    pdf.subheading("What to do first");
+    pdf.para(first.title, { font: "bold", size: 10.5, gap: 3 });
+    pdf.para(first.why, { size: 10, gap: 3 });
+    pdf.para(first.action, { size: 10, gap: 7 });
+  }
+
+  pdf.subheading("Opportunities to simplify");
+  const group = review.simplifications[0];
+  if (group) {
+    pdf.para(group.title, { font: "bold", size: 10.3, gap: 3 });
+    pdf.para(group.why, { size: 10, gap: 3 });
+    pdf.para(group.keep, { size: 10, gap: 6 });
+  } else {
+    pdf.para("The review found no clear extra steps or unused parts that need removing.", { size: 10, gap: 7 });
+  }
+
+  pdf.ensure(52);
+  pdf.subheading("What should remain unchanged");
+  if (review.keep.length) {
+    for (const note of review.keep) pdf.bullet(note);
+  } else {
+    pdf.para("Leave the working parts of the app alone unless a specific check shows why a change helps.", { size: 10, gap: 7 });
+  }
+
+  pdf.para(
+    `The review read ${r.coverage.analysedFiles} of ${r.coverage.treeFiles} files. It inspected how the software is written and structured, without running the live application.`,
+    { size: 9.1, color: MUTED, gap: 8 }
+  );
+
+  renderContents(pdf, r, tocAnchors);
 }
 
-class Renderer {
-  constructor(doc, report) {
-    this.doc = doc;
-    this.report = report;
-    this.y = M;
-    this.started = false;
-    this.headings = [];
-  }
+function renderPartBRecommendedImprovements(pdf, r) {
+  pdf.newContentPage();
+  pdf.heading("Recommended improvements", "Part B - Practical findings across four areas", 140);
+  pdf.recordSection("part-b", "Part B: Recommended Improvements");
 
-  /* ---- page furniture ------------------------------------------------ */
+  const tickets = r.backlog?.tickets || [];
+  const areas = [
+    { id: "engineering", title: "Engineering quality" },
+    { id: "design", title: "Interface design" },
+    { id: "copywriting", title: "Copywriting" },
+    { id: "product", title: "Product simplicity and user journeys" },
+  ];
 
-  newContentPage() {
-    this.doc.newPage();
-    this.y = M;
-    const { repository, orderId } = this.report.meta;
-    this.doc.text(M, 34, repository, { font: "mono", size: 7.5, color: MUTED });
-    const right = "Slopcheck report";
-    this.doc.text(PAGE_W - M - textWidth(right, "mono", 7.5), 34, right, {
-      font: "mono",
-      size: 7.5,
-      color: MUTED,
-    });
-    this.doc.line(M, 44, PAGE_W - M, 44, { color: RULE });
-    this.y = 62;
-  }
-
-  ensure(height) {
-    if (this.y + height <= PAGE_H - FOOTER_SPACE) return false;
-    this.newContentPage();
-    return true;
-  }
-
-  /* ---- blocks -------------------------------------------------------- */
-
-  heading(text, kicker, keepWith = 90) {
-    // keepWith: space the heading and its first block need together, so a
-    // section title never sits alone at the foot of a page.
-    this.ensure(44 + keepWith);
-    if (this.started) this.y += 6;
-    if (kicker) {
-      this.doc.text(M, this.y, kicker.toUpperCase(), { font: "mono", size: 7.5, color: ACCENT_DARK });
-      this.y += 15;
+  let renderedAny = false;
+  for (const area of areas) {
+    const areaTickets = tickets.filter((t) => (t.area || "engineering") === area.id);
+    if (areaTickets.length === 0) continue;
+    renderedAny = true;
+    pdf.subheading(area.title);
+    for (const t of areaTickets.slice(0, 6)) {
+      const tag =
+        t.kind === "remediation"
+          ? "Required fix"
+          : t.kind === "simplification"
+            ? "Recommended simplification"
+            : "Check before changing";
+      pdf.ensure(58);
+      pdf.para(`${t.id}: ${t.title} [${tag}]`, { font: "bold", size: 9.8, gap: 2 });
+      pdf.para(`What happens today: ${t.consequence}`, { size: 9.2, indent: 10, gap: 2 });
+      pdf.para(`What improves: ${t.action}`, { size: 9.2, indent: 10, gap: 6 });
     }
-    this.doc.text(M, this.y + 11, text, { font: "bold", size: 15, color: TEXT });
-    this.y += 19;
-    this.doc.line(M, this.y, M + 42, this.y, { color: ACCENT_DARK, lineWidth: 1.5 });
-    this.y += 16;
-    this.started = true;
-  }
-
-  subheading(text) {
-    this.ensure(34);
-    this.y += 4;
-    this.doc.text(M, this.y + 9, text, { font: "bold", size: 10.5, color: TEXT });
-    this.y += 18;
-  }
-
-  para(text, { size = 9.6, color = BODY, font = "regular", leading = 1.45, indent = 0, gap = 8 } = {}) {
-    const width = CONTENT_W - indent;
-    const lines = wrapText(text, { font, size, maxWidth: width });
-    const lineHeight = size * leading;
-    for (const line of lines) {
-      this.ensure(lineHeight + 2);
-      this.doc.text(M + indent, this.y + size, line, { font, size, color });
-      this.y += lineHeight;
+    if (area.id === "design") {
+      renderInterfacePatternVisual(pdf, r);
     }
-    this.y += gap;
-  }
-
-  bullet(text, { indent = 12, marker = "-" } = {}) {
-    const size = 9.4;
-    const lineHeight = size * 1.42;
-    const lines = wrapText(text, { font: "regular", size, maxWidth: CONTENT_W - indent - 14 });
-    lines.forEach((line, index) => {
-      this.ensure(lineHeight + 2);
-      if (index === 0) {
-        this.doc.text(M + indent, this.y + size, marker, { font: "regular", size, color: ACCENT_DARK });
-      }
-      this.doc.text(M + indent + 13, this.y + size, line, { font: "regular", size, color: BODY });
-      this.y += lineHeight;
-    });
-    this.y += 2;
-  }
-
-  /** Shaded callout with a label and body copy. */
-  panel({ label, lines, size = 9.4, tone = "info" }) {
-    const pad = 12;
-    const innerWidth = CONTENT_W - pad * 2;
-    const wrapped = lines.flatMap((line) => wrapText(line, { font: "regular", size, maxWidth: innerWidth }));
-    const labelHeight = label ? 16 : 0;
-    const height = pad * 2 + labelHeight + wrapped.length * size * 1.45;
-    this.ensure(height + 6);
-    this.doc.fillRect(M, this.y, CONTENT_W, height, tone === "warn" ? [0.995, 0.97, 0.94] : PANEL);
-    this.doc.fillRect(M, this.y, 2.2, height, tone === "warn" ? SEVERITY_COLOUR.medium : ACCENT_DARK);
-    let cursor = this.y + pad;
-    if (label) {
-      this.doc.text(M + pad, cursor + 8, label.toUpperCase(), { font: "mono", size: 7.2, color: MUTED });
-      cursor += labelHeight;
+    if (area.id === "copywriting") {
+      renderCopyComparisonVisual(pdf, r);
     }
-    for (const line of wrapped) {
-      this.doc.text(M + pad, cursor + size, line, { font: "regular", size, color: BODY });
-      cursor += size * 1.45;
+    if (area.id === "product") {
+      renderUserJourneyDiagram(pdf, r);
     }
-    this.y += height + 12;
   }
 
-  /**
-   * Table with wrapped cells.
-   * columns: [{label, width, font?, align?}]; rows: array of arrays of strings.
-   */
-  table(columns, rows, { size = 8.6, rowPadding = 5, headerColour = MUTED } = {}) {
-    const totalWidth = columns.reduce((sum, c) => sum + c.width, 0);
-    const scale = CONTENT_W / totalWidth;
-    const widths = columns.map((c) => c.width * scale);
-    const lineHeight = size * 1.35;
+  if (!renderedAny) {
+    pdf.para("No confirmed problems, open checks, or simplification candidates were raised across the four areas.", { gap: 8 });
+  }
 
-    const drawHeader = () => {
-      this.ensure(24);
-      let x = M;
-      this.doc.fillRect(M, this.y, CONTENT_W, 18, PANEL);
-      columns.forEach((col, i) => {
-        const label = String(col.label).toUpperCase();
-        const offset =
-          col.align === "right" ? widths[i] - 4 - textWidth(label, "mono", 7) : 4;
-        this.doc.text(x + offset, this.y + 12, label, {
-          font: "mono",
-          size: 7,
-          color: headerColour,
-        });
-        x += widths[i];
+  // Render journey or copy visuals if productModel/copy had visual insights even when grouped cleanly
+  if (!tickets.some((t) => t.area === "product")) {
+    renderUserJourneyDiagram(pdf, r);
+  }
+
+  const optional = r.adjudicated?.improvementsLater || [];
+  if (optional.length > 0) {
+    pdf.subheading("Optional polish (lower priority)");
+    for (const opt of optional.slice(0, 6)) {
+      const plainTitle = String(opt.title || "")
+        .replace(/^(?:typescript|eslint|unicorn|oxc|jsx-a11y|import|react)\([^)]+\):\s*/i, "")
+        .replace(/`/g, "")
+        .trim();
+      pdf.bullet(`${plainTitle} (${opt.count} location${opt.count === 1 ? "" : "s"})`);
+    }
+  }
+}
+
+function renderPartCWorkWithAgent(pdf, r) {
+  pdf.newContentPage();
+  pdf.heading("Work with your coding agent", "Part C - Ready-to-use instructions", 170);
+  pdf.recordSection("part-c", "Part C: Work With Your Coding Agent");
+  pdf.para(
+    "Attach the accompanying Markdown backlog file to your coding agent (such as Cursor, Claude Code, Codex, Lovable, or Bolt) and paste the starting prompt below.",
+    { size: 10, gap: 8 }
+  );
+  pdf.panel({ label: "Starting prompt", lines: [r.executive.startingPrompt], tone: "info" });
+  pdf.subheading("How to review each change");
+  pdf.bullet("Ask the agent to explain who the change affects and confirm the evidence before editing.");
+  pdf.bullet("Make one verified change at a time so working behaviour stays intact.");
+  pdf.bullet("Run the existing checks or test the screen after each step before moving to the next item.");
+}
+
+function renderContents(pdf, r, tocAnchors) {
+  const rows = tocAnchors && tocAnchors.length > 0 ? tocAnchors : [];
+  pdf.heading("Contents", "", 60 + rows.length * 17);
+  if (rows.length > 0) {
+    for (const entry of rows) {
+      pdf.ensure(16);
+      const yTop = pdf.y;
+      const pageLabel = `Page ${entry.pageNumber}`;
+      pdf.doc.text(M + 4, yTop + 10, entry.title, { font: "regular", size: 9.2, color: ACCENT_DARK });
+      pdf.doc.text(PAGE_W - M - textWidth(pageLabel, "mono", 8.6), yTop + 10, pageLabel, {
+        font: "mono",
+        size: 8.6,
+        color: MUTED,
       });
-      this.y += 18;
-    };
-
-    this.ensure(24);
-    drawHeader();
-
-    for (const row of rows) {
-      const cells = row.map((cell, i) => {
-        const col = columns[i] || {};
-        return {
-          lines: wrapText(String(cell ?? ""), {
-            font: col.font || "regular",
-            size,
-            maxWidth: widths[i] - 8,
-          }),
-          font: col.font || "regular",
-          align: col.align || "left",
-        };
-      });
-      const rowHeight = Math.max(...cells.map((c) => c.lines.length)) * lineHeight + rowPadding * 2;
-
-      if (this.y + rowHeight > PAGE_H - FOOTER_SPACE) {
-        this.newContentPage();
-        drawHeader();
-      }
-
-      let x = M;
-      cells.forEach((cell, i) => {
-        cell.lines.forEach((line, lineIndex) => {
-          const offset =
-            cell.align === "right" ? widths[i] - 4 - textWidth(line, cell.font, size) : 4;
-          this.doc.text(x + offset, this.y + rowPadding + size + lineIndex * lineHeight, line, {
-            font: cell.font,
-            size,
-            color: BODY,
-          });
-        });
-        x += widths[i];
-      });
-      this.y += rowHeight;
-      this.doc.line(M, this.y, PAGE_W - M, this.y, { color: RULE, lineWidth: 0.4 });
+      pdf.doc.addInternalLink(M, yTop, CONTENT_W, 15, entry.pageIndex, entry.topY);
+      pdf.doc.line(M, yTop + 15, PAGE_W - M, yTop + 15, { color: RULE, lineWidth: 0.35 });
+      pdf.y += 17;
     }
-    this.y += 12;
+    pdf.y += 8;
+  } else {
+    pdf.para("Technical sections and appendices follow on subsequent pages.", { size: 9, color: MUTED });
+  }
+}
+
+function renderBacklog(pdf, r) {
+  const { backlog } = r;
+  if (!backlog || !Array.isArray(backlog.tickets)) return;
+  pdf.newContentPage();
+  pdf.heading("Engineering backlog", "Part D - Technical details and ordered queue", 150);
+  pdf.recordSection("backlog", "Part D: Engineering Backlog (SLOP-01+)");
+
+  renderArchitectureDiagram(pdf, r);
+
+  if (backlog.tickets.length === 0) {
+    pdf.para("No actionable remediation, investigation, or simplification tickets were generated.", { gap: 10 });
+    return;
   }
 
-  /* ---- cover --------------------------------------------------------- */
+  pdf.para(
+    `Contains ${backlog.tickets.length} ticket${backlog.tickets.length === 1 ? "" : "s"} (${backlog.totalEffort.min}-${backlog.totalEffort.max} hours total). Ready now: ${backlog.frontier.join(", ") || "None"}.`,
+    { gap: 10 }
+  );
 
-  cover() {
-    const { doc } = this;
-    const r = this.report;
-    doc.fillRect(0, 0, PAGE_W, PAGE_H, INK);
-    doc.fillRect(0, 0, PAGE_W, 4, ACCENT);
+  pdf.table(
+    [
+      { label: "ID", width: 52, font: "mono" },
+      { label: "Type", width: 72, font: "mono" },
+      { label: "Ticket", width: 173 },
+      { label: "Blocked by", width: 78, font: "mono" },
+      { label: "Effort", width: 52, font: "mono", align: "right" },
+    ],
+    backlog.tickets.map((t) => [
+      t.id,
+      t.kind === "investigation" ? "CHECK (W2)" : t.kind === "simplification" ? "SIMPLIFY" : `FIX (W${t.wave})`,
+      t.title,
+      t.blockedBy.length ? t.blockedBy.join(", ") : "Ready",
+      `${t.effort.min}-${t.effort.max} h`,
+    ])
+  );
 
-    doc.text(M, 78, "SLOPCHECK", { font: "mono", size: 9, color: ACCENT });
-    doc.text(M, 94, "Repository risk report", { font: "mono", size: 9, color: [0.6, 0.68, 0.75] });
-
-    const titleLines = wrapText(r.meta.repository, { font: "bold", size: 30, maxWidth: CONTENT_W });
-    let y = 178;
-    for (const line of titleLines) {
-      doc.text(M, y, line, { font: "bold", size: 30, color: [0.94, 0.96, 0.98] });
-      y += 38;
-    }
-    doc.text(M, y + 6, `Ref: ${r.meta.ref}  ·  Generated ${r.meta.generatedAtLabel}`, {
-      font: "mono",
-      size: 8.5,
-      color: [0.55, 0.62, 0.7],
+  for (const t of backlog.tickets) {
+    const titleLines = wrapText(`${t.id}: ${t.title}`, { font: "bold", size: 10.2, maxWidth: CONTENT_W });
+    const titleBlockH = Math.max(13, titleLines.length * 13);
+    const locs = t.locations && t.locations.length ? t.locations : (t.evidence || []).map((l) => ({ label: l, githubUrl: null }));
+    const estimatedBlockH = Math.min(185, 86 + titleBlockH + Math.min(4, locs.length) * 11 + Math.min(3, (t.acceptanceCriteria || []).length) * 14);
+    pdf.ensure(estimatedBlockH);
+    titleLines.forEach((ln, idx) => {
+      pdf.doc.text(M, pdf.y + 11 + idx * 13, ln, { font: "bold", size: 10.2, color: TEXT });
     });
-
-    // Score block
-    const boxY = y + 40;
-    doc.fillRect(M, boxY, CONTENT_W, 116, [0.06, 0.08, 0.11]);
-    doc.fillRect(M, boxY, 3, 116, ACCENT);
-    doc.text(M + 24, boxY + 30, "RISK SCORE", { font: "mono", size: 7.5, color: [0.55, 0.62, 0.7] });
-    doc.text(M + 24, boxY + 76, `${r.score}`, { font: "bold", size: 44, color: [0.94, 0.96, 0.98] });
-    const scoreW = textWidth(`${r.score}`, "bold", 44);
-    doc.text(M + 30 + scoreW, boxY + 76, "/ 100", { font: "mono", size: 12, color: [0.55, 0.62, 0.7] });
-
-    const gradeX = M + 220;
-    doc.text(gradeX, boxY + 30, "GRADE", { font: "mono", size: 7.5, color: [0.55, 0.62, 0.7] });
-    doc.text(gradeX, boxY + 54, r.grade.label, { font: "bold", size: 15, color: ACCENT });
-    const gradeLines = wrapText(r.grade.line, { font: "regular", size: 8.2, maxWidth: CONTENT_W - 250 });
-    let gy = boxY + 70;
-    for (const line of gradeLines.slice(0, 3)) {
-      doc.text(gradeX, gy, line, { font: "regular", size: 8.2, color: [0.7, 0.76, 0.82] });
-      gy += 11.5;
+    const meta = `[${String(t.kind || "remediation").toUpperCase()}] ${t.areaLabel || "Engineering"} | Wave ${t.wave} | ${t.effort.min}-${t.effort.max} h | ${t.blockedBy.length ? `Blocked by ${t.blockedBy.join(", ")}` : "Ready now"}`;
+    pdf.y += titleBlockH + 4;
+    pdf.doc.text(M, pdf.y + 7, meta, { font: "mono", size: 7.5, color: MUTED });
+    pdf.y += 14;
+    if (t.tools && t.tools.length) {
+      pdf.para(`Tools: ${t.tools.join(", ")}`, { font: "mono", size: 7.6, color: MUTED, indent: 0, gap: 2 });
     }
+    pdf.para(`Issue: ${t.issue || t.whatToChange}`, { size: 9, indent: 0, gap: 2 });
+    if (t.consequence) pdf.para(`Consequence: ${t.consequence}`, { size: 9, indent: 0, gap: 2 });
+    if (t.action) pdf.para(`Action: ${t.action}`, { size: 9, indent: 0, gap: 3 });
 
-    // Headline
-    const headlineLines = wrapText(r.summary.headline, { font: "regular", size: 12, maxWidth: CONTENT_W });
-    let hy = boxY + 150;
-    for (const line of headlineLines) {
-      doc.text(M, hy, line, { font: "bold", size: 12, color: [0.86, 0.89, 0.93] });
-      hy += 17;
+    for (const ac of t.acceptanceCriteria) pdf.bullet(`[ ] ${ac}`, { indent: 6 });
+
+    for (const loc of locs.slice(0, 6)) {
+      pdf.linkPara(`Source: ${loc.label}`, loc.githubUrl, { size: 7.8, color: ACCENT_DARK, indent: 0, gap: 1.5 });
     }
-
-    // Facts row
-    const facts = [
-      ["FINDINGS", String(r.summary.totals.findings)],
-      ["HIGH SEVERITY", String(r.summary.totals.high)],
-      ["REMEDIATION", `${r.plan.total.min}-${r.plan.total.max} h`],
-      ["FILES READ", String(r.coverage.analysedFiles)],
-    ];
-    let fx = M;
-    const factY = hy + 26;
-    for (const [label, value] of facts) {
-      doc.text(fx, factY, label, { font: "mono", size: 7, color: [0.5, 0.58, 0.66] });
-      doc.text(fx, factY + 20, value, { font: "bold", size: 15, color: [0.9, 0.93, 0.96] });
-      fx += CONTENT_W / 4;
-    }
-
-    // Footer band
-    const footY = PAGE_H - 148;
-    doc.line(M, footY, PAGE_W - M, footY, { color: [0.18, 0.22, 0.28] });
-    const boundaryLines = wrapText(
-      "A heuristic review of source text, not a security audit or professional advice. Every finding states what it can and cannot establish.",
-      { font: "regular", size: 8, maxWidth: CONTENT_W }
-    );
-    let by = footY + 18;
-    for (const line of boundaryLines) {
-      doc.text(M, by, line, { font: "regular", size: 8, color: [0.6, 0.67, 0.74] });
-      by += 11;
-    }
-    doc.text(M, PAGE_H - 48, "Prepared by Axion Ventures · ABN 31 279 957 127", {
-      font: "mono",
-      size: 7.5,
-      color: [0.5, 0.58, 0.66],
-    });
-    doc.text(M, PAGE_H - 34, `Order ${r.meta.orderId}`, {
-      font: "mono",
-      size: 7.5,
-      color: [0.5, 0.58, 0.66],
-    });
-
-    this.newContentPage();
+    pdf.doc.line(M, pdf.y + 2, PAGE_W - M, pdf.y + 2, { color: RULE, lineWidth: 0.4 });
+    pdf.y += 12;
   }
+}
 
-  /* ---- sections ------------------------------------------------------ */
+function renderAppendixClassificationAndCoverage(pdf, r) {
+  pdf.newContentPage();
+  pdf.heading("Assessment coverage and profile", "Part E - Assessment coverage", 140);
+  pdf.recordSection("part-e", "Part E: Assessment Coverage, Profile and Limits");
 
-  summarySection() {
-    const r = this.report;
-    this.heading("Summary", "Read this page first");
-    this.para(r.summary.headline, { font: "bold", size: 11.5, color: TEXT, leading: 1.5, gap: 10 });
-    this.para(r.summary.lead, { gap: 4 });
-
-    if (r.summary.topActions.length) {
-      this.subheading("What to fix first");
-      r.summary.topActions.forEach((action) => {
-        const body = `${action.title}. ${action.fix}`;
-        const size = 9.4;
-        const lines = wrapText(body, { font: "regular", size, maxWidth: CONTENT_W - 30 });
-        const blockHeight = 16 + lines.length * size * 1.42 + 8;
-        this.ensure(blockHeight);
-        this.doc.text(M, this.y + 10, `${action.order}.`, { font: "bold", size: 10, color: ACCENT_DARK });
-        this.doc.text(M + 16, this.y + 10, action.title, { font: "bold", size: 9.6, color: TEXT });
-        const effort = `${action.effort.min}-${action.effort.max} h`;
-        this.doc.text(PAGE_W - M - textWidth(effort, "mono", 8), this.y + 10, effort, {
-          font: "mono",
-          size: 8,
-          color: MUTED,
-        });
-        let cy = this.y + 24;
-        for (const line of lines) {
-          this.doc.text(M + 16, cy, line, { font: "regular", size, color: BODY });
-          cy += size * 1.42;
-        }
-        this.y = cy + 8;
-      });
-      this.y += 2;
-    }
-
-    this.subheading("Effort and scope at a glance");
-    this.para(r.plan.band, { gap: 4 });
-    this.para(r.summary.inventoryLine, { gap: 12 });
-
-    this.panel({
-      label: "Boundary",
-      lines: [r.boundary[0], r.boundary[2]],
-      tone: "warn",
-    });
-  }
-
-  scopeSection() {
-    const r = this.report;
-    this.heading("Scope and method", "What was read", 150);
-    this.para(
-      `This report was produced from the ${r.meta.ref} of ${r.meta.repository}. Unlike the free browser scan, which reads a capped sample of forty files, the paid report downloads the repository source and reads every text file in the tree.`,
-      { gap: 10 }
-    );
-
-    this.table(
+  const cls = r.classification;
+  if (cls) {
+    pdf.table(
       [
-        { label: "Measure", width: 190 },
-        { label: "Value", width: 120, font: "mono", align: "right" },
+        { label: "Attribute", width: 170 },
+        { label: "Observed value", width: 260, font: "mono" },
       ],
       [
-        ["Files in the repository tree", String(r.coverage.treeFiles)],
-        ["Files read and analysed", String(r.coverage.analysedFiles)],
-        ["Source files (excluding tests and build output)", String(r.coverage.sourceFiles)],
-        ["Test files", String(r.coverage.testFiles)],
-        ["Source bytes read", formatBytes(r.coverage.bytesRead)],
-        ["Analysis capped by size limits", r.coverage.truncated ? "Yes, see limits" : "No"],
+        ["Application type", cls.applicationType],
+        ["Interface purpose", cls.interfacePurpose || "unspecified"],
+        ["Assessment profile", r.assessmentProfile || "standard-79"],
+        ["Languages", cls.languages.join(", ") || "None detected"],
+        ["Frameworks", cls.frameworks.join(", ") || "None detected"],
+        ["Package managers", cls.packageManagers.join(", ") || "None"],
+        [
+          "TypeScript strict mode",
+          cls.tsconfig && cls.tsconfig.present
+            ? `${cls.tsconfig.effectiveStrict} (${(cls.tsconfig.extendsChain || []).join(", ") || "local tsconfig.json"})`
+            : "No tsconfig.json",
+        ],
+        ["Files in archive", `${r.coverage.treeFiles} (${r.coverage.analysedFiles} text files analysed, ${formatBytes(r.coverage.bytesRead)})`],
       ]
     );
-
-    this.subheading("Method");
-    for (const line of r.method) this.bullet(line);
-    this.y += 4;
-
-    this.subheading("Limits of this report");
-    for (const line of r.boundary) this.bullet(line);
-    this.y += 2;
-  }
-
-  findingsSection() {
-    const r = this.report;
-    this.heading(
-      "Findings",
-      `${r.findings.length} finding${r.findings.length === 1 ? "" : "s"}, with evidence`,
-      130
-    );
-
-    r.plan.steps.forEach((step) => {
-      this.findingBlock(step);
-    });
-  }
-
-  findingBlock(step) {
-    const size = 9.4;
-    const titleLines = wrapText(step.title, { font: "bold", size: 11, maxWidth: CONTENT_W - 90 });
-    const evidenceText = step.evidence.length
-      ? `Evidence: ${step.evidence.join(", ")}`
-      : "Evidence: file tree observations";
-    const bodyParts = [step.why, step.fix, evidenceText];
-    const bodyLines = bodyParts.map((part) =>
-      wrapText(part, { font: "regular", size, maxWidth: CONTENT_W - 6 })
-    );
-    const height = 26 + titleLines.length * 14 + bodyLines.reduce((sum, l) => sum + l.length * size * 1.4 + 6, 0);
-    this.ensure(Math.min(height, PAGE_H - FOOTER_SPACE - M));
-
-    // Severity stripe and title
-    const colour = severity(step.severity);
-    this.doc.fillRect(M, this.y + 2, 2.4, 10 + titleLines.length * 13, colour);
-    this.doc.text(M + 10, this.y + 11, `${step.order}. ${titleLines[0]}`, {
-      font: "bold",
-      size: 11,
-      color: TEXT,
-    });
-    let cy = this.y + 13;
-    for (const line of titleLines.slice(1)) {
-      this.doc.text(M + 10, cy + 11, line, { font: "bold", size: 11, color: TEXT });
-      cy += 14;
+    if (cls.roleCounts) {
+      pdf.table(
+        [
+          { label: "File role", width: 220, font: "mono" },
+          { label: "Count", width: 90, font: "mono", align: "right" },
+        ],
+        Object.entries(cls.roleCounts).map(([role, cnt]) => [role, String(cnt)])
+      );
     }
-    const meta = `${step.severity.toUpperCase()}  ·  +${step.points} pts  ·  ${step.effort.min}-${step.effort.max} h`;
-    this.doc.text(PAGE_W - M - textWidth(meta, "mono", 7.6), this.y + 11, meta, {
-      font: "mono",
-      size: 7.6,
-      color: MUTED,
-    });
-    this.y = cy + 20;
-
-    const blocks = [
-      { text: step.why, colour: BODY },
-      { text: `How to fix: ${step.fix}`, colour: BODY },
-      { text: evidenceText, colour: MUTED, font: "mono", size: 8 },
-    ];
-    for (const block of blocks) {
-      const lines = wrapText(block.text, {
-        font: block.font || "regular",
-        size: block.size || size,
-        maxWidth: CONTENT_W - 10,
-      });
-      for (const line of lines) {
-        this.ensure((block.size || size) * 1.4 + 2);
-        this.doc.text(M + 10, this.y + (block.size || size), line, {
-          font: block.font || "regular",
-          size: block.size || size,
-          color: block.colour,
-        });
-        this.y += (block.size || size) * 1.4;
-      }
-      this.y += 5;
-    }
-
-    this.doc.line(M, this.y, PAGE_W - M, this.y, { color: RULE, lineWidth: 0.4 });
-    this.y += 16;
   }
 
-  planSection() {
-    const r = this.report;
-    this.heading("Remediation plan", "In the order to do it", 170);
-    this.para(
-      "Ordered by severity, then by effort, so the cheapest high-impact work lands first. Effort is hours for one developer who knows this stack, assuming the code is left otherwise as it is.",
-      { gap: 10 }
-    );
+  pdf.subheading("Tool execution coverage and timing");
 
-    this.table(
+  if (Array.isArray(r.scannerRuns) && r.scannerRuns.length > 0) {
+    pdf.table(
       [
-        { label: "#", width: 26, font: "mono" },
-        { label: "Work", width: 210 },
-        { label: "Severity", width: 64, font: "mono" },
-        { label: "Effort", width: 56, font: "mono", align: "right" },
-        { label: "Assumption behind the range", width: 150 },
+        { label: "Scanner", width: 118, font: "mono" },
+        { label: "Version", width: 65, font: "mono" },
+        { label: "Status", width: 115, font: "mono" },
+        { label: "Time", width: 55, font: "mono", align: "right" },
+        { label: "Items", width: 45, font: "mono", align: "right" },
       ],
-      r.plan.steps.map((step) => [
-        String(step.order),
-        step.title,
-        step.severity.toUpperCase(),
-        `${step.effort.min}-${step.effort.max} h`,
-        step.effort.assumption,
+      r.scannerRuns.map((sr) => [
+        sr.tool,
+        sr.version || "n/a",
+        sr.status,
+        `${sr.durationMs || 0} ms`,
+        String(sr.findingsCount || 0),
       ])
     );
-
-    this.panel({
-      label: "Total effort",
-      lines: [r.plan.band],
-    });
-  }
-
-  inventorySection() {
-    const r = this.report;
-    const inv = r.inventory;
-    this.heading("Dependencies and licences", "What the project is built on", 170);
-
-    this.para(
-      `Manifest: ${inv.manifestPath || "not found"}. Lockfile: ${inv.lockfilePath || "not present"}. ` +
-        `Package manager: ${inv.manager}.`,
-      { gap: 8 }
-    );
-    this.para(inv.limits, { size: 8.8, color: MUTED, gap: 10 });
-
-    if (inv.licences.length) {
-      this.table(
-        [
-          { label: "Licence", width: 200 },
-          { label: "Obligation", width: 140 },
-          { label: "Packages", width: 70, font: "mono", align: "right" },
-        ],
-        inv.licences.map((row) => [row.licence, row.kind, String(row.count)])
-      );
-    } else {
-      this.para("No dependencies were declared, so there is no licence inventory to report.", { gap: 10 });
+    for (const sr of r.scannerRuns) {
+      if (sr.rulePack) pdf.para(`Rule pack (${sr.tool}): ${sr.rulePack}`, { size: 8.2, color: MUTED, gap: 2 });
+      if (sr.attribution) pdf.para(`Attribution (${sr.tool}): ${sr.attribution}`, { size: 8.2, color: MUTED, gap: 2 });
     }
-
-    if (inv.flags.length) {
-      this.subheading("Flagged for review");
-      for (const flag of inv.flags.slice(0, 12)) {
-        const label = `${flag.name}${flag.version ? ` ${flag.version}` : ""}${flag.licence ? ` (${flag.licence})` : ""}`;
-        this.ensure(30);
-        this.doc.fillRect(M, this.y + 3, 2.2, 9, severity(flag.severity));
-        this.doc.text(M + 10, this.y + 10, label, { font: "mono", size: 8.4, color: TEXT });
-        this.y += 16;
-        this.para(flag.reason, { size: 8.8, indent: 10, gap: 6 });
-      }
-      if (inv.flags.length > 12) {
-        this.para(`Plus ${inv.flags.length - 12} further flags in the same categories.`, {
-          size: 8.8,
-          color: MUTED,
-        });
-      }
-    } else {
-      this.para("No dependency licence issues were flagged: no strong copyleft in production, no undeclared project licence, no wildcard version ranges.", { gap: 10 });
+    if (Array.isArray(r.coverageGaps) && r.coverageGaps.length > 0) {
+      pdf.panel({
+        label: "Partial coverage notice",
+        lines: r.coverageGaps.map((g) => `${g.tool} (${g.status}): ${g.reason}`),
+        tone: "warn",
+      });
     }
-  }
-
-  closingSection() {
-    const r = this.report;
-    this.heading("About this report", "How to use it", 120);
-    this.para(
-      "Forward the summary page to whoever decides what gets fixed. It states what was checked, what was found, and what the work costs, without this document's caveats in the way.",
-      { gap: 6 }
-    );
-    this.para(
-      "Findings are ordered so the work can be scheduled as listed. If two developers are available, the first two high-severity items can run in parallel; everything else assumes one.",
-      { gap: 6 }
-    );
-    this.para(
-      "The report describes the repository at the commit and date on the cover. Re-run the scan after the remediation work to confirm each finding has closed.",
-      { gap: 12 }
-    );
-    this.panel({
-      label: "Order",
-      lines: [
-        `Order ${r.meta.orderId} · ${r.meta.repository} · generated ${r.meta.generatedAtLabel} · report version ${r.version}.`,
-        "The report was produced automatically from the repository content. No source code is retained after the report is built.",
-      ],
-    });
-    this.para(
-      "Questions about a specific finding can be sent to reports@axionventures.com.au and are answered within two business days.",
-      { size: 8.8, color: MUTED, gap: 0 }
-    );
-  }
-
-  footers() {
-    const total = this.doc.pages.length;
-    this.doc.pages.forEach((page, index) => {
-      if (index === 0) return; // cover has its own footer band
-      const y = PAGE_H - 30;
-      this.doc.page = page;
-      this.doc.line(M, y - 12, PAGE_W - M, y - 12, { color: RULE, lineWidth: 0.4 });
-      this.doc.text(M, y, "Slopcheck · Axion Ventures · slopcheck.axionventures.com.au", {
-        font: "mono",
-        size: 7,
-        color: MUTED,
-      });
-      const label = `Page ${index + 1} of ${total}`;
-      this.doc.text(PAGE_W - M - textWidth(label, "mono", 7), y, label, {
-        font: "mono",
-        size: 7,
-        color: MUTED,
-      });
-    });
-    this.doc.page = this.doc.pages[this.doc.pages.length - 1];
   }
 }
 
-function formatBytes(bytes) {
-  if (!bytes || bytes < 0) return "0 KB";
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+function renderAppendixArchitectureAndInventory(pdf, r) {
+  pdf.heading("Appendix A: Architecture and CI gates", "Complexity, imports, and tests", 150);
+  pdf.recordSection("app-a", "Appendix A: Architecture, Complexity and CI Gates");
+
+  const { architecture: arch, quality: qual, triaged } = r;
+  if (arch) {
+    pdf.para(
+      `Mapped ${arch.summary.analysedSourceFiles} JS/TS modules and ${arch.summary.internalEdges} internal edges. High fan-in hotspots: ${arch.summary.hotspotCount}. Modules >= 400 lines: ${arch.summary.largeModuleCount}.`,
+      { gap: 8 }
+    );
+  }
+
+  const lizardItems = triaged ? triaged.items.filter((i) => i.tool && i.tool.name === "lizard") : [];
+  if (lizardItems.length > 0) {
+    pdf.subheading("Function complexity measurements (Lizard)");
+    pdf.table(
+      [
+        { label: "File:Line", width: 205, font: "mono" },
+        { label: "CCN", width: 45, font: "mono", align: "right" },
+        { label: "NLOC", width: 45, font: "mono", align: "right" },
+        { label: "Note", width: 135 },
+      ],
+      lizardItems.slice(0, 10).map((it) => [
+        formatLocation(it),
+        String((it.evidence && it.evidence.metric && it.evidence.metric.ccn) || "-"),
+        String((it.evidence && it.evidence.metric && it.evidence.metric.nloc) || "-"),
+        it.title.replace(/^High cyclomatic complexity in\s+/i, ""),
+      ])
+    );
+  }
+
+  if (qual && qual.ciGates) {
+    const ci = qual.ciGates;
+    const ti = qual.typeIntegrity;
+    pdf.subheading("CI and repository controls");
+    pdf.table(
+      [
+        { label: "Control", width: 240 },
+        { label: "Observed state", width: 170, font: "mono" },
+      ],
+      [
+        ["GitHub Actions workflows", ci.hasWorkflows ? `${ci.workflowFiles.length} workflow(s)` : "None found"],
+        ["Workflow includes a test command", ci.runsTests ? "Yes" : "No"],
+        ["Workflow includes a TypeScript check", ci.hasTypeScript ? (ci.runsTypecheck ? "Yes" : "No") : "N/A (no TS)"],
+        ["Workflow specifies a locked install", ci.usesLockedInstall ? "Yes" : "No"],
+        ["Pre-commit hooks", ci.hasPreCommit ? "Present" : "Not found"],
+        ["TypeScript strict mode", ti.tsconfigPresent ? (ti.strict ? "On" : "Off") : "No tsconfig.json"],
+      ]
+    );
+  }
+
+  pdf.heading("Appendix B: Dependency inventory", "Manifests and licences", 150);
+  pdf.recordSection("app-b", "Appendix B: Dependency and Licence Inventory");
+  const { inventory: inv } = r;
+  pdf.para(
+    `Manifest: ${inv.manifestPath || "not found"}. Lockfile: ${inv.lockfilePath || "not present"}. Manager: ${inv.manager}.`,
+    { gap: 6 }
+  );
+  pdf.para(inv.limits, { size: 8.6, color: MUTED, gap: 8 });
+  if (inv.licences.length) {
+    pdf.table(
+      [
+        { label: "Licence", width: 200 },
+        { label: "Obligation", width: 140 },
+        { label: "Packages", width: 70, font: "mono", align: "right" },
+      ],
+      inv.licences.map((row) => [row.licence, row.kind, String(row.count)])
+    );
+  }
+
+  if (triaged && Array.isArray(triaged.observations) && triaged.observations.length > 0) {
+    pdf.heading("Appendix C: Triage audit trail", "Downgraded or non-blocking observations", 140);
+    pdf.recordSection("app-c", "Appendix C: Downgraded Observations and Triage Audit Trail");
+    pdf.para(
+      `${triaged.observations.length} observation${triaged.observations.length === 1 ? "" : "s"} were reviewed and kept out of actionable defects (showing up to 15 below).`,
+      { gap: 8 }
+    );
+    const OBS_DIM_ORDER = {
+      secrets_security: 0,
+      dependencies: 1,
+      build_cicd: 2,
+      architecture_coupling: 3,
+      type_correctness: 4,
+      complexity: 5,
+      web_surfaces: 6,
+    };
+    const prioritizedObs = [...triaged.observations].sort(
+      (a, b) => (OBS_DIM_ORDER[a.dimension] ?? 9) - (OBS_DIM_ORDER[b.dimension] ?? 9)
+    );
+    pdf.table(
+      [
+        { label: "Location", width: 155, font: "mono" },
+        { label: "Tool / Rule", width: 100, font: "mono" },
+        { label: "Triage reason", width: 185 },
+      ],
+      prioritizedObs.slice(0, 15).map((obs) => [
+        formatLocation(obs) || obs.path,
+        `${obs.tool.name}:${obs.ruleId}`,
+        (obs.triage && obs.triage.reason) || obs.summary || "Non-blocking observation",
+      ])
+    );
+  }
+}
+
+function renderClosing(pdf, r) {
+  pdf.subheading("Methodology and material limitations");
+  for (const line of r.method || []) pdf.bullet(line);
+  pdf.y += 4;
+  for (const line of r.boundary || []) pdf.bullet(line);
+  pdf.y += 6;
+  pdf.panel({
+    label: "Order record",
+    lines: [
+      `Order ${r.meta.orderId} | ${r.meta.repository} | ${r.meta.generatedAtLabel} | report version ${r.version}.`,
+      `Revision ${r.meta.ref}.`,
+    ],
+  });
+  if (r.meta.snapshot?.sha256) {
+    pdf.para(`Archive SHA-256: ${r.meta.snapshot.sha256}`, { font: "mono", size: 7.4, color: MUTED, gap: 4 });
+  }
+  pdf.para("Questions about any finding can be sent to reports@axionventures.com.au.", {
+    size: 8.8,
+    color: MUTED,
+    gap: 0,
+  });
+}
+
+function buildAdjudicatedPdfPass(report, tocAnchors) {
+  const pdf = new PdfLayout(report);
+  renderPartAStartHere(pdf, report, tocAnchors);
+  renderPartBRecommendedImprovements(pdf, report);
+  renderPartCWorkWithAgent(pdf, report);
+  renderBacklog(pdf, report);
+  renderAppendixClassificationAndCoverage(pdf, report);
+  renderAppendixArchitectureAndInventory(pdf, report);
+  renderClosing(pdf, report);
+  pdf.footers();
+  return pdf;
+}
+
+/* ---- Legacy v2 Layout (preserved for inline free/legacy fixture tests) -- */
+
+function renderLegacySummary(pdf, r) {
+  pdf.heading("Summary", "Read this page first");
+  pdf.para(r.summary.headline, { font: "bold", size: 11.5, color: TEXT, leading: 1.5, gap: 10 });
+  pdf.para(r.summary.lead, { gap: 4 });
+
+  if (r.summary.topActions.length) {
+    pdf.subheading("What to fix first");
+    r.summary.topActions.forEach((action) => {
+      const body = `${action.title}. ${action.fix}`;
+      const size = 9.4;
+      const lines = wrapText(body, { font: "regular", size, maxWidth: CONTENT_W - 30 });
+      pdf.ensure(16 + lines.length * size * 1.42 + 8);
+      pdf.doc.text(M, pdf.y + 10, `${action.order}.`, { font: "bold", size: 10, color: ACCENT_DARK });
+      pdf.doc.text(M + 16, pdf.y + 10, action.title, { font: "bold", size: 9.6, color: TEXT });
+      const effort = `${action.effort.min}-${action.effort.max} h`;
+      pdf.doc.text(PAGE_W - M - textWidth(effort, "mono", 8), pdf.y + 10, effort, {
+        font: "mono",
+        size: 8,
+        color: MUTED,
+      });
+      let cy = pdf.y + 24;
+      for (const line of lines) {
+        pdf.doc.text(M + 16, cy, line, { font: "regular", size, color: BODY });
+        cy += size * 1.42;
+      }
+      pdf.y = cy + 8;
+    });
+    pdf.y += 2;
+  }
+
+  pdf.subheading("Effort and scope at a glance");
+  if (r.decisionPosture) pdf.para(`${r.decisionPosture.label}: ${r.decisionPosture.guidance}`, { gap: 6 });
+  pdf.para(r.plan.band, { gap: 4 });
+  pdf.para(r.summary.inventoryLine, { gap: 10 });
+  pdf.panel({ label: "Boundary", lines: [r.boundary[0], r.boundary[2]], tone: "warn" });
+}
+
+function renderLegacyScope(pdf, r) {
+  pdf.heading("Scope and method", "What was read", 150);
+  pdf.para(
+    `This report was produced from the ${r.meta.ref} of ${r.meta.repository}. Unlike the free browser scan, the full-tree pass inspects every text file in the archive.`,
+    { gap: 10 }
+  );
+  pdf.table(
+    [
+      { label: "Measure", width: 190 },
+      { label: "Value", width: 120, font: "mono", align: "right" },
+    ],
+    [
+      ["Files in the repository tree", String(r.coverage.treeFiles)],
+      ["Files read and analysed", String(r.coverage.analysedFiles)],
+      ["Source files (excluding tests and build output)", String(r.coverage.sourceFiles)],
+      ["Test files", String(r.coverage.testFiles)],
+      ["Source bytes read", formatBytes(r.coverage.bytesRead)],
+      ["Analysis capped by size limits", r.coverage.truncated ? "Yes, see limits" : "No"],
+    ]
+  );
+  pdf.subheading("Method");
+  for (const line of r.method) pdf.bullet(line);
+  pdf.subheading("Limits of this report");
+  for (const line of r.boundary) pdf.bullet(line);
+}
+
+function renderLegacyFindings(pdf, r) {
+  pdf.heading("Findings", `${r.findings.length} finding${r.findings.length === 1 ? "" : "s"}, with evidence`, 130);
+  r.plan.steps.forEach((step) => {
+    const titleLines = wrapText(step.title, { font: "bold", size: 11, maxWidth: CONTENT_W - 90 });
+    pdf.ensure(80);
+    pdf.doc.text(M, pdf.y + 11, `${step.order}. ${titleLines[0]}`, { font: "bold", size: 11, color: TEXT });
+    const meta = `${step.severity.toUpperCase()}  ·  +${step.points} pts  ·  ${step.effort.min}-${step.effort.max} h`;
+    pdf.doc.text(PAGE_W - M - textWidth(meta, "mono", 7.6), pdf.y + 11, meta, { font: "mono", size: 7.6, color: MUTED });
+    pdf.y += 20;
+    pdf.para(step.why, { indent: 0, gap: 3 });
+    pdf.para(`How to fix: ${step.fix}`, { indent: 0, gap: 3 });
+    pdf.para(`Evidence: ${step.evidence.join(", ") || "file tree"}`, { font: "mono", size: 8, color: MUTED, indent: 0, gap: 8 });
+    pdf.doc.line(M, pdf.y, PAGE_W - M, pdf.y, { color: RULE, lineWidth: 0.4 });
+    pdf.y += 12;
+  });
+}
+
+function renderLegacyPlanAndInventory(pdf, r) {
+  pdf.heading("Remediation plan", "In the order to do it", 160);
+  pdf.table(
+    [
+      { label: "#", width: 26, font: "mono" },
+      { label: "Work", width: 210 },
+      { label: "Severity", width: 64, font: "mono" },
+      { label: "Effort", width: 56, font: "mono", align: "right" },
+      { label: "Assumption", width: 150 },
+    ],
+    r.plan.steps.map((s) => [String(s.order), s.title, s.severity.toUpperCase(), `${s.effort.min}-${s.effort.max} h`, s.effort.assumption])
+  );
+  renderBacklog(pdf, r);
+  pdf.heading("Dependencies and licences", "What the project is built on", 150);
+  pdf.para(
+    `Manifest: ${r.inventory.manifestPath || "not found"}. Lockfile: ${r.inventory.lockfilePath || "not present"}. Manager: ${r.inventory.manager}.`,
+    { gap: 8 }
+  );
+  if (r.inventory.licences.length) {
+    pdf.table(
+      [
+        { label: "Licence", width: 200 },
+        { label: "Obligation", width: 140 },
+        { label: "Packages", width: 70, font: "mono", align: "right" },
+      ],
+      r.inventory.licences.map((row) => [row.licence, row.kind, String(row.count)])
+    );
+  }
+  renderClosing(pdf, r);
 }
 
 /**
@@ -592,21 +575,17 @@ function formatBytes(bytes) {
  * @returns {Uint8Array}
  */
 export function renderReportPdf(report) {
-  const doc = new PdfDocument({
-    title: `Slopcheck report — ${report.meta.repository}`,
-    author: "Axion Ventures",
-    subject: `Repository risk report for ${report.meta.repository}`,
-  });
-
-  const renderer = new Renderer(doc, report);
-  renderer.cover();
-  renderer.summarySection();
-  renderer.scopeSection();
-  renderer.findingsSection();
-  renderer.planSection();
-  renderer.inventorySection();
-  renderer.closingSection();
-  renderer.footers();
-
-  return doc.toBytes();
+  if (report && report.adjudicated) {
+    const pass1 = buildAdjudicatedPdfPass(report, null);
+    const pass2 = buildAdjudicatedPdfPass(report, pass1.anchors);
+    return pass2.doc.toBytes();
+  }
+  const pdf = new PdfLayout(report);
+  pdf.cover();
+  renderLegacySummary(pdf, report);
+  renderLegacyScope(pdf, report);
+  renderLegacyFindings(pdf, report);
+  renderLegacyPlanAndInventory(pdf, report);
+  pdf.footers();
+  return pdf.doc.toBytes();
 }
