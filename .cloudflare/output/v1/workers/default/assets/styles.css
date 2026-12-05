@@ -448,3 +448,46 @@ footer a { color: var(--body); }
   .report, .offers, .btn { display: none !important; }
 }
 
+
+/* CI snippet */
+.snippet {
+  background: #0b1017;
+  border: 1px solid var(--line, #1f2937);
+  border-radius: 10px;
+  padding: 1rem 1.1rem;
+  overflow-x: auto;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: .82rem;
+  line-height: 1.6;
+  color: #c8d3de;
+  max-width: 46rem;
+  margin: 0 0 .8rem;
+}
+.snippet code { background: none; border: 0; padding: 0; color: inherit; }
+.snippet-note { color: var(--muted, #93a1b1); font-size: .9rem; }
+
+/* teardowns */
+.teardown-verdict {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  padding: 1.15rem 1.3rem;
+  margin: 0 0 2.2rem;
+}
+.teardown-verdict dl { margin: 0; display: grid; gap: 0.45rem; }
+.teardown-verdict dl > div { display: grid; grid-template-columns: 8rem 1fr; gap: 0.15rem 1rem; }
+.teardown-verdict dt {
+  font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--muted); padding-top: 0.3rem;
+}
+.teardown-verdict dd { margin: 0; color: var(--body); font-size: 0.94rem; overflow-wrap: anywhere; }
+.teardown-verdict dd b { font-size: 1.45rem; color: var(--text); letter-spacing: -0.02em; }
+.teardown-verdict .fine { margin: 0.9rem 0 0; }
+.grid h3 a { color: var(--text); text-decoration: none; }
+.grid h3 a:hover { color: var(--accent); }
+.grid article .fine { margin-top: 0.75rem; }
+
+@media (max-width: 620px) {
+  .teardown-verdict dl > div { grid-template-columns: 1fr; }
+  .teardown-verdict dt { padding-top: 0.35rem; }
+}
