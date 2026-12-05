@@ -40,6 +40,8 @@ maintenance or a rebuild.
 - [Next.js code review](https://slopcheck.axionventures.com.au/nextjs-code-review/) — router, client boundary and build checks.
 - [Lovable app review](https://slopcheck.axionventures.com.au/lovable-app-review/) — keys, row level security and the exported repo.
 - [Bolt app review](https://slopcheck.axionventures.com.au/bolt-app-review/) — what travels with a StackBlitz export.
+- [What AI-built codebases get wrong](https://slopcheck.axionventures.com.au/findings/) — what recurred across 145 audited repositories, ranked by frequency.
+- [No tests in an AI-built codebase](https://slopcheck.axionventures.com.au/findings/no-tests/) — the most common fault, what it costs, and how to fix it.
 
 ## Paid product
 

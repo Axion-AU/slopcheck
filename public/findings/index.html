@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What AI-built codebases get wrong, ranked by frequency | Slopcheck</title>
+<meta name="description" content="We audited 145 repositories we had access to and examined 18 closely. These are the faults that recurred, ranked by how often we found them, with the evidence.">
+<link rel="canonical" href="https://slopcheck.axionventures.com.au/findings/">
+<meta property="og:title" content="What AI-built codebases get wrong, ranked by how often we found it">
+<meta property="og:description" content="We audited 145 repositories we had access to and examined 18 closely. These are the faults that recurred, ranked by how often we found them.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://slopcheck.axionventures.com.au/findings/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%235eead4' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      "@id": "https://slopcheck.axionventures.com.au/findings/#article",
+      "headline": "What AI-built codebases get wrong, ranked by how often we found it",
+      "description": "We audited 145 repositories we had access to and examined 18 closely. These are the faults that recurred, ranked by how often we found them, with the evidence.",
+      "datePublished": "2026-12-06",
+      "dateModified": "2026-12-06",
+      "author": { "@type": "Organization", "name": "Axion Ventures", "url": "https://axionventures.com.au" },
+      "publisher": { "@type": "Organization", "name": "Slopcheck", "url": "https://slopcheck.axionventures.com.au/" },
+      "mainEntityOfPage": { "@type": "WebPage", "@id": "https://slopcheck.axionventures.com.au/findings/" },
+      "inLanguage": "en-AU"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "Slopcheck", "item": "https://slopcheck.axionventures.com.au/" },
+        { "@type": "ListItem", "position": 2, "name": "Audit findings", "item": "https://slopcheck.axionventures.com.au/findings/" }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What do AI-generated codebases most often get wrong?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "In our audit of 145 repositories, the most common fault was not missing functionality. It was missing safeguards: no automated tests, no licence file, and a written claim larger than the code behind it. The code often reads well; what is absent is the scaffolding a second person needs."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is this a scientific sample of AI code?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. These are our own repositories, mostly built with AI assistance, not a random sample of the internet. Many are forks, coursework or demos. The page reports what recurred in the ones we examined closely, and it does not claim to describe all AI-generated code."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How can I check a codebase myself?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Run the free browser scan on any public GitHub repository. It checks for missing tests, suppressed types, committed secrets, committed build output, lockfile problems and unsafe HTML. It reads a sample of the tree, so a clean result is a reason to look less urgently, not an assurance."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#start">Skip to the findings</a>
+
+<header class="site">
+  <div class="wrap site-inner">
+    <a class="brand" href="/" aria-label="Slopcheck home">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 24l6-16 5 11 6-11"></path></svg>
+      <span>Slopcheck</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="/check/">What to check</a>
+      <a href="/findings/no-tests/">No tests</a>
+      <a href="/vibe-coding-risks/">Risks</a>
+      <a href="/">Free scan</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero page-hero wrap">
+    <p class="eyebrow">Audit findings</p>
+    <h1>What AI-built codebases get wrong, ranked by how often we found it</h1>
+    <p class="lede">
+      We audited 145 repositories we had access to and examined 18 closely enough to
+      record a specific fault. The pattern was not broken features. It was the
+      safeguards a second person needs, missing in the same direction.
+    </p>
+    <p class="cta-row">
+      <a class="btn" href="/#scan-form">Scan a public repo</a>
+      <span class="cta-note">Paste <code>owner/repository</code>. No account, nothing stored.</span>
+    </p>
+  </section>
+
+  <section id="start" class="block wrap narrow prose">
+    <h2>What we audited, and what it is not</h2>
+    <p>
+      The corpus is our own portfolio: 145 repositories across 12 GitHub owners,
+      enumerated on 3 December 2026. Roughly 28 were substantive and 6 contained
+      commercial-grade code. This page covers the 18 we examined closely enough to
+      record a fault against a command, a file or a live check.
+    </p>
+    <p>
+      It is not a random sample of the internet and it is not a controlled study.
+      Many of the 145 are forks, coursework, generated starters or empty scaffolds.
+      It is also not client work: these are repositories we built or had access to,
+      mostly with AI assistance. Read the counts as what recurred in one studio's
+      portfolio, not as a market statistic.
+    </p>
+    <p>
+      A fault is counted once per repository, and only where the audit recorded it
+      against evidence. Several repositories carry more than one fault, so the
+      counts overlap. Private repository names are withheld; examples are
+      described, not named.
+    </p>
+
+    <h2>The ranking</h2>
+    <p>
+      Ranked by how many of the 18 examined repositories showed the fault. Where a
+      fault is rare but severe, the note says so: a low rank is not a low cost.
+    </p>
+  </section>
+
+  <section class="block wrap">
+    <div class="table-scroll">
+      <table class="data-table">
+        <caption>Faults found in the 18 repositories examined closely, 3–4 December 2026.</caption>
+        <thead>
+          <tr>
+            <th scope="col">Rank</th>
+            <th scope="col">Fault</th>
+            <th scope="col">Found in</th>
+            <th scope="col">What it looked like</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1</td>
+            <th scope="row"><a href="/findings/no-tests/">No automated tests</a></th>
+            <td>7 of 18</td>
+            <td>No test files at all. Every change verified by clicking, so the first regression reaches a user.</td>
+          </tr>
+          <tr>
+            <td>2</td>
+            <th scope="row">No licence file</th>
+            <td>6 of 18</td>
+            <td>Nothing in the tree that states what a buyer or a new owner may do with the code. GitHub detected no licence across any of the 14 Axion-AU repositories.</td>
+          </tr>
+          <tr>
+            <td>2</td>
+            <th scope="row">Claims outrun the implementation</th>
+            <td>6 of 18</td>
+            <td>A voice product with no speech dependency; a platform whose services were README-only; a package called published that was not on npm.</td>
+          </tr>
+          <tr>
+            <td>4</td>
+            <th scope="row">Authentication missing or open</th>
+            <td>4 of 18</td>
+            <td>Open registration where the first stranger becomes admin; a dashboard with no login by design; prototypes with no auth at all.</td>
+          </tr>
+          <tr>
+            <td>4</td>
+            <th scope="row">A backend that is a mock</th>
+            <td>4 of 18</td>
+            <td>Hard-coded sample data, local state standing in for a database, and submit handlers that only log to the console.</td>
+          </tr>
+          <tr>
+            <td>6</td>
+            <th scope="row">The test suite fails</th>
+            <td>1 of 18</td>
+            <td>127 of 276 tests failing in the one project with a substantial suite. Rare in this set, and worse than having none, because it hides the signal.</td>
+          </tr>
+          <tr>
+            <td>6</td>
+            <th scope="row">Unsafe production defaults</th>
+            <td>1 of 18</td>
+            <td>A default database password, the database port exposed, and no TLS in the compose file, left as the only configuration.</td>
+          </tr>
+          <tr>
+            <td>6</td>
+            <th scope="row">Configuration that was never set</th>
+            <td>1 of 18</td>
+            <td>Auth and data environment variables unset in the deploy, so the client is built against an undefined URL and login cannot work.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="method-note">
+      Method: repository enumeration, then builds, tests and static inspection where
+      the toolchain allowed. A fault is recorded only where the audit captured the
+      command output, file path or live response behind it. The internal evidence
+      record for this page is dated 6 December 2026 and kept with the task.
+    </p>
+  </section>
+
+  <section class="block wrap narrow prose">
+    <h2>What the ranking actually says</h2>
+    <p>
+      The top of the list is absence, not bad code. The code usually reads fine:
+      short functions, sensible names, the framework's own conventions. What is
+      missing is everything that lets a second person change it safely. That is why
+      a fast-built codebase can look finished and still be expensive on day one of
+      ownership.
+    </p>
+    <p>
+      No tests at number one is not a coincidence. It is the fault that makes the
+      others persist, because without a suite there is no cheap way to find out
+      that a change broke something. The second and third faults are about trust:
+      who owns the code, and whether the description matches what shipped. Those are
+      the questions a buyer or an agency asks before quoting.
+    </p>
+    <p>
+      The bottom three are rare in this portfolio and still matter more than their
+      rank. A failing suite, a default password on an exposed port, or a deploy with
+      no auth configuration can each take a working product off the table in a
+      single afternoon.
+    </p>
+
+    <h2>What to check on a codebase you inherit</h2>
+    <p>
+      You do not need our audit to ask the first questions. Look for test files and a
+      test script that actually runs them. Look for a licence file. Read the README,
+      then check whether the features it names exist in the tree. If there is a
+      login, ask who can register first and what role they receive. If there is a
+      database, open the compose file and see what the defaults are.
+    </p>
+    <p>
+      The <a href="/check/">free scan</a> automates the structural half of that read
+      on a public repository. It checks tests, type escapes, committed secrets,
+      committed build output, lockfile problems and unsafe HTML, and it shows the
+      file behind each finding. It is a first pass, not a review.
+    </p>
+    <p>
+      If you need the whole tree read, ordered into a fix plan, the
+      <a href="/#report">A$79 written report</a> does that automatically. If a person
+      needs to check the scan and read the architecture, the
+      <a href="/#report">A$490 human review</a> is the next step.
+    </p>
+  </section>
+
+  <section class="block wrap narrow">
+    <h2>Questions this page gets</h2>
+    <div class="faq">
+      <article>
+        <h3>What do AI-generated codebases most often get wrong?</h3>
+        <p>In our audit, the most common fault was not missing functionality. It was missing safeguards: no tests, no licence file, and a written claim larger than the code behind it.</p>
+      </article>
+      <article>
+        <h3>Is this a scientific sample of AI code?</h3>
+        <p>No. These are our own repositories, mostly built with AI assistance. Many are forks, coursework or demos. The page reports what recurred in the ones we examined closely.</p>
+      </article>
+      <article>
+        <h3>How can I check a codebase myself?</h3>
+        <p>Run the free scan on any public GitHub repository. It reads a sample of the tree, so a clean result is a reason to look less urgently, not an assurance.</p>
+      </article>
+    </div>
+
+    <div class="related">
+      <h2>Keep reading</h2>
+      <ul>
+        <li><a href="/findings/no-tests/">No tests in an AI-built codebase: cost and fix</a></li>
+        <li><a href="/check/">Free GitHub repository risk check</a></li>
+        <li><a href="/vibe-coding-risks/">Vibe coding risks that show up later</a></li>
+        <li><a href="/teardowns/zetto/">Teardown: our own app, 19 out of 100</a></li>
+        <li><a href="/ai-code-review/">AI code review: what to check</a></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap site-inner">
+    <p>Slopcheck is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
+    <p class="muted">The audit covers our own repositories, not client code. The free scan runs in your browser; the paid report is generated automatically and the human review is done by a person.</p>
+  </div>
+</footer>
+</body>
+</html>
