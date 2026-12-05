@@ -82,7 +82,7 @@ function makeTicket(draft, repoName, ref) {
     issue,
     consequence,
     action,
-    whatToChange: cleanDashes(draft.whatToChange || `${issue} ${action}`),
+    whatToChange: cleanDashes(draft.whatToChange || (action && action !== issue ? `${issue} ${action}` : issue)),
     acceptanceCriteria: (draft.acceptanceCriteria || []).map(cleanDashes),
     agentPrompt: cleanDashes(draft.agentPrompt),
     copyItems: Array.isArray(draft.copyItems) ? draft.copyItems : null,
@@ -630,9 +630,15 @@ export function buildBacklog({
     for (const item of recommendedSimplifications) {
       const area = areaForDimension(item.dimension);
       const groupKey =
-        item.ruleId === "redundant-override" || area === "copywriting" || area === "design"
+        item.ruleId === "redundant-override" ||
+        area === "copywriting" ||
+        area === "design" ||
+        item.ruleId === "journey-competing-actions" ||
+        item.ruleId === "journey-verbose-task-wrapper"
           ? `${area}:${item.ruleId}`
-          : `${area}:${item.id}`;
+          : item.ruleId === "duplicate-implementation"
+            ? `${area}:${item.ruleId}:${item.title}`
+            : `${area}:${item.id}`;
       if (!simpGroups.has(groupKey)) {
         simpGroups.set(groupKey, { key: groupKey, area, ruleId: item.ruleId, items: [] });
       }
@@ -652,9 +658,6 @@ export function buildBacklog({
           ? `${first.title} (${grp.items.length} locations)`
           : first.title;
 
-      const issueText = isRepeatedOverride
-        ? "Each override repeats a call that the class already inherits."
-        : grp.items.slice(0, 3).map((i) => i.summary).join(" ");
       const consequenceText =
         first.evidence?.consequence ||
         (grp.area === "copywriting"
@@ -668,6 +671,12 @@ export function buildBacklog({
         first.evidence?.deletion ||
         first.evidence?.recommendedAction ||
         "Verify current behaviour, then simplify or consolidate the flagged pattern.";
+      let issueText = isRepeatedOverride
+        ? "Each override repeats a call that the class already inherits."
+        : grp.items.slice(0, 3).map((i) => i.summary).join(" ");
+      if (issueText.trim() === actionText.trim() && locs.length > 0) {
+        issueText = `Found matching pattern at ${locs.slice(0, 4).join(", ")}.`;
+      }
       const criteria = first.evidence?.verificationCriteria || [
         isRepeatedOverride
           ? "Exercise the affected classes through their public entry points."

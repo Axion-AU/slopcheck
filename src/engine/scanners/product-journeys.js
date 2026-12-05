@@ -12,7 +12,7 @@
 import { CLASSIFICATIONS, DIMENSIONS, SCANNER_STATUS, makeEvidenceItem } from "../schema.js";
 
 const PAGE_FILE_RE =
-  /(?:^|\/)(?:public\/(?:.*\/)?index\.html?|src\/pages\/(?!api\/).*\.(?:astro|html?|tsx?|jsx?|mdx?)|app\/(?:.*\/)?page\.(?:tsx?|jsx?|js|ts)|pages\/(?!api\/|_app|_document).*\.(?:tsx?|jsx?|astro|vue)|src\/routes\/(?:.*\/)?\+page\.(?:svelte|ts|js))$/i;
+  /^(?:public\/(?:.*\/)?index\.html?|src\/pages\/(?!api\/).*\.(?:astro|html?|tsx?|jsx?|mdx?)|app\/(?:.*\/)?page\.(?:tsx?|jsx?|js|ts)|pages\/(?!api\/|_app|_document).*\.(?:tsx?|jsx?|astro|vue)|src\/routes\/(?:.*\/)?\+page\.(?:svelte|ts|js))$/i;
 
 const SAFEGUARD_ROUTE_RE =
   /\/(?:login|signin|sign-in|signup|sign-up|register|auth|mfa|passkey|verify|consent|privacy|terms|legal|checkout|payment|billing|subscribe|confirm-delete|delete-account)/i;
@@ -223,7 +223,19 @@ function buildCandidatePurpose({ tree, profile, pages }) {
   const headingDesc = readme
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .find((l) => l.length > 20 && l.length < 180 && !l.startsWith("#") && !l.startsWith("!") && !l.startsWith("[") && !l.startsWith("```"));
+    .find(
+      (l) =>
+        l.length > 20 &&
+        l.length < 180 &&
+        !l.startsWith("#") &&
+        !l.startsWith("!") &&
+        !l.startsWith("[") &&
+        !l.startsWith("```") &&
+        !l.startsWith("<") &&
+        !l.startsWith("|") &&
+        !l.startsWith("---") &&
+        !/<[a-z]+[\s>]/i.test(l)
+    );
 
   const sources = [];
   if (readme) sources.push("README.md");
@@ -434,6 +446,7 @@ export function runProductJourneysAnalysis({ tree, profile, commitSha = "default
       byTarget.set(edge.target, labels);
     }
     for (const [target, labels] of byTarget) {
+      if (target === "/") continue;
       if (labels.size >= 3) {
         evidence.push(
           makeEvidenceItem({
@@ -466,7 +479,7 @@ export function runProductJourneysAnalysis({ tree, profile, commitSha = "default
   if (pages.length >= 3 && allEdges.length >= 1) {
     for (const page of pages) {
       if (page.isRedirectStub || page.isSafeguard || page.isCompletion) continue;
-      if (page.route === "/" || /\/(?:404|500|error|not-found)\b/i.test(page.route)) continue;
+      if (page.route === "/" || /\/(?:401|403|404|500|502|503|error|not-found|forbidden|unauthorized)\b/i.test(page.route)) continue;
       const inCount = inboundCount.get(page.route) || 0;
       if (inCount === 0 && !/\[.*\]/.test(page.route)) {
         evidence.push(
@@ -523,7 +536,7 @@ export function runProductJourneysAnalysis({ tree, profile, commitSha = "default
   // Heuristic 6: Circular navigation in forced flow/redirect edges
   for (const e1 of flowEdges) {
     const rev = flowEdges.find((e2) => e2.from === e1.to && e2.to === e1.from);
-    if (rev && e1.from < e1.to) {
+    if (rev && e1.from < e1.to && (e1.kind !== "cta" || rev.kind !== "cta")) {
       evidence.push(
         makeEvidenceItem({
           tool: { name: "product-journeys", version: "4.0.0" },

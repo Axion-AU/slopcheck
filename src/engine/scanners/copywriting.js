@@ -73,8 +73,19 @@ function extractMarkupSegments(path, rawText) {
   const blockRe = /<(h[1-6]|p|li|button|a|label|td|th|figcaption|summary|dt|dd)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
   for (const m of masked.matchAll(blockRe)) {
     const tag = m[1].toLowerCase();
-    const inner = decodeHtmlEntities(m[3].replace(/<[^>]+>/g, " ").replace(/\{[^}]{0,120}\}/g, " ")).replace(/\s+/g, " ").trim();
+    let stripped = m[3].replace(/<\/?(?:code|em|strong|b|i|span|a|small|kbd|mark|sub|sup)\b[^>]*>/gi, "");
+    for (let pass = 0; pass < 3; pass++) {
+      stripped = stripped.replace(/\{[^{}]*\}/g, " ");
+    }
+    stripped = stripped.replace(/<[^>]+>/g, " ");
+    const inner = decodeHtmlEntities(stripped)
+      .replace(/\s+/g, " ")
+      .replace(/\s+([,.;:!?])/g, "$1")
+      .replace(/\(\s+/g, "(")
+      .replace(/\s+\)/g, ")")
+      .trim();
     if (!inner || inner.length < 2) continue;
+    if (/\$\{|=>|\?\s*['"`]|:\s*['"`]\w|&&\s*\(|\|\|\s*\(|`[^`]*$/.test(inner)) continue;
     const before = masked.slice(Math.max(0, m.index - 800), m.index);
     const inNavChrome = /<(?:nav|header|footer)\b[^>]*>(?![\s\S]*<\/(?:nav|header|footer)>)/i.test(before);
     segments.push({

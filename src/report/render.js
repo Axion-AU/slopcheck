@@ -129,12 +129,17 @@ function renderPartBRecommendedImprovements(pdf, r) {
   if (optional.length > 0) {
     pdf.subheading("Optional polish (lower priority)");
     for (const opt of optional.slice(0, 6)) {
-      pdf.bullet(`${opt.title} (${opt.count} location${opt.count === 1 ? "" : "s"})`);
+      const plainTitle = String(opt.title || "")
+        .replace(/^(?:typescript|eslint|unicorn|oxc|jsx-a11y|import|react)\([^)]+\):\s*/i, "")
+        .replace(/`/g, "")
+        .trim();
+      pdf.bullet(`${plainTitle} (${opt.count} location${opt.count === 1 ? "" : "s"})`);
     }
   }
 }
 
 function renderPartCWorkWithAgent(pdf, r) {
+  pdf.newContentPage();
   pdf.heading("Work with your coding agent", "Part C - Ready-to-use instructions", 170);
   pdf.recordSection("part-c", "Part C: Work With Your Coding Agent");
   pdf.para(
@@ -209,11 +214,15 @@ function renderBacklog(pdf, r) {
   );
 
   for (const t of backlog.tickets) {
-    pdf.ensure(88);
-    pdf.doc.fillRect(M, pdf.y + 2, 2.4, 12, severityColour(t.severity));
-    pdf.doc.text(M + 10, pdf.y + 11, `${t.id}: ${t.title}`, { font: "bold", size: 10.2, color: TEXT });
+    const titleLines = wrapText(`${t.id}: ${t.title}`, { font: "bold", size: 10.2, maxWidth: CONTENT_W - 14 });
+    const titleBlockH = Math.max(13, titleLines.length * 13);
+    pdf.ensure(76 + titleBlockH);
+    pdf.doc.fillRect(M, pdf.y + 2, 2.4, titleBlockH, severityColour(t.severity));
+    titleLines.forEach((ln, idx) => {
+      pdf.doc.text(M + 10, pdf.y + 11 + idx * 13, ln, { font: "bold", size: 10.2, color: TEXT });
+    });
     const meta = `[${String(t.kind || "remediation").toUpperCase()}] ${t.areaLabel || "Engineering"} | Wave ${t.wave} | ${t.effort.min}-${t.effort.max} h | ${t.blockedBy.length ? `Blocked by ${t.blockedBy.join(", ")}` : "Ready now"}`;
-    pdf.y += 16;
+    pdf.y += titleBlockH + 4;
     pdf.doc.text(M + 10, pdf.y + 7, meta, { font: "mono", size: 7.5, color: MUTED });
     pdf.y += 14;
     if (t.tools && t.tools.length) {
@@ -421,9 +430,11 @@ function renderClosing(pdf, r) {
     lines: [
       `Order ${r.meta.orderId} | ${r.meta.repository} | ${r.meta.generatedAtLabel} | report version ${r.version}.`,
       `Revision ${r.meta.ref}.`,
-      ...(r.meta.snapshot?.sha256 ? [`Archive SHA-256 ${r.meta.snapshot.sha256}.`] : []),
     ],
   });
+  if (r.meta.snapshot?.sha256) {
+    pdf.para(`Archive SHA-256: ${r.meta.snapshot.sha256}`, { font: "mono", size: 7.4, color: MUTED, gap: 4 });
+  }
   pdf.para("Questions about any finding can be sent to reports@axionventures.com.au.", {
     size: 8.8,
     color: MUTED,

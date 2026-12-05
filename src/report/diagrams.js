@@ -253,23 +253,41 @@ export function renderUserJourneyDiagram(pdf, report) {
     return { id: "user-journey", rendered: true, reason: "Compares current mapped journey with proposed simplification." };
   }
 
-  // Otherwise draw compact connected route sequence (up to 5 nodes)
-  const ordered = [];
-  const seen = new Set();
-  for (const edge of jg.edges) {
-    if (!seen.has(edge.from)) {
-      seen.add(edge.from);
-      ordered.push(edge.from);
-    }
-    if (!seen.has(edge.to)) {
-      seen.add(edge.to);
-      ordered.push(edge.to);
-    }
-    if (ordered.length >= 5) break;
+  // Otherwise walk a real connected directed path over jg.edges (up to 5 steps)
+  const edges = jg.edges.filter((e) => e && e.from && e.to && e.from !== e.to);
+  let bestPath = [];
+  const candidates = [];
+  const rootEdge = edges.find((e) => e.from === "/");
+  if (rootEdge) candidates.push("/");
+  for (const e of edges) {
+    if (!candidates.includes(e.from)) candidates.push(e.from);
   }
+  for (const start of candidates.slice(0, 12)) {
+    const path = [start];
+    const visited = new Set([start]);
+    let cur = start;
+    while (path.length < 5) {
+      const nextEdge = edges.find((e) => e.from === cur && !visited.has(e.to));
+      if (!nextEdge) break;
+      path.push(nextEdge.to);
+      visited.add(nextEdge.to);
+      cur = nextEdge.to;
+    }
+    if (path.length > bestPath.length) {
+      bestPath = path;
+      if (bestPath.length >= 5) break;
+    }
+  }
+  const ordered = bestPath;
   if (ordered.length < 2) {
-    return { id: "user-journey", rendered: false, reason: "Too few connected steps to illustrate." };
+    return { id: "user-journey", rendered: false, reason: "Too few connected sequential edges to illustrate." };
   }
+
+  const shortRoute = (route) => {
+    if (!route || route.length <= 18) return route;
+    const parts = route.split("/").filter(Boolean);
+    return parts.length > 2 ? `.../${parts.slice(-2).join("/")}` : route;
+  };
 
   const pad = 12;
   const totalH = 78;
@@ -292,12 +310,12 @@ export function renderUserJourneyDiagram(pdf, report) {
     const fill = node.isSafeguard ? [0.91, 0.97, 0.95] : node.isFlagged ? [0.99, 0.95, 0.87] : [1, 1, 1];
     const stroke = node.isSafeguard ? ACCENT_DARK : node.isFlagged ? [0.82, 0.56, 0.12] : [0.72, 0.77, 0.82];
     pdf.doc.roundRect(x, boxY, boxW, boxH, 4, { fill, stroke, lineWidth: 0.8 });
-    pdf.doc.textCentered(x + boxW / 2, boxY + 16, truncateLabel(node.label, boxW - 10, "bold", 8), {
+    pdf.doc.textCentered(x + boxW / 2, boxY + 16, truncateLabel(shortRoute(node.label), boxW - 10, "bold", 8), {
       font: "bold",
       size: 8,
       color: TEXT,
     });
-    pdf.doc.textCentered(x + boxW / 2, boxY + 28, truncateLabel(node.isSafeguard ? "Safeguard" : route, boxW - 10, "mono", 7), {
+    pdf.doc.textCentered(x + boxW / 2, boxY + 28, truncateLabel(node.isSafeguard ? "Safeguard" : shortRoute(route), boxW - 10, "mono", 7), {
       font: "mono",
       size: 7,
       color: node.isSafeguard ? ACCENT_DARK : MUTED,
