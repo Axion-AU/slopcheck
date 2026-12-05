@@ -346,6 +346,20 @@ h1 span { color: #93a2b3; }
 .btn:hover { background: #7df2df; }
 .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
 .btn.ghost:hover { border-color: var(--accent-dim); background: var(--panel-2); }
+.header-cta { padding: 0.5rem 0.9rem; font-size: 0.82rem; white-space: nowrap; }
+.lead-form { display: grid; gap: 0.9rem; max-width: 34rem; margin: 1.4rem 0 0; }
+.lead-form label { display: grid; gap: 0.35rem; font-size: 0.9rem; color: var(--muted); }
+.lead-form input, .lead-form textarea {
+  width: 100%; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; padding: 0.65rem 0.75rem; color: var(--text);
+  font: inherit; font-size: 0.95rem;
+}
+.lead-form input:focus, .lead-form textarea:focus { border-color: var(--accent-dim); outline: none; }
+.lead-form .btn { margin-top: 0.2rem; }
+.ok { color: var(--ok); font-weight: 650; }
+@media (max-width: 620px) {
+  .header-cta { padding: 0.45rem 0.7rem; font-size: 0.78rem; }
+}
 .fine { font-size: 0.78rem; color: var(--fine); margin: 0.7rem 0 0; }
 
 /* footer */

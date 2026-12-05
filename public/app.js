@@ -29,6 +29,7 @@ const tally = document.getElementById('tally');
 const coverage = document.getElementById('coverage');
 const findingsWrap = document.getElementById('findings');
 const findingsTitle = document.getElementById('findings-title');
+const resultOffer = document.getElementById('resultOffer');
 const share = document.getElementById('share');
 const shareLink = document.getElementById('share-link');
 const copyBtn = document.getElementById('copy-btn');
@@ -443,6 +444,11 @@ function renderResult({ meta, paths, files, analysis, parsed, bytesRead }) {
   } catch {
     /* History can fail on file://; the scan still works. */
   }
+
+  result.setAttribute('data-score', String(Math.round(score)));
+  result.setAttribute('data-grade', grade);
+  result.setAttribute('data-findings', String(findings.length));
+  if (resultOffer) resultOffer.hidden = findings.length === 0;
 
   result.hidden = false;
   resultHeading.focus({ preventScroll: true });

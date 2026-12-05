@@ -10,6 +10,9 @@
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%235eead4' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="styles.css">
+<script async src="https://analytics.axionventures.com.au/script.js" data-website-id="7694f18a-7ce0-4b5e-afba-05d35c75e499"></script>
+<script defer src="/analytics.js"></script>
+<script defer src="/instrument-scan.js"></script>
 </head>
 <body>
 <a class="skip" href="#scan-form">Skip to the scan form</a>
@@ -25,6 +28,10 @@
       <a href="#limits">What it cannot do</a>
       <a href="#report">Written report</a>
     </nav>
+    <a class="btn header-cta" href="https://buy.stripe.com/7sYcN54Oo1QG0dm9Rxasg01"
+       data-funnel="upgrade_intent"
+       data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"header"}'
+       data-checkout-rail="stripe" data-funnel-price>Fix report &mdash; A$79</a>
   </div>
 </header>
 
@@ -39,7 +46,7 @@
       files behind it, so you can check the claim before you repeat it.
     </p>
 
-    <form id="scan-form" class="scanbar" autocomplete="off" novalidate>
+    <form id="scan-form" class="scanbar" autocomplete="off" novalidate data-funnel-scan-form>
       <label class="sr-only" for="repo-input">Public GitHub repository</label>
       <span class="prefix" aria-hidden="true">github.com/</span>
       <input id="repo-input" name="repo" type="text" placeholder="owner/repository" spellcheck="false" autocapitalize="off" autocorrect="off" required aria-describedby="scan-hint">
@@ -56,7 +63,8 @@
     </noscript>
   </section>
 
-  <section id="result" class="result wrap" hidden aria-labelledby="result-heading">
+  <section id="result" class="result wrap" hidden aria-labelledby="result-heading"
+           data-funnel-result data-score="" data-grade="" data-findings="">
     <h2 id="result-heading" class="sr-only" tabindex="-1">Scan result</h2>
 
     <div class="scorecard" id="scorecard">
@@ -105,9 +113,15 @@
       <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
     </div>
 
-    <div class="result-cta">
-      <p><strong>Need this in writing for a client?</strong> The automated report turns this scan into a document with a remediation order and effort estimate.</p>
-      <a class="btn" href="#report">See the written report</a>
+    <div class="result-cta" id="resultOffer">
+      <p><strong>Need this in writing for a client?</strong> The fix report turns this scan into a document with every finding explained, a remediation order and an effort estimate.</p>
+      <div class="cta-row">
+        <a class="btn" href="https://buy.stripe.com/7sYcN54Oo1QG0dm9Rxasg01"
+           data-funnel="upgrade_intent"
+           data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"result-panel"}'
+           data-checkout-rail="stripe" data-funnel-price>Get the fix report &mdash; A$79</a>
+        <a class="btn ghost" href="#invoice" data-funnel="lead_form_viewed">No card? Request an invoice</a>
+      </div>
     </div>
   </section>
 
@@ -234,7 +248,10 @@ jobs:
           <li>An effort estimate for each fix</li>
           <li>Delivered by email, generated from the scan, no call required</li>
         </ul>
-        <a class="btn" href="https://buy.stripe.com/7sYcN54Oo1QG0dm9Rxasg01">Buy the report — A$79</a>
+        <a class="btn" href="https://buy.stripe.com/7sYcN54Oo1QG0dm9Rxasg01"
+           data-funnel="upgrade_intent"
+           data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"intent-page"}'
+           data-checkout-rail="stripe" data-funnel-price>Buy the report &mdash; A$79</a>
         <p class="fine">
           Price includes GST. <a href="/terms/">Terms of sale</a>.
         </p>
@@ -267,6 +284,33 @@ jobs:
       Four scheduled chores for one application: dependency and security patches, uptime and
       error monitoring, a quarterly backup-restore test and a one-page report. No fix hours,
       no minimum term.
+    </p>
+  </section>
+
+  <section id="invoice" class="block wrap narrow">
+    <p class="eyebrow">No card</p>
+    <h2>Request the fix report by invoice</h2>
+    <p>
+      Send the repository and the email address to use. I will reply with an
+      invoice for A$79 inc GST and the delivery details for the report. No card
+      needed and nothing is charged here.
+    </p>
+    <form id="leadForm" class="lead-form" action="mailto:reports@axionventures.com.au"
+          method="post" enctype="text/plain"
+          data-funnel-submit="lead_email_submitted"
+          data-funnel-props='{"rail":"invoice"}'>
+      <label>Repository URL or owner/repo
+        <input name="repo" type="text" required autocomplete="off" placeholder="owner/repo"></label>
+      <label>Email for the invoice
+        <input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label>
+      <label>Anything to know? (optional)
+        <textarea name="note" rows="2"></textarea></label>
+      <button type="submit" class="btn">Request an invoice</button>
+    </form>
+    <p class="fine">
+      This opens your email app with the details filled in. If it does not, email
+      <a href="mailto:reports@axionventures.com.au">reports@axionventures.com.au</a>.
+      Nothing is charged here.
     </p>
   </section>
 </main>
