@@ -45,9 +45,9 @@ export function renderAssessmentSummaryVisual(pdf, report) {
   const gap = 8;
   const cols = 2;
   const cardW = (CONTENT_W - gap) / cols;
-  const cardH = 68;
+  const cardH = 54;
   const rows = Math.ceil(areas.length / cols);
-  const totalH = rows * cardH + (rows - 1) * gap + 12;
+  const totalH = rows * cardH + (rows - 1) * gap + 10;
 
   pdf.ensure(totalH);
   const startY = pdf.y;
@@ -59,17 +59,16 @@ export function renderAssessmentSummaryVisual(pdf, report) {
     const y = startY + row * (cardH + gap);
     const tone = toneForStatus(area.status);
 
-    pdf.doc.roundRect(x, y, cardW, cardH, 5, { fill: [0.985, 0.99, 0.992], stroke: RULE, lineWidth: 0.7 });
-    pdf.doc.fillRect(x, y + 6, 2.5, cardH - 12, tone.border);
+    pdf.doc.roundRect(x, y, cardW, cardH, 4, { fill: [0.988, 0.992, 0.994], stroke: RULE, lineWidth: 0.65 });
 
-    pdf.doc.text(x + 11, y + 18, truncateLabel(area.label, cardW - 95, "bold", 9.2), {
+    pdf.doc.text(x + 10, y + 17, truncateLabel(area.label, cardW - 95, "bold", 9.2), {
       font: "bold",
       size: 9.2,
       color: TEXT,
     });
 
     const badgeW = textWidth(area.status, "monoBold", 7) + 12;
-    pdf.doc.badge(x + cardW - badgeW - 8, y + 8, area.status, {
+    pdf.doc.badge(x + cardW - badgeW - 8, y + 7, area.status, {
       bg: tone.bg,
       fg: tone.fg,
       size: 7,
@@ -89,13 +88,13 @@ export function renderAssessmentSummaryVisual(pdf, report) {
       if (area.simplificationCount > 0) parts.push(`${area.simplificationCount} to simplify`);
       detailLine = parts.join("  |  ");
     }
-    const wrapped = wrapText(detailLine, { font: "regular", size: 8.3, maxWidth: cardW - 22 });
+    const wrapped = wrapText(detailLine, { font: "regular", size: 8.2, maxWidth: cardW - 20 });
     wrapped.slice(0, 2).forEach((ln, idx) => {
-      pdf.doc.text(x + 11, y + 36 + idx * 11.5, ln, { font: "regular", size: 8.3, color: BODY });
+      pdf.doc.text(x + 10, y + 32 + idx * 11, ln, { font: "regular", size: 8.2, color: BODY });
     });
   });
 
-  pdf.y = startY + rows * cardH + (rows - 1) * gap + 12;
+  pdf.y = startY + rows * cardH + (rows - 1) * gap + 10;
   return { id: "assessment-summary", rendered: true, reason: "Shows status across all four assessment areas." };
 }
 
@@ -112,18 +111,17 @@ export function renderApplicationOverviewDiagram(pdf, report) {
   const cols = Math.min(3, nodes.length);
   const rows = Math.ceil(nodes.length / cols);
   const hGap = 18;
-  const vGap = 24;
-  const boxW = (CONTENT_W - 24 - (cols - 1) * hGap) / cols;
-  const boxH = 44;
-  const pad = 12;
+  const vGap = 20;
+  const boxW = (CONTENT_W - (cols - 1) * hGap) / cols;
+  const boxH = 42;
   const headerH = 22;
-  const totalH = headerH + rows * boxH + (rows - 1) * vGap + pad * 2;
+  const totalH = headerH + rows * boxH + (rows - 1) * vGap + 12;
 
-  pdf.ensure(totalH + 10);
+  pdf.ensure(totalH + 8);
   const topY = pdf.y;
 
-  pdf.doc.roundRect(M, topY, CONTENT_W, totalH, 6, { fill: PANEL, stroke: RULE, lineWidth: 0.7 });
-  pdf.doc.text(M + pad, topY + 15, "HOW THE MAIN PARTS OF YOUR APP CONNECT", {
+  pdf.doc.line(M, topY, M + CONTENT_W, topY, { color: RULE, lineWidth: 0.6 });
+  pdf.doc.text(M, topY + 13, "HOW THE MAIN PARTS OF YOUR APP CONNECT", {
     font: "monoBold",
     size: 7.4,
     color: ACCENT_DARK,
@@ -133,8 +131,8 @@ export function renderApplicationOverviewDiagram(pdf, report) {
   nodes.forEach((n, idx) => {
     const col = idx % cols;
     const row = Math.floor(idx / cols);
-    const x = M + pad + col * (boxW + hGap);
-    const y = topY + headerH + pad + row * (boxH + vGap);
+    const x = M + col * (boxW + hGap);
+    const y = topY + headerH + row * (boxH + vGap);
     positions.set(n.id, { x, y, cx: x + boxW / 2, cy: y + boxH / 2 });
   });
 
@@ -165,19 +163,20 @@ export function renderApplicationOverviewDiagram(pdf, report) {
       stroke: [0.68, 0.75, 0.8],
       lineWidth: 0.8,
     });
-    pdf.doc.textCentered(pos.cx, pos.y + 18, truncateLabel(n.label, boxW - 14, "bold", 8.8), {
+    pdf.doc.textCentered(pos.cx, pos.y + 17, truncateLabel(n.label, boxW - 14, "bold", 8.8), {
       font: "bold",
       size: 8.8,
       color: TEXT,
     });
-    pdf.doc.textCentered(pos.cx, pos.y + 32, truncateLabel(n.detail, boxW - 14, "regular", 7.6), {
+    pdf.doc.textCentered(pos.cx, pos.y + 31, truncateLabel(n.detail, boxW - 14, "regular", 7.6), {
       font: "regular",
       size: 7.6,
       color: MUTED,
     });
   }
 
-  pdf.y = topY + totalH + 12;
+  pdf.doc.line(M, topY + totalH - 2, M + CONTENT_W, topY + totalH - 2, { color: RULE, lineWidth: 0.5 });
+  pdf.y = topY + totalH + 8;
   return { id: "application-overview", rendered: true, reason: "Clarifies main application responsibilities and connections." };
 }
 
@@ -194,34 +193,33 @@ export function renderUserJourneyDiagram(pdf, report) {
   const comp = jg.existingVsProposed;
 
   if (comp && Array.isArray(comp.current) && comp.current.length >= 3) {
-    const pad = 12;
-    const rowH = 54;
-    const totalH = 18 + rowH * 2 + 26 + pad * 2;
-    pdf.ensure(totalH + 10);
+    const rowH = 52;
+    const totalH = 24 + rowH * 2 + 12;
+    pdf.ensure(totalH + 8);
     const topY = pdf.y;
 
-    pdf.doc.roundRect(M, topY, CONTENT_W, totalH, 6, { fill: PANEL, stroke: RULE, lineWidth: 0.7 });
-    pdf.doc.text(M + pad, topY + 15, "USER JOURNEY: CURRENT PATH VS SIMPLIFICATION PROPOSAL", {
+    pdf.doc.line(M, topY, M + CONTENT_W, topY, { color: RULE, lineWidth: 0.6 });
+    pdf.doc.text(M, topY + 13, "USER JOURNEY: CURRENT PATH VS SIMPLIFICATION PROPOSAL", {
       font: "monoBold",
       size: 7.4,
       color: ACCENT_DARK,
     });
 
     const drawFlowRow = (routeList, y, rowLabel, isProposed) => {
-      pdf.doc.text(M + pad, y + 10, rowLabel, {
+      pdf.doc.text(M, y + 10, rowLabel, {
         font: "bold",
         size: 8.2,
         color: isProposed ? ACCENT_DARK : BODY,
       });
       const steps = routeList.slice(0, 5);
       const arrowGap = 16;
-      const boxW = (CONTENT_W - pad * 2 - (steps.length - 1) * arrowGap) / steps.length;
+      const boxW = (CONTENT_W - (steps.length - 1) * arrowGap) / steps.length;
       const boxY = y + 16;
       const boxH = 34;
 
       steps.forEach((route, idx) => {
         const node = nodeMap.get(route) || { label: route, isFlagged: false, isSafeguard: false };
-        const x = M + pad + idx * (boxW + arrowGap);
+        const x = M + idx * (boxW + arrowGap);
         const flagged = !isProposed && node.isFlagged;
         const fill = flagged ? [0.99, 0.95, 0.87] : isProposed ? [0.92, 0.98, 0.96] : [1, 1, 1];
         const stroke = flagged ? [0.82, 0.56, 0.12] : isProposed ? ACCENT_DARK : [0.72, 0.77, 0.82];
@@ -246,10 +244,11 @@ export function renderUserJourneyDiagram(pdf, report) {
       });
     };
 
-    drawFlowRow(comp.current, topY + 26, "Current journey (observed in source routes)", false);
-    drawFlowRow(comp.proposed, topY + 26 + rowH + 8, "Proposed simplification (recommendation only; preserves safeguards)", true);
+    drawFlowRow(comp.current, topY + 22, "Current journey (observed in source routes)", false);
+    drawFlowRow(comp.proposed, topY + 22 + rowH + 6, "Proposed simplification (recommendation only; preserves safeguards)", true);
 
-    pdf.y = topY + totalH + 12;
+    pdf.doc.line(M, topY + totalH - 2, M + CONTENT_W, topY + totalH - 2, { color: RULE, lineWidth: 0.5 });
+    pdf.y = topY + totalH + 8;
     return { id: "user-journey", rendered: true, reason: "Compares current mapped journey with proposed simplification." };
   }
 
@@ -289,24 +288,23 @@ export function renderUserJourneyDiagram(pdf, report) {
     return parts.length > 2 ? `.../${parts.slice(-2).join("/")}` : route;
   };
 
-  const pad = 12;
-  const totalH = 78;
-  pdf.ensure(totalH + 10);
+  const totalH = 68;
+  pdf.ensure(totalH + 8);
   const topY = pdf.y;
-  pdf.doc.roundRect(M, topY, CONTENT_W, totalH, 6, { fill: PANEL, stroke: RULE, lineWidth: 0.7 });
-  pdf.doc.text(M + pad, topY + 15, "DISCOVERED SCREEN FLOW (FROM SOURCE ROUTES)", {
+  pdf.doc.line(M, topY, M + CONTENT_W, topY, { color: RULE, lineWidth: 0.6 });
+  pdf.doc.text(M, topY + 13, "DISCOVERED SCREEN FLOW (FROM SOURCE ROUTES)", {
     font: "monoBold",
     size: 7.4,
     color: ACCENT_DARK,
   });
 
   const arrowGap = 14;
-  const boxW = (CONTENT_W - pad * 2 - (ordered.length - 1) * arrowGap) / ordered.length;
-  const boxY = topY + 26;
+  const boxW = (CONTENT_W - (ordered.length - 1) * arrowGap) / ordered.length;
+  const boxY = topY + 22;
   const boxH = 38;
   ordered.forEach((route, idx) => {
     const node = nodeMap.get(route) || { label: route, isSafeguard: false, isFlagged: false };
-    const x = M + pad + idx * (boxW + arrowGap);
+    const x = M + idx * (boxW + arrowGap);
     const fill = node.isSafeguard ? [0.91, 0.97, 0.95] : node.isFlagged ? [0.99, 0.95, 0.87] : [1, 1, 1];
     const stroke = node.isSafeguard ? ACCENT_DARK : node.isFlagged ? [0.82, 0.56, 0.12] : [0.72, 0.77, 0.82];
     pdf.doc.roundRect(x, boxY, boxW, boxH, 4, { fill, stroke, lineWidth: 0.8 });
@@ -328,7 +326,8 @@ export function renderUserJourneyDiagram(pdf, report) {
     }
   });
 
-  pdf.y = topY + totalH + 12;
+  pdf.doc.line(M, topY + totalH - 2, M + CONTENT_W, topY + totalH - 2, { color: RULE, lineWidth: 0.5 });
+  pdf.y = topY + totalH + 8;
   return { id: "user-journey", rendered: true, reason: "Shows connected screens and preserved safeguards." };
 }
 
@@ -344,24 +343,24 @@ export function renderCopyComparisonVisual(pdf, report) {
   }
 
   const shown = copyItems.slice(0, 3);
-  const colW = (CONTENT_W - 28) / 2;
+  const colW = (CONTENT_W - 16) / 2;
 
   for (const item of shown) {
     const c = item.evidence.copy;
-    const beforeLines = wrapText(`"${c.originalWording}"`, { font: "regular", size: 8.3, maxWidth: colW - 12 });
-    const afterLines = wrapText(c.suggestedChange, { font: "regular", size: 8.3, maxWidth: colW - 12 });
-    const keepLines = wrapText(`Preserve: ${c.mustPreserve}`, { font: "regular", size: 8, maxWidth: CONTENT_W - 24 });
+    const beforeLines = wrapText(`"${c.originalWording}"`, { font: "regular", size: 8.3, maxWidth: colW - 8 });
+    const afterLines = wrapText(c.suggestedChange, { font: "regular", size: 8.3, maxWidth: colW - 8 });
+    const keepLines = wrapText(`Preserve: ${c.mustPreserve}`, { font: "regular", size: 8, maxWidth: CONTENT_W - 8 });
     const bodyLines = Math.max(beforeLines.length, afterLines.length);
-    const cardH = 32 + bodyLines * 11.5 + keepLines.length * 10.5 + 14;
+    const cardH = 30 + bodyLines * 11.5 + keepLines.length * 10.5 + 10;
 
     pdf.ensure(cardH + 8);
     const topY = pdf.y;
-    pdf.doc.roundRect(M, topY, CONTENT_W, cardH, 5, { fill: [0.99, 0.992, 0.995], stroke: RULE, lineWidth: 0.7 });
-    pdf.doc.text(M + 10, topY + 14, `${item.title} (${c.location})`, { font: "bold", size: 8.6, color: TEXT });
+    pdf.doc.line(M, topY, M + CONTENT_W, topY, { color: RULE, lineWidth: 0.5 });
+    pdf.doc.text(M, topY + 13, `${item.title} (${c.location})`, { font: "bold", size: 8.6, color: TEXT });
 
-    const leftX = M + 10;
-    const rightX = M + 18 + colW;
-    const colsY = topY + 24;
+    const leftX = M;
+    const rightX = M + 16 + colW;
+    const colsY = topY + 22;
     pdf.doc.text(leftX, colsY + 7, "CURRENT WORDING", { font: "monoBold", size: 6.8, color: [0.65, 0.12, 0.12] });
     pdf.doc.text(rightX, colsY + 7, "RECOMMENDED CHANGE", { font: "monoBold", size: 6.8, color: ACCENT_DARK });
 
@@ -374,9 +373,10 @@ export function renderCopyComparisonVisual(pdf, report) {
 
     const keepY = colsY + 20 + bodyLines * 11.5;
     keepLines.forEach((ln, idx) => {
-      pdf.doc.text(M + 10, keepY + idx * 10.5, ln, { font: "regular", size: 8, color: MUTED });
+      pdf.doc.text(M, keepY + idx * 10.5, ln, { font: "regular", size: 8, color: MUTED });
     });
-    pdf.y = topY + cardH + 8;
+    pdf.doc.line(M, topY + cardH - 2, M + CONTENT_W, topY + cardH - 2, { color: RULE, lineWidth: 0.4 });
+    pdf.y = topY + cardH + 6;
   }
 
   return { id: "copy-comparison", rendered: true, reason: "Shows concrete before-and-after wording examples from source." };
@@ -406,13 +406,13 @@ export function renderInterfacePatternVisual(pdf, report) {
   }
 
   const maxCount = Math.max(...rows.map((r) => r.count), 1);
-  const rowH = 22;
-  const totalH = 26 + rows.length * rowH + 14;
+  const rowH = 21;
+  const totalH = 22 + rows.length * rowH + 8;
   pdf.ensure(totalH + 8);
   const topY = pdf.y;
 
-  pdf.doc.roundRect(M, topY, CONTENT_W, totalH, 6, { fill: PANEL, stroke: RULE, lineWidth: 0.7 });
-  pdf.doc.text(M + 12, topY + 15, "INTERFACE PATTERNS OBSERVED IN SOURCE FILES", {
+  pdf.doc.line(M, topY, M + CONTENT_W, topY, { color: RULE, lineWidth: 0.6 });
+  pdf.doc.text(M, topY + 13, "INTERFACE PATTERNS OBSERVED IN SOURCE FILES", {
     font: "monoBold",
     size: 7.4,
     color: ACCENT_DARK,
@@ -421,13 +421,13 @@ export function renderInterfacePatternVisual(pdf, report) {
   const labelW = 240;
   const barMaxW = 160;
   rows.forEach((r, idx) => {
-    const ry = topY + 26 + idx * rowH;
-    pdf.doc.text(M + 12, ry + 12, truncateLabel(r.title, labelW - 10, "regular", 8.2), {
+    const ry = topY + 22 + idx * rowH;
+    pdf.doc.text(M, ry + 12, truncateLabel(r.title, labelW - 10, "regular", 8.2), {
       font: "regular",
       size: 8.2,
       color: TEXT,
     });
-    const barX = M + 12 + labelW;
+    const barX = M + labelW;
     const barW = Math.max(12, Math.round((r.count / maxCount) * barMaxW));
     pdf.doc.roundRect(barX, ry + 4, barW, 10, 2, { fill: [0.22, 0.52, 0.76] });
     pdf.doc.text(barX + barW + 8, ry + 12, `${r.count} file${r.count === 1 ? "" : "s"}`, {
@@ -437,7 +437,8 @@ export function renderInterfacePatternVisual(pdf, report) {
     });
   });
 
-  pdf.y = topY + totalH + 12;
+  pdf.doc.line(M, topY + totalH - 2, M + CONTENT_W, topY + totalH - 2, { color: RULE, lineWidth: 0.5 });
+  pdf.y = topY + totalH + 8;
   return { id: "interface-patterns", rendered: true, reason: "Summarises recurring UI design patterns across source files." };
 }
 
@@ -479,14 +480,14 @@ export function renderArchitectureDiagram(pdf, report) {
   const cols = Math.min(3, nodes.length);
   const rows = Math.ceil(nodes.length / cols);
   const gap = 10;
-  const boxW = (CONTENT_W - 24 - (cols - 1) * gap) / cols;
+  const boxW = (CONTENT_W - (cols - 1) * gap) / cols;
   const boxH = 40;
-  const totalH = 30 + rows * boxH + (rows - 1) * gap + 12;
+  const totalH = 26 + rows * boxH + (rows - 1) * gap + 10;
 
   pdf.ensure(totalH + 8);
   const topY = pdf.y;
-  pdf.doc.roundRect(M, topY, CONTENT_W, totalH, 6, { fill: PANEL, stroke: RULE, lineWidth: 0.7 });
-  pdf.doc.text(M + 12, topY + 15, "HIGHLIGHTED MODULE STRUCTURE (CYCLES, HUBS & WRAPPERS)", {
+  pdf.doc.line(M, topY, M + CONTENT_W, topY, { color: RULE, lineWidth: 0.6 });
+  pdf.doc.text(M, topY + 13, "HIGHLIGHTED MODULE STRUCTURE (CYCLES, HUBS & WRAPPERS)", {
     font: "monoBold",
     size: 7.4,
     color: ACCENT_DARK,
@@ -495,8 +496,8 @@ export function renderArchitectureDiagram(pdf, report) {
   nodes.forEach((n, i) => {
     const col = i % cols;
     const row = Math.floor(i / cols);
-    const x = M + 12 + col * (boxW + gap);
-    const y = topY + 26 + row * (boxH + gap);
+    const x = M + col * (boxW + gap);
+    const y = topY + 22 + row * (boxH + gap);
     const stroke =
       n.tone === "cycle" ? [0.78, 0.16, 0.16] : n.tone === "shallow" ? [0.82, 0.56, 0.12] : [0.22, 0.45, 0.72];
     const fill =
@@ -510,6 +511,7 @@ export function renderArchitectureDiagram(pdf, report) {
     pdf.doc.text(x + 8, y + 29, n.tag, { font: "regular", size: 7.5, color: stroke });
   });
 
-  pdf.y = topY + totalH + 12;
+  pdf.doc.line(M, topY + totalH - 2, M + CONTENT_W, topY + totalH - 2, { color: RULE, lineWidth: 0.5 });
+  pdf.y = topY + totalH + 8;
   return { id: "architecture-graph", rendered: true, reason: "Highlights cycles, high fan-in hubs, and thin wrappers." };
 }

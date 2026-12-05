@@ -4,6 +4,7 @@ node_modules/
 public/analysis.js
 .tmp/
 .DS_Store
+runner/.env
 /public/sample-report/assessment.pdf
 /public/sample-report/backlog.md
 /public/sample-report/evidence.json

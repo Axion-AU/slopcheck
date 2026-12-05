@@ -4,6 +4,7 @@
  *   POST /webhook/stripe             Stripe checkout.session.completed
  *   GET  /report/:orderId            Signed expiring PDF/MD download
  *   GET  /health                     Binding presence, no secret values
+ *   GET  /internal/ops/status        Authenticated read-only order/job status summary
  *   POST /internal/jobs/claim        Runner job lease claim (bearer auth)
  *   POST /internal/jobs/:id/heartbeat  Runner lease heartbeat (bearer auth)
  *   POST /internal/jobs/:id/complete Finalise report & deliver emails (bearer auth)
@@ -12,7 +13,7 @@
  */
 
 import { createOrderStore } from "./orders/store.js";
-import { createFulfilment } from "./fulfilment.js";
+import { createFulfilment, resolveDeliveryWindow } from "./fulfilment.js";
 import { claimNextJob, heartbeatJob, pinJobRevision } from "./jobs/queue.js";
 import { constantTimeEqual, describeFailure, verifyStripeSignature } from "./webhook/signature.js";
 import { verifyDownload } from "./report/link.js";
@@ -244,9 +245,11 @@ async function handleInternalJobs(request, path, { env, store, fulfilment, now }
 }
 
 function handleHealth(env, store) {
+  const deliveryWindow = resolveDeliveryWindow(env);
   return json({
     ok: true,
     analysisMode: env.ANALYSIS_MODE === "async" ? "async" : "inline",
+    deliveryWindow: { minMs: deliveryWindow.minMs, maxMs: deliveryWindow.maxMs, label: deliveryWindow.label },
     configured: {
       stripeWebhookSecret: !!env.STRIPE_WEBHOOK_SECRET,
       stripeSecretKey: !!env.STRIPE_SECRET_KEY,
@@ -259,6 +262,58 @@ function handleHealth(env, store) {
     },
     storeDurable: store.durable,
   });
+}
+
+async function handleOpsStatus(request, { env, store }) {
+  if (!methodAllowed(request, ["GET"])) return json({ error: "Method not allowed." }, 405);
+  if (!verifyRunnerAuth(request, env.RUNNER_AUTH_TOKEN)) {
+    return json({ error: "Unauthorised runner token." }, 401);
+  }
+  const orderKeys = await store.listKeys("orders/");
+  const jobKeys = await store.listStoredKeys("jobs/");
+  const scheduledKeys = await store.listStoredKeys("scheduled-deliveries/");
+  const orders = [];
+  for (const key of orderKeys.slice(-50)) {
+    const rec = await store.getJson(key);
+    if (!rec) continue;
+    orders.push({
+      id: rec.id,
+      repository: rec.repository,
+      status: rec.status,
+      amount: rec.amount ?? null,
+      currency: rec.currency ?? null,
+      createdAt: rec.createdAt,
+      updatedAt: rec.updatedAt,
+      scheduledDeliveryAt: rec.scheduledDeliveryAt || null,
+      deliveredAt: rec.deliveredAt || null,
+      confirmationEmailSent: Boolean(rec.confirmationEmailSent),
+      failureCode: rec.failureCode || null,
+      refundId: rec.refundId || null,
+      ticketCount: rec.tickets ?? null,
+    });
+  }
+  orders.sort((a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")));
+  const countsByStatus = {};
+  for (const o of orders) {
+    countsByStatus[o.status || "unknown"] = (countsByStatus[o.status || "unknown"] || 0) + 1;
+  }
+  return json({
+    ok: true,
+    totalOrders: orderKeys.length,
+    totalJobs: jobKeys.length,
+    pendingScheduledDeliveries: scheduledKeys.length,
+    countsByStatus,
+    recentOrders: orders.slice(0, 20),
+  });
+}
+
+async function handleOpsDispatchDue(request, { env, fulfilment }) {
+  if (!methodAllowed(request, ["POST"])) return json({ error: "Method not allowed." }, 405);
+  if (!verifyRunnerAuth(request, env.RUNNER_AUTH_TOKEN)) {
+    return json({ error: "Unauthorised runner token." }, 401);
+  }
+  const result = await fulfilment.dispatchDueDeliveries();
+  return json(result, result.ok ? 200 : 502);
 }
 
 export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = console } = {}) {
@@ -275,6 +330,14 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
 
     if (path === "/health") {
       return handleHealth(env, store);
+    }
+
+    if (path === "/internal/ops/status") {
+      return handleOpsStatus(request, { env, store });
+    }
+
+    if (path === "/internal/ops/dispatch-due") {
+      return handleOpsDispatchDue(request, { env, fulfilment });
     }
 
     if (path.startsWith("/internal/jobs/")) {
@@ -294,8 +357,24 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
   };
 }
 
+export function createScheduledHandler({ fetchImpl = fetch, now = () => new Date(), logger = console } = {}) {
+  return async function scheduled(_controller, env = {}) {
+    const store = createOrderStore(env);
+    const fulfilment = createFulfilment({ env, fetchImpl, now, logger, store });
+    return fulfilment.dispatchDueDeliveries();
+  };
+}
+
 export default {
   fetch(request, env, ctx) {
     return createApp()(request, env, ctx);
+  },
+  scheduled(controller, env, ctx) {
+    const work = createScheduledHandler()(controller, env).catch((err) => {
+      console.error("scheduled dispatch error", err && err.message);
+      return null;
+    });
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(work);
+    return work;
   },
 };

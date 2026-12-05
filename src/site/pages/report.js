@@ -26,7 +26,7 @@ export function renderReportPage() {
       </section>
       <section id="purchase" class="block wrap">
         <h2>A$79 per assessment</h2>
-        <p>One payment, including GST. You receive the files or download links by email. Use a public GitHub repository.</p>
+        <p>One payment, including GST. You receive an immediate order confirmation email; the automated assessment runs right away and emails your files within 30 to 90 minutes. Use a public GitHub repository.</p>
         ${checkout}
         <p><a href="/terms/">Read the terms of sale</a></p>
       </section>`,

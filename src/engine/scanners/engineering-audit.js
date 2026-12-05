@@ -202,7 +202,7 @@ function findUnusedInternalExports({ tree, profile, commitSha }) {
           severity: "low",
           confidence: "medium",
           title: `${deadInModule.length} internal export${deadInModule.length === 1 ? " is" : "s are"} unreferenced across the repository (${names.slice(0, 3).join(", ")})`,
-          summary: `Exported symbol${names.length === 1 ? "" : "s"} ${names.slice(0, 5).join(", ")} in ${path} have no static references in other source or test files.`,
+          summary: `Exported symbol${names.length === 1 ? "" : "s"} ${names.slice(0, 5).join(", ")} in ${path} ${names.length === 1 ? "has" : "have"} no static references in other source or test files.`,
           evidence: {
             deletion: `Confirm nothing calls ${names.slice(0, 4).join(", ")} dynamically or externally, then unexport or remove unused helpers.`,
             proof: "source",

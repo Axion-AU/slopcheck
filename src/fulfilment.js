@@ -15,10 +15,57 @@ import { fetchRepository, extractTarGz, RepoError } from "./repo/tar.js";
 import { buildReport, serialiseAssessment } from "./report/report.js";
 import { renderReportPdf } from "./report/render.js";
 import { buildDownloadUrl, signDownload } from "./report/link.js";
-import { buildFailureEmail, buildReportEmail, sendEmail } from "./email/resend.js";
+import { buildFailureEmail, buildOrderConfirmationEmail, buildReportEmail, sendEmail } from "./email/resend.js";
 import { enqueueJob, completeJob, failJobAttempt, getJob, getJobRevision, ownsJobLease, deliveryKey } from "./jobs/queue.js";
 
 export const LINK_TTL_SECONDS = 7 * 24 * 60 * 60;
+const SCHEDULED_PREFIX = "scheduled-deliveries/";
+const scheduledKey = (id) => `${SCHEDULED_PREFIX}${id}.json`;
+
+/** Resolve configured delivery delay bounds (defaults to 30-90 minutes). */
+export function resolveDeliveryWindow(env = {}) {
+  const minSecRaw = env.DELIVERY_DELAY_MIN_SECONDS;
+  const maxSecRaw = env.DELIVERY_DELAY_MAX_SECONDS;
+  if (minSecRaw !== undefined && minSecRaw !== "" || maxSecRaw !== undefined && maxSecRaw !== "") {
+    const minSec = Math.max(0, Number.parseFloat(minSecRaw ?? "0") || 0);
+    const maxSec = Math.max(minSec, Number.parseFloat(maxSecRaw ?? String(minSec)) || 0);
+    const label =
+      maxSec === 0
+        ? "under 1 minute"
+        : minSec === maxSec
+          ? `${minSec} second${minSec === 1 ? "" : "s"}`
+          : `${minSec} to ${maxSec} seconds`;
+    return { minMs: Math.round(minSec * 1000), maxMs: Math.round(maxSec * 1000), label };
+  }
+
+  const minMinRaw = env.DELIVERY_DELAY_MIN_MINUTES;
+  const maxMinRaw = env.DELIVERY_DELAY_MAX_MINUTES;
+  const minMin = minMinRaw !== undefined && minMinRaw !== "" ? Math.max(0, Number.parseFloat(minMinRaw) || 0) : 30;
+  const maxMin = maxMinRaw !== undefined && maxMinRaw !== "" ? Math.max(minMin, Number.parseFloat(maxMinRaw) || 0) : Math.max(minMin, 90);
+  const label =
+    maxMin === 0
+      ? "under 1 minute"
+      : minMin === maxMin
+        ? `${minMin} minute${minMin === 1 ? "" : "s"}`
+        : `${minMin} to ${maxMin} minutes`;
+  return { minMs: Math.round(minMin * 60_000), maxMs: Math.round(maxMin * 60_000), label };
+}
+
+/** Sample a uniform random timestamp inside the configured delivery window. */
+export function computeScheduledDeliveryAt(confirmedAt, env = {}, randomFn = null) {
+  const window = resolveDeliveryWindow(env);
+  const u =
+    typeof randomFn === "function"
+      ? Math.min(1, Math.max(0, Number(randomFn()) || 0))
+      : crypto.getRandomValues(new Uint32Array(1))[0] / 0x1_0000_0000;
+  const delayMs = Math.round(window.minMs + u * (window.maxMs - window.minMs));
+  const baseMs = confirmedAt instanceof Date ? confirmedAt.getTime() : Date.parse(confirmedAt || Date.now());
+  return {
+    scheduledDeliveryAt: new Date(baseMs + delayMs).toISOString(),
+    delayMs,
+    window,
+  };
+}
 
 /** Pull the repository URL and buyer email out of a Stripe checkout session. */
 export function readSession(session) {
@@ -83,14 +130,18 @@ function plainReason(error) {
   return "The repository could not be read or the report generator failed on its content.";
 }
 
-export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new Date(), logger = console, store }) {
+export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new Date(), logger = console, store, randomFn = null }) {
   const baseUrl = env.PUBLIC_BASE_URL || "https://slopcheck.axionventures.com.au";
   const signingSecret = env.REPORT_SIGNING_KEY || env.STRIPE_WEBHOOK_SECRET || "";
 
-  async function finaliseAndEmail(order, repo, report) {
+  async function finaliseArtifactsAndPrepareEmail(order, repo, report) {
     if (!order.email) throw new Error("The checkout session carried no buyer email address.");
 
     const pdf = renderReportPdf(report);
+    const pdfHead = new TextDecoder("latin1").decode(pdf.subarray(0, 8));
+    if (!pdf || pdf.length < 100 || !pdfHead.startsWith("%PDF-1.")) {
+      throw new Error("Generated PDF report failed structural validation.");
+    }
     const reportKey = await store.putReport(order.id, pdf);
     const backlogKey =
       typeof store.putBacklog === "function" && report.backlogMarkdown
@@ -100,7 +151,8 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
     const evidenceKey = report.adjudicated
       ? await store.putEvidence(order.id, serialiseAssessment(report))
       : null;
-    const expiresAt = Math.floor(Date.parse(order.createdAt) / 1000) + LINK_TTL_SECONDS;
+    const anchorMs = Math.max(Date.parse(order.scheduledDeliveryAt || order.createdAt), Date.parse(order.createdAt));
+    const expiresAt = Math.floor(anchorMs / 1000) + LINK_TTL_SECONDS;
     const signature = await signDownload({ orderId: order.id, expiresAt, secret: signingSecret });
     const link = buildDownloadUrl({ baseUrl, orderId: order.id, expiresAt, signature });
     const backlogLink = `${link}&format=md`;
@@ -112,12 +164,32 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       linkExpiresOn: new Date(expiresAt * 1000).toISOString().slice(0, 10),
     });
 
+    return {
+      pdf,
+      message,
+      pdfFilename: `slopcheck-${repo.owner}-${repo.repo}.pdf`,
+      backlogFilename: report.backlogMarkdown ? `slopcheck-${repo.owner}-${repo.repo}-backlog.md` : null,
+      summary: {
+        reportKey,
+        backlogKey,
+        evidenceKey,
+        downloadExpiresAt: expiresAt,
+        score: report.score,
+        findings: report.summary.totals.findings,
+        tickets: report.backlog ? report.backlog.tickets.length : 0,
+        pdfBytes: pdf.length,
+      },
+    };
+  }
+
+  async function finaliseAndEmail(order, repo, report) {
+    const prepared = await finaliseArtifactsAndPrepareEmail(order, repo, report);
     const attachments = [
-      { filename: `slopcheck-${repo.owner}-${repo.repo}.pdf`, bytes: pdf, contentType: "application/pdf" },
+      { filename: prepared.pdfFilename, bytes: prepared.pdf, contentType: "application/pdf" },
     ];
-    if (report.backlogMarkdown) {
+    if (report.backlogMarkdown && prepared.backlogFilename) {
       attachments.push({
-        filename: `slopcheck-${repo.owner}-${repo.repo}-backlog.md`,
+        filename: prepared.backlogFilename,
         bytes: new TextEncoder().encode(report.backlogMarkdown),
         contentType: "text/markdown",
       });
@@ -127,9 +199,9 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       apiKey: env.RESEND_API_KEY,
       idempotencyKey: `assessment/${order.id}`,
       to: order.email,
-      subject: message.subject,
-      text: message.text,
-      html: message.html,
+      subject: prepared.message.subject,
+      text: prepared.message.text,
+      html: prepared.message.html,
       attachments,
       fetchImpl,
     });
@@ -139,21 +211,137 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
         apiKey: env.RESEND_API_KEY,
         to: env.OPS_EMAIL,
         subject: `Paid report delivered: ${report.meta.repository} (${order.id})`,
-        text: `Repository: ${report.meta.repository}\nFindings: ${report.summary.totals.findings}\nTickets: ${report.backlog ? report.backlog.tickets.length : 0}\nAmount: ${order.amount || "unknown"} ${order.currency || ""}\nBuyer: ${order.email}\nOrder: ${order.id}`,
+        text: `Repository: ${report.meta.repository}\nFindings: ${prepared.summary.findings}\nTickets: ${prepared.summary.tickets}\nAmount: ${order.amount || "unknown"} ${order.currency || ""}\nBuyer: ${order.email}\nOrder: ${order.id}`,
         fetchImpl,
       }).catch((error) => logger.warn && logger.warn("ops copy failed", error.message));
     }
 
-    return {
-      reportKey,
-      backlogKey,
-      evidenceKey,
-      downloadExpiresAt: expiresAt,
-      score: report.score,
-      findings: report.summary.totals.findings,
-      tickets: report.backlog ? report.backlog.tickets.length : 0,
-      pdfBytes: pdf.length,
-    };
+    return prepared.summary;
+  }
+
+  async function dispatchScheduledDelivery(orderId) {
+    const key = scheduledKey(orderId);
+    const record = await store.getVersionedJson(key);
+    const rec = record?.value;
+    if (!rec) return { ok: false, status: "missing" };
+
+    const nowMs = now().getTime();
+    if (rec.scheduledDeliveryAt && Date.parse(rec.scheduledDeliveryAt) > nowMs) {
+      return { ok: false, status: "not_due", scheduledDeliveryAt: rec.scheduledDeliveryAt };
+    }
+    if (rec.status === "sending" && rec.leaseExpiresAt && Date.parse(rec.leaseExpiresAt) > nowMs) {
+      return { ok: false, status: "in_flight" };
+    }
+    if ((rec.attempts || 0) >= 10) {
+      return { ok: false, status: "exhausted" };
+    }
+
+    const claimed = await store.replaceJson(
+      key,
+      {
+        ...rec,
+        status: "sending",
+        attempts: (rec.attempts || 0) + 1,
+        leaseExpiresAt: new Date(nowMs + 60_000).toISOString(),
+        updatedAt: now().toISOString(),
+      },
+      record.version
+    );
+    if (!claimed) return { ok: false, status: "contended" };
+
+    const order = await store.getOrder(orderId);
+    if (!order || order.status === "delivered" || order.status === "refunded") {
+      await store.deleteStored(key);
+      return { ok: true, status: "already_finalised" };
+    }
+
+    try {
+      const pdfObj = await store.getReport(orderId);
+      if (!pdfObj?.bytes?.length) throw new Error("Stored PDF deliverable missing from bucket.");
+      const attachments = [
+        { filename: rec.pdfFilename || `slopcheck-${orderId}.pdf`, bytes: pdfObj.bytes, contentType: "application/pdf" },
+      ];
+      if (rec.backlogFilename && typeof store.getBacklog === "function") {
+        const mdObj = await store.getBacklog(orderId);
+        if (mdObj?.bytes?.length) {
+          attachments.push({ filename: rec.backlogFilename, bytes: mdObj.bytes, contentType: "text/markdown" });
+        }
+      }
+
+      await sendEmail({
+        apiKey: env.RESEND_API_KEY,
+        idempotencyKey: `assessment/${orderId}`,
+        to: order.email,
+        subject: rec.subject,
+        text: rec.text,
+        html: rec.html,
+        attachments,
+        fetchImpl,
+      });
+
+      if (env.OPS_EMAIL) {
+        sendEmail({
+          apiKey: env.RESEND_API_KEY,
+          to: env.OPS_EMAIL,
+          subject: `Paid report delivered: ${rec.repository} (${orderId})`,
+          text: `Repository: ${rec.repository}\nFindings: ${rec.opsSummary?.findings ?? 0}\nTickets: ${rec.opsSummary?.tickets ?? 0}\nAmount: ${order.amount || "unknown"} ${order.currency || ""}\nBuyer: ${order.email}\nOrder: ${orderId}\nScheduled: ${rec.scheduledDeliveryAt}`,
+          fetchImpl,
+        }).catch((error) => logger.warn && logger.warn("ops copy failed", error.message));
+      }
+
+      Object.assign(order, {
+        status: "delivered",
+        deliveredAt: now().toISOString(),
+        failureReason: null,
+        updatedAt: now().toISOString(),
+      });
+      await store.saveOrder(order);
+      await store.deleteStored(key);
+      logger.info && logger.info("scheduled delivery dispatched", { orderId, scheduledDeliveryAt: rec.scheduledDeliveryAt });
+      return { ok: true, status: "delivered", order };
+    } catch (deliveryError) {
+      const reason = deliveryError && deliveryError.message ? deliveryError.message : "delivery_failed";
+      Object.assign(order, {
+        status: "delivery_failed",
+        failureReason: reason,
+        updatedAt: now().toISOString(),
+      });
+      await store.saveOrder(order);
+
+      const latest = await store.getVersionedJson(key);
+      if (latest?.value) {
+        await store.replaceJson(
+          key,
+          {
+            ...latest.value,
+            status: "pending",
+            leaseExpiresAt: null,
+            lastError: reason.slice(0, 400),
+            updatedAt: now().toISOString(),
+          },
+          latest.version
+        );
+      }
+      logger.error && logger.error("scheduled delivery failed", { orderId, error: reason });
+      return { ok: false, status: "delivery_failed", reason, order };
+    }
+  }
+
+  async function dispatchDueDeliveries() {
+    const keys = await store.listStoredKeys(SCHEDULED_PREFIX);
+    let dispatched = 0;
+    let skipped = 0;
+    let failed = 0;
+
+    for (const key of keys) {
+      const orderId = key.slice(SCHEDULED_PREFIX.length).replace(/\.json$/i, "");
+      if (!orderId) continue;
+      const res = await dispatchScheduledDelivery(orderId);
+      if (res.ok && res.status === "delivered") dispatched++;
+      else if (res.status === "delivery_failed") failed++;
+      else skipped++;
+    }
+    return { ok: failed === 0, total: keys.length, dispatched, skipped, failed };
   }
 
   async function failOrderAndRefund(order, { reason, code = "report_failed" }) {
@@ -292,13 +480,46 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
     });
 
     try {
-      const result = await finaliseAndEmail(order, repo, report);
-      Object.assign(order, result, { status: "delivered", updatedAt: now().toISOString() });
+      const prepared = await finaliseArtifactsAndPrepareEmail(order, repo, report);
+      const dueAt = order.scheduledDeliveryAt || now().toISOString();
+      await store.createJson(scheduledKey(order.id), {
+        orderId: order.id,
+        repository: report.meta.repository,
+        email: order.email,
+        scheduledDeliveryAt: dueAt,
+        status: "pending",
+        leaseExpiresAt: null,
+        attempts: 0,
+        subject: prepared.message.subject,
+        text: prepared.message.text,
+        html: prepared.message.html,
+        pdfFilename: prepared.pdfFilename,
+        backlogFilename: prepared.backlogFilename,
+        opsSummary: {
+          findings: prepared.summary.findings,
+          tickets: prepared.summary.tickets,
+        },
+        createdAt: now().toISOString(),
+      });
+
+      Object.assign(order, prepared.summary, {
+        status: "ready_for_delivery",
+        completedAt: now().toISOString(),
+        updatedAt: now().toISOString(),
+      });
       await store.saveOrder(order);
       await completeJob({ store, jobId: orderId, workerId, now });
-      return { ok: true, order, result };
+
+      if (Date.parse(dueAt) <= now().getTime()) {
+        const dispatchRes = await dispatchScheduledDelivery(order.id);
+        if (!dispatchRes.ok && dispatchRes.status === "delivery_failed") {
+          return { ok: false, status: 502, reason: dispatchRes.reason, order: dispatchRes.order };
+        }
+        return { ok: true, order: dispatchRes.order || order, result: prepared.summary };
+      }
+
+      return { ok: true, scheduled: true, order, result: prepared.summary };
     } catch (deliveryError) {
-      // Artefacts may already be saved; mark delivery error so retryable re-attempt does not lose order
       order.status = "delivery_failed";
       order.failureReason = deliveryError && deliveryError.message ? deliveryError.message : "delivery_failed";
       order.updatedAt = now().toISOString();
@@ -328,8 +549,10 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
   async function processCheckoutSession(session, { eventId = null } = {}) {
     const { rawRepo, email } = readSession(session);
     const id = orderIdFor(session);
-    const timestamp = now().toISOString();
+    const currentDate = now();
+    const timestamp = currentDate.toISOString();
     const isAsync = env.ANALYSIS_MODE === "async";
+    const schedule = isAsync ? computeScheduledDeliveryAt(currentDate, env, randomFn) : null;
 
     const order = {
       id,
@@ -342,6 +565,9 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       createdAt: timestamp,
       updatedAt: timestamp,
       status: isAsync ? "queued" : "processing",
+      scheduledDeliveryAt: schedule ? schedule.scheduledDeliveryAt : null,
+      deliveryWindow: schedule ? schedule.window.label : null,
+      confirmationEmailSent: false,
       storeDurable: store.durable,
     };
     if (isAsync) {
@@ -363,7 +589,32 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
         });
       }
       const job = await enqueueJob({ store, order, now });
-      logger.info && logger.info("job enqueued", { orderId: order.id, jobId: job.id });
+      if (!order.confirmationEmailSent && order.email && env.RESEND_API_KEY) {
+        const confirmMsg = buildOrderConfirmationEmail({
+          repository: order.repository,
+          orderId: order.id,
+          deliveryWindowLabel: order.deliveryWindow || "30 to 90 minutes",
+        });
+        try {
+          await sendEmail({
+            apiKey: env.RESEND_API_KEY,
+            idempotencyKey: `order-confirmation/${order.id}`,
+            to: order.email,
+            subject: confirmMsg.subject,
+            text: confirmMsg.text,
+            html: confirmMsg.html,
+            fetchImpl,
+          });
+          order.confirmationEmailSent = true;
+          order.confirmationEmailAt = now().toISOString();
+        } catch (confirmErr) {
+          order.confirmationEmailSent = false;
+          order.confirmationEmailError = confirmErr && confirmErr.message ? confirmErr.message : "confirmation_failed";
+          logger.warn && logger.warn("confirmation email failed", { orderId: order.id, error: order.confirmationEmailError });
+        }
+        await store.saveOrder(order);
+      }
+      logger.info && logger.info("job enqueued", { orderId: order.id, jobId: job.id, scheduledDeliveryAt: order.scheduledDeliveryAt });
       return { ok: true, queued: true, order, job };
     }
 
@@ -386,5 +637,7 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
     deliver,
     completeOrderFromRunner,
     failOrderFromRunner,
+    dispatchScheduledDelivery,
+    dispatchDueDeliveries,
   };
 }

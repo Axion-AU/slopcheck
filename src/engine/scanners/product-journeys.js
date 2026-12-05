@@ -180,25 +180,29 @@ function buildResponsibilities(tree, profile) {
   const payFiles = paths.filter((p) => /(?:stripe|checkout|billing|payment|invoice|webhook)/i.test(p) && profile.fileRoles[p] !== "test");
   const testFiles = paths.filter((p) => profile.fileRoles[p] === "test");
 
+  const countLabel = (n, singular, plural = `${singular}s`) => `${n} ${n === 1 ? singular : plural}`;
   if (uiFiles.length > 0) {
-    buckets.push({ id: "ui", label: "Screens & Pages", detail: `${uiFiles.length} interface files`, fileCount: uiFiles.length });
+    buckets.push({ id: "ui", label: "Screens & Pages", detail: countLabel(uiFiles.length, "interface file"), fileCount: uiFiles.length });
   } else if (profile.applicationType === "cli-application") {
     buckets.push({ id: "cli", label: "Command Interface", detail: "Terminal commands & prompts", fileCount: paths.filter((p) => /\.py$/i.test(p)).length });
   }
   if (authFiles.length > 0) {
-    buckets.push({ id: "auth", label: "Accounts & Access", detail: `${authFiles.length} access control files`, fileCount: authFiles.length });
+    buckets.push({ id: "auth", label: "Accounts & Access", detail: countLabel(authFiles.length, "access control file"), fileCount: authFiles.length });
   }
   if (apiFiles.length > 0 || profile.applicationType === "api-service") {
-    buckets.push({ id: "api", label: "Server & API Logic", detail: `${Math.max(apiFiles.length, 1)} request handler(s)`, fileCount: Math.max(apiFiles.length, 1) });
+    const apiCount = Math.max(apiFiles.length, 1);
+    buckets.push({ id: "api", label: "Server & API Logic", detail: countLabel(apiCount, "request handler"), fileCount: apiCount });
   }
   if (dataFiles.length > 0 || /sqlite|prisma|supabase|mongoose|sqlalchemy/i.test(pyDeps + Object.keys(allDeps).join(" "))) {
-    buckets.push({ id: "data", label: "Data Storage", detail: `${Math.max(dataFiles.length, 1)} data/store module(s)`, fileCount: Math.max(dataFiles.length, 1) });
+    const dataCount = Math.max(dataFiles.length, 1);
+    buckets.push({ id: "data", label: "Data Storage", detail: countLabel(dataCount, "data/store module"), fileCount: dataCount });
   }
   if (payFiles.length > 0 || allDeps.stripe) {
-    buckets.push({ id: "payments", label: "Payments & Billing", detail: `${Math.max(payFiles.length, 1)} billing module(s)`, fileCount: Math.max(payFiles.length, 1) });
+    const payCount = Math.max(payFiles.length, 1);
+    buckets.push({ id: "payments", label: "Payments & Billing", detail: countLabel(payCount, "billing module"), fileCount: payCount });
   }
   if (testFiles.length > 0) {
-    buckets.push({ id: "tests", label: "Automated Checks", detail: `${testFiles.length} test files`, fileCount: testFiles.length });
+    buckets.push({ id: "tests", label: "Automated Checks", detail: countLabel(testFiles.length, "test file"), fileCount: testFiles.length });
   }
 
   const edges = [];

@@ -65,6 +65,9 @@ class MemoryBackend {
   async list(prefix = "") {
     return [...this.map.keys()].filter((k) => k.startsWith(prefix)).sort();
   }
+  async delete(key) {
+    this.map.delete(key);
+  }
 }
 
 class R2Backend {
@@ -106,6 +109,11 @@ class R2Backend {
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
     return keys.sort();
+  }
+  async delete(key) {
+    if (typeof this.bucket.delete === "function") {
+      await this.bucket.delete(key);
+    }
   }
 }
 
@@ -243,6 +251,12 @@ export function createOrderStore(env = {}) {
 
     async listStoredKeys(prefix) {
       return reportBackend.list(prefix);
+    },
+
+    async deleteStored(key) {
+      if (typeof reportBackend.delete === "function") {
+        await reportBackend.delete(key);
+      }
     },
 
     async putJson(key, value) {

@@ -20,6 +20,8 @@ function makeListableEnv(overrides = {}) {
   });
   return makeEnv({
     ANALYSIS_MODE: "async",
+    DELIVERY_DELAY_MIN_SECONDS: "0",
+    DELIVERY_DELAY_MAX_SECONDS: "0",
     SLOPCHECK_PAYMENT_LINK_ID: "plink_sandbox",
     CHECKOUT_LIVEMODE: "false",
     RUNNER_AUTH_TOKEN: "runner_secret_token_123",
@@ -81,14 +83,16 @@ test("Worker internal runner endpoints enforce bearer auth, accept runner comple
   );
   assert.equal(unauthRes.status, 401);
 
-  // 2. Stripe webhook enqueues job asynchronously without running inline analysis or calling GitHub/Resend yet
+  // 2. Stripe webhook sends immediate confirmation email & enqueues job asynchronously without touching GitHub
   const payload = JSON.stringify(checkoutEvent());
   const header = await stripeHeader(payload, env.STRIPE_WEBHOOK_SECRET, nowSeconds);
   const webhookRes = await app(webhookRequest(payload, header), env);
   assert.equal(webhookRes.status, 200);
   const webhookJson = await webhookRes.json();
   assert.equal(webhookJson.processed, "queued");
-  assert.equal(calls.length, 0, "async mode must not fetch GitHub/Resend inside webhook turn");
+  assert.equal(calls.length, 1, "async mode sends only the order confirmation email inside webhook turn");
+  assert.equal(calls[0].url, "https://api.resend.com/emails");
+  assert.match(calls[0].json.subject, /Order confirmed/);
 
   // Duplicate Stripe delivery returns duplicate: true idempotently
   const dupRes = await app(webhookRequest(payload, header), env);
@@ -155,7 +159,7 @@ test("Worker internal runner endpoints enforce bearer auth, accept runner comple
   assert.equal(storedOrder.status, "delivered");
   assert.ok(await env.REPORT_BUCKET.get("reports/cs_test_1.pdf"));
   assert.ok(await env.REPORT_BUCKET.get("backlogs/cs_test_1.md"));
-  assert.ok(calls.some((c) => c.url === "https://api.resend.com/emails"));
+  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails" && /Your SlopCheck assessment/.test(c.json.subject)).length, 1);
 
   // 5. Runner failure triggers automatic Stripe refund & failure email when non-retryable
   const failEnv = makeListableEnv();
@@ -278,4 +282,32 @@ test("competing workers claim a single lease", async () => {
   await enqueueJob({ store, order: { id: "race", repository: "owner/repo" } });
   const result = await Promise.all(["one", "two"].map((workerId) => claimNextJob({ store, workerId })));
   assert.equal(result.filter(Boolean).length, 1);
+});
+
+test("GET /internal/ops/status enforces bearer auth and returns redacted order summary", async () => {
+  const env = makeListableEnv();
+  const NOW = new Date("2026-12-05T03:00:00.000Z");
+  const nowSeconds = Math.floor(NOW.getTime() / 1000);
+  const app = createApp({ fetchImpl: makeFetch().fetch, now: () => NOW, logger: { info() {}, warn() {}, error() {} } });
+
+  const payload = JSON.stringify(checkoutEvent());
+  const header = await stripeHeader(payload, env.STRIPE_WEBHOOK_SECRET, nowSeconds);
+  await app(webhookRequest(payload, header), env);
+
+  const denied = await app(new Request("https://slopcheck.test/internal/ops/status"), env);
+  assert.equal(denied.status, 401);
+
+  const res = await app(
+    new Request("https://slopcheck.test/internal/ops/status", {
+      headers: { authorization: `Bearer ${env.RUNNER_AUTH_TOKEN}` },
+    }),
+    env
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.totalOrders, 1);
+  assert.equal(body.countsByStatus.queued, 1);
+  assert.equal(body.recentOrders[0].id, "cs_test_1");
+  assert.equal("email" in body.recentOrders[0], false, "ops status must never expose customer emails");
 });

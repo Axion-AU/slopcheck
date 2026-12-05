@@ -48,6 +48,9 @@ class ListableBucket {
       text: async () => new TextDecoder().decode(entry.bytes),
     };
   }
+  async delete(key) {
+    this.objects.delete(key);
+  }
   async list({ prefix = "" } = {}) {
     return {
       objects: [...this.objects.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key })),
@@ -78,6 +81,8 @@ const externalCalls = [];
 
 const env = {
   ANALYSIS_MODE: "async",
+  DELIVERY_DELAY_MIN_SECONDS: "0",
+  DELIVERY_DELAY_MAX_SECONDS: "0",
   SLOPCHECK_PAYMENT_LINK_ID: "plink_sandbox",
   CHECKOUT_LIVEMODE: "false",
   RUNNER_AUTH_TOKEN: "docker_verify_token",
@@ -92,7 +97,12 @@ const env = {
 let clock = new Date("2026-12-05T08:00:00.000Z");
 const mockedExternalFetch = async (url, options = {}) => {
   const href = typeof url === "string" ? url : url.url;
-  externalCalls.push({ url: href, method: (options && options.method) || "GET" });
+  const body = options && typeof options.body === "string" ? options.body : "";
+  externalCalls.push({
+    url: href,
+    method: (options && options.method) || "GET",
+    confirmationOnly: href.startsWith("https://api.resend.com/emails") && body.includes("Order confirmed"),
+  });
   if (href.startsWith("https://api.github.com/repos/")) {
     if (href.includes("private-missing-repo")) return new Response("not found", { status: 404 });
     return new Response("a".repeat(40));
@@ -200,7 +210,7 @@ try {
   const evidence = JSON.parse(await (await bucket.get("evidence/cs_test_docker_1.json")).text());
   assert.equal(evidence.meta.ref, "a".repeat(40));
   assert.ok(evidence.evidence.length);
-  const reportMail = externalCalls.find((call) => call.url === "https://api.resend.com/emails");
+  const reportMail = externalCalls.find((call) => call.url === "https://api.resend.com/emails" && !call.confirmationOnly);
   assert.ok(reportMail);
   const markdown = await mdObj?.text();
   assert.ok(markdown?.includes("# Slopcheck Remediation Backlog"));

@@ -106,9 +106,7 @@ export class PdfLayout {
       this.y += 15;
     }
     this.doc.text(M, this.y + 11, text, { font: "bold", size: 15, color: TEXT });
-    this.y += 19;
-    this.doc.line(M, this.y, M + 42, this.y, { color: ACCENT_DARK, lineWidth: 1.5 });
-    this.y += 16;
+    this.y += 26;
     this.started = true;
   }
 
@@ -154,7 +152,7 @@ export class PdfLayout {
     const height = pad * 2 + labelHeight + wrapped.length * size * 1.45;
     this.ensure(height + 6);
     this.doc.fillRect(M, this.y, CONTENT_W, height, tone === "warn" ? [0.995, 0.97, 0.94] : PANEL);
-    this.doc.fillRect(M, this.y, 2.2, height, tone === "warn" ? SEVERITY_COLOUR.medium : ACCENT_DARK);
+    this.doc.strokeRect(M, this.y, CONTENT_W, height, { color: RULE, lineWidth: 0.5 });
     let cursor = this.y + pad;
     if (label) {
       this.doc.text(M + pad, cursor + 8, label.toUpperCase(), { font: "mono", size: 7.2, color: MUTED });
@@ -250,7 +248,7 @@ export class PdfLayout {
 
     const boxY = y + 40;
     doc.fillRect(M, boxY, CONTENT_W, 116, [0.06, 0.08, 0.11]);
-    doc.fillRect(M, boxY, 3, 116, ACCENT);
+    doc.strokeRect(M, boxY, CONTENT_W, 116, { color: [0.16, 0.21, 0.27], lineWidth: 0.7 });
     if (r.adjudicated) {
       doc.text(M + 24, boxY + 28, "ASSESSMENT VERDICT", { font: "mono", size: 7.5, color: [0.55, 0.62, 0.7] });
       doc.text(M + 24, boxY + 60, r.adjudicated.verdictLabel || r.decisionPosture.label, {

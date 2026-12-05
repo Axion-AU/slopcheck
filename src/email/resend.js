@@ -224,6 +224,36 @@ export function buildReportEmail(report, { link, backlogLink, evidenceLink, link
   return { subject, text, html };
 }
 
+/** Sent immediately after payment confirmation so the buyer knows their order and automated delivery window. */
+export function buildOrderConfirmationEmail({ repository, orderId, deliveryWindowLabel = "30 to 90 minutes" }) {
+  const subject = `Order confirmed: SlopCheck assessment for ${repository}`;
+  const lines = [
+    `We received your payment for the automated SlopCheck static assessment of ${repository}.`,
+    ``,
+    `The automated assessment runs immediately. Once completed and validated, your PDF report, Markdown ticket backlog, and JSON evidence will be emailed to you within ${deliveryWindowLabel}.`,
+    ``,
+    `If the repository cannot be read, is private, or fails validation, you will receive an immediate explanation and automatic full refund.`,
+    ``,
+    `Order ${orderId}. Questions: reply to this email.`,
+  ];
+
+  const html = htmlShell(
+    `Order confirmed for ${repository}`,
+    [
+      paragraph(`We received your payment for the automated SlopCheck static assessment of ${repository}.`),
+      paragraph(
+        `The automated assessment runs immediately. Once completed and validated, your PDF report, Markdown ticket backlog, and JSON evidence will be emailed to you within ${deliveryWindowLabel}.`
+      ),
+      paragraph(
+        `If the repository cannot be read, is private, or fails validation, you will receive an immediate explanation and automatic full refund.`
+      ),
+      paragraph(`Order ${orderId}. Questions: reply to this email.`),
+    ].join("")
+  );
+
+  return { subject, text: lines.join("\n"), html };
+}
+
 /** Sent when the report could not be built. Says what happens about the money. */
 export function buildFailureEmail({ repository, orderId, reason, refunded, refundNote }) {
   const subject = `We could not build your Slopcheck report for ${repository}`;

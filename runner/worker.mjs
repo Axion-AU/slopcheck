@@ -9,9 +9,19 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+const HEALTH_FILE = join(tmpdir(), "runner-healthy");
+
+async function markHealthy() {
+  await writeFile(HEALTH_FILE, String(Date.now()), "utf8").catch(() => {});
+}
+
+function logEvent(event, fields = {}) {
+  console.log(JSON.stringify({ ts: new Date().toISOString(), event, ...fields }));
+}
 
 import { parseRepo } from "../src/analysis.js";
 import { fetchRepository, resolveRepositoryRevision, RepoError } from "../src/repo/tar.js";
@@ -52,6 +62,7 @@ export async function processSingleJob({
     return { ok: true, jobId: job.id };
   };
   let workDir;
+  const jobStarted = Date.now();
   try {
     if (job.deliveryPrepared) return await complete({});
     if (job.exhausted) throw new RepoError("lease_exhausted", "The assessment could not finish after several attempts.");
@@ -73,6 +84,7 @@ export async function processSingleJob({
       if (!response.ok) throw new Error("Could not save the repository revision.");
       ({ revision: commitSha } = await response.json());
     }
+    logEvent("job_pinned", { jobId: job.id, repository: job.repository, revision: commitSha });
     const compressed = await fetchRepository({ ...source, ref: commitSha });
     const tree = await safeExtractTarGz(compressed, {}, workDir);
     if (tree.archiveCommit && tree.archiveCommit !== commitSha) {
@@ -85,7 +97,7 @@ export async function processSingleJob({
       assessmentProfile: job.assessmentProfile || "standard-79",
     });
 
-    return await complete({
+    const completed = await complete({
       assessment,
       tree: {
         paths: tree.paths,
@@ -97,6 +109,12 @@ export async function processSingleJob({
         bytesRead: tree.bytesRead,
       },
     });
+    logEvent("job_completed", {
+      jobId: job.id,
+      durationMs: Date.now() - jobStarted,
+      filesAnalysed: Object.keys(tree.files).length,
+    });
+    return completed;
   } catch (error) {
     const code = error instanceof RepoError ? error.code : "runner_error";
     const retryable = !(
@@ -114,6 +132,7 @@ export async function processSingleJob({
         retryable,
       }),
     }).catch(() => {});
+    logEvent("job_failed", { jobId: job.id, code, retryable, durationMs: Date.now() - jobStarted });
 
     return { ok: false, jobId: job.id, code, retryable };
   } finally {
@@ -149,11 +168,13 @@ async function pollLoop() {
     process.exit(1);
   }
 
+  await markHealthy();
   let running = true;
   process.on("SIGTERM", () => { running = false; });
   process.on("SIGINT", () => { running = false; });
 
   while (running) {
+    await markHealthy();
     try {
       const claimRes = await fetch(`${baseUrl}/internal/jobs/claim`, {
         method: "POST",
@@ -170,12 +191,13 @@ async function pollLoop() {
       if (claimRes.ok) {
         const data = await claimRes.json();
         if (data && data.job) {
+          logEvent("job_claimed", { jobId: data.job.id, repository: data.job.repository, attempt: data.job.attempt });
           await processSingleJob({ job: data.job, baseUrl, authToken, workerId, githubToken });
           continue;
         }
       }
     } catch (err) {
-      console.error("poll error:", err && err.message);
+      logEvent("poll_error", { message: err && err.message ? err.message : "unknown" });
     }
     await delay(pollMs);
   }

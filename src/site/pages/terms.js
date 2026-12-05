@@ -32,10 +32,11 @@ export function renderTermsPage() {
 
     <h2>Delivery and refunds</h2>
     <p>
-      Both deliverables are sent to the email address provided at checkout. If the repository
-      cannot be read, is private, or cannot be built, you are refunded in full automatically or
-      on request. If the report is not delivered as described, ask for a refund within 14 days
-      of purchase and it will be paid to the original payment method.
+      After payment is confirmed, you receive an immediate order confirmation email, the automated static
+      assessment runs right away, and your PDF report and Markdown backlog are emailed to your checkout
+      address within 30 to 90 minutes. If the repository cannot be read, is private, or cannot be built,
+      you receive an immediate explanation and automatic full refund. If the report is not delivered as
+      described, ask for a refund within 14 days of purchase and it will be paid to the original payment method.
     </p>
 
     <h2>Your responsibilities</h2>
@@ -77,12 +78,12 @@ export function renderTermsPage() {
 
 export function renderThanksPage() {
   const mainHtml = `  <section class="page-hero wrap narrow">
-    <h1>Your report and ticket backlog are being generated</h1>
+    <h1>Order confirmed for your automated assessment</h1>
     <p class="lede">
-      We are analysing your repository and emailing both the PDF report and the Markdown ticket backlog to your checkout address. Most orders arrive within minutes; check your spam folder before assuming delivery failed.
+      Your payment is confirmed. An order confirmation email is on its way, our automated static checks run immediately, and your PDF report and Markdown ticket backlog will be emailed within 30 to 90 minutes.
     </p>
     <p>
-      If the repository could not be read or was private, you will receive an explanation and an automatic full refund. If nothing arrives within an hour, email
+      Check your spam folder before assuming delivery failed. If the repository could not be read or was private, you will receive an immediate explanation and an automatic full refund. If nothing arrives within two hours, email
       <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a> with your Stripe order reference.
     </p>
     <p class="cta-row">
@@ -94,7 +95,7 @@ export function renderThanksPage() {
   return renderPage({
     title: "Your report is on its way | Slopcheck",
     description:
-      "Your Slopcheck written PDF report and Markdown ticket backlog are being generated and will arrive by email shortly.",
+      "Your Slopcheck automated PDF report and Markdown ticket backlog will be emailed within 30 to 90 minutes.",
     canonicalPath: null,
     activeNav: "/report/",
     robots: "noindex,follow",

@@ -59,6 +59,10 @@ export class MemoryBucket {
       text: async () => new TextDecoder().decode(entry.bytes),
     };
   }
+
+  async delete(key) {
+    this.objects.delete(key);
+  }
 }
 
 export function makeEnv(overrides = {}) {
