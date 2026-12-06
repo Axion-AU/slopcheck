@@ -3,3 +3,5 @@ node_modules/
 .cloudflare/
 public/analysis.js
 .tmp/
+.dev.vars
+.dev.vars.*
