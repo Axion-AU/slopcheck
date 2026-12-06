@@ -48,7 +48,7 @@
           "price": "0",
           "priceCurrency": "AUD",
           "availability": "https://schema.org/InStock",
-          "description": "40-file browser scan checking 11 structural signals with clickable GitHub file links and a shareable report URL."
+          "description": "Free browser scan with a four-area verdict scorecard, unblurred findings, clickable GitHub file and line evidence, a shareable report URL and a Markdown summary."
         },
         {
           "@type": "Offer",
@@ -108,7 +108,7 @@
     </form>
     <div class="scan-meta">
       <p class="hint" id="scan-hint">
-        Runs in your browser against public GitHub repositories. No signup or storage.
+        Runs in your browser against public GitHub repositories. No signup, no server storage, and optional local history.
       </p>
       <button type="button" id="example-btn" class="link-btn" data-analytics-event="scan_started" data-analytics-props='{"repo_public":true,"source":"example"}'>Try Axion-AU/zetto</button>
     </div>
@@ -126,56 +126,81 @@
   <section id="result" class="result wrap" hidden aria-labelledby="result-heading" data-analytics-result>
     <h2 id="result-heading" class="sr-only" tabindex="-1">Scan result</h2>
 
-    <div class="scorecard" id="scorecard">
-      <div class="gauge" id="gauge" data-band="low">
-        <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
-          <circle class="track" cx="60" cy="60" r="52"></circle>
-          <circle class="fill" id="gauge-fill" cx="60" cy="60" r="52"></circle>
-        </svg>
-        <p class="score" aria-hidden="true"><span id="score-value">0</span><small>/100</small></p>
-        <p class="sr-only" id="score-sr">Risk score 0 out of 100.</p>
-      </div>
-
-      <div class="verdict">
-        <p class="repo-line">
-          <a id="repo-link" href="https://github.com" target="_blank" rel="noopener noreferrer"><span id="repo-name">owner/repository</span></a>
-          <span class="repo-note">Browser scan (40-file sample)</span>
-        </p>
-        <p class="grade-line"><span class="grade-label">Risk grade</span> <strong id="grade-value">-</strong></p>
-        <p class="summary" id="summary"></p>
-        <ul class="tally" id="tally"></ul>
-        <p class="coverage" id="coverage"></p>
-      </div>
+    <div class="result-head">
+      <p class="repo-line">
+        <a id="repo-link" href="https://github.com" target="_blank" rel="noopener noreferrer"><span id="repo-name">owner/repository</span></a>
+        <span class="repo-note" id="repo-note">Browser scan</span>
+      </p>
+      <p class="summary" id="summary"></p>
+      <p class="coverage" id="coverage"></p>
+      <p class="disclosure">Public GitHub repositories only. Code is fetched directly from GitHub into your browser and is never sent to SlopCheck servers or retained by them.</p>
     </div>
 
-    <div class="findings-head">
-      <h2 id="findings-title">Findings</h2>
-      <p>Confidence states how reliable the observation is; every item links to GitHub evidence.</p>
-    </div>
-    <div id="findings" class="findings"></div>
+    <section class="scorecard" id="scorecard" aria-labelledby="scorecard-title">
+      <h2 id="scorecard-title">Four-area verdict scorecard</h2>
+      <p class="muted">The same four areas and verdict words used in the A$79 assessment. This is not a 0-100 quality score.</p>
+      <ul class="area-grid" id="area-cards"></ul>
+    </section>
 
-    <div class="share" id="share" hidden>
-      <label for="share-link">Share or save this scan</label>
+    <section class="working-well" id="working-well-wrap" aria-labelledby="working-well-title">
+      <h2 id="working-well-title">What is working well / Keep as is</h2>
+      <div id="working-well"></div>
+    </section>
+
+    <aside class="sponsor-slot" aria-label="Sponsor" data-sponsor-mode="direct">
+      <div class="sponsor-card">
+        <span class="sponsor-badge">Sponsor</span>
+        <p>Independent engineering tools for people who build software.</p>
+        <a href="https://axionventures.com.au/" rel="sponsored noopener noreferrer" target="_blank">About this sponsor</a>
+      </div>
+    </aside>
+
+    <section class="findings-section" aria-labelledby="findings-title">
+      <div class="findings-head">
+        <h2 id="findings-title">Findings</h2>
+        <p>Every finding from the sample is shown in full: no blur, no social gate. Each card includes the evidence and a prompt you can copy into a coding agent.</p>
+        <div class="filter-row" id="finding-filters" role="group" aria-label="Filter findings by area"></div>
+      </div>
+      <div id="findings" class="findings"></div>
+    </section>
+
+    <section class="share" id="share" hidden aria-labelledby="share-title">
+      <h2 id="share-title">Share or save this scan</h2>
+      <label class="sr-only" for="share-link">Shareable scan URL</label>
       <div class="share-row">
         <input id="share-link" type="text" readonly aria-describedby="copy-status">
-        <button type="button" id="copy-btn" class="btn-secondary" data-analytics-event="result_shared" data-analytics-props='{"method":"link"}'>Copy link</button>
-        <button type="button" id="copy-summary-btn" class="btn-secondary" data-analytics-event="result_shared" data-analytics-props='{"method":"summary"}'>Copy summary</button>
-        <button type="button" id="print-btn" class="btn-secondary" data-analytics-event="result_shared" data-analytics-props='{"method":"print"}'>Print report</button>
+        <button type="button" id="copy-btn" class="btn-secondary" data-analytics-event="share_copied" data-analytics-props='{"method":"link"}'>Copy link</button>
+        <button type="button" id="copy-summary-btn" class="btn-secondary" data-analytics-event="share_copied" data-analytics-props='{"method":"markdown"}'>Copy Markdown summary</button>
+        <button type="button" id="print-btn" class="btn-secondary" data-analytics-event="share_copied" data-analytics-props='{"method":"print"}'>Print / Save PDF</button>
       </div>
       <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
-    </div>
+    </section>
 
-    <div class="result-cta" id="result-cta" data-analytics-price-view data-analytics-props='{"price":79,"currency":"AUD","tier":"full-tree-report","placement":"result-cta"}'>
+    <section class="privacy-controls" id="privacy-controls" aria-labelledby="history-title">
+      <h2 id="history-title">Recent scans in this browser (optional)</h2>
+      <label class="toggle"><input type="checkbox" id="history-toggle"> Save recent scans locally</label>
+      <button type="button" id="clear-history-btn" class="btn-secondary">Clear local history</button>
+      <p id="history-status" class="muted" role="status" aria-live="polite"></p>
+      <div id="history-list"></div>
+      <p class="muted">Off by default. Uses browser localStorage only, never cookies and never a server. Free scans are never retained by SlopCheck.</p>
+    </section>
+
+    <section class="result-cta" id="result-cta" data-analytics-price-view data-analytics-props='{"price":79,"currency":"AUD","tier":"full-tree-report","placement":"result-cta"}' aria-labelledby="upgrade-title">
       <div class="result-cta-copy">
-        <p id="result-cta-title"><strong>Turn the full repository into a remediation plan</strong></p>
-        <p id="result-cta-detail">The automated A$79 report inspects the complete file tree (up to 1,500 files), audits CI and module seams, and emails a PDF plus a Wave 1 to 3 Markdown backlog.</p>
+        <h2 id="upgrade-title">A$79 full-tree assessment</h2>
+        <p id="upgrade-detail">The automated A$79 report reads the full tree and runs container-only tools.</p>
+        <h3>Files not read in the browser sample</h3>
+        <div id="upgrade-files"></div>
+        <p id="upgrade-more" class="muted" hidden>More files are covered in the full-tree assessment.</p>
+        <h3>Container tools and deliverables not run in the browser</h3>
+        <div id="upgrade-tools"></div>
       </div>
       <div class="result-cta-actions">
-        <a class="btn" href="/report/#purchase" data-analytics-event="checkout_started" data-analytics-props='{"price":79,"currency":"AUD","rail":"report-page","placement":"result-cta"}'>Buy the report (A$79)</a>
-        <button type="button" id="copy-repo-url-btn" class="btn-secondary" data-analytics-event="result_shared" data-analytics-props='{"method":"repo_url"}'>Copy repo URL</button>
+        <a class="btn" href="/report/#purchase" data-analytics-event="upgrade_clicked" data-analytics-props='{"price":79,"currency":"AUD","placement":"result-cta"}'>Buy the report (A$79)</a>
+        <button type="button" id="copy-repo-url-btn" class="btn-secondary" data-analytics-event="share_copied" data-analytics-props='{"method":"repo_url"}'>Copy repo URL</button>
         <a class="btn ghost" href="/sample-report/">Inspect sample output</a>
       </div>
-    </div>
+    </section>
   </section>
 
   <section class="block wrap">
@@ -217,7 +242,7 @@
       <div>
         <h2>Need the complete tree assessed and turned into tickets?</h2>
         <p class="section-lede">
-          The free browser scan gives you a quick 40-file read. When you need to brief a founder, scope a retainer, or hand an ordered work queue to an engineer or coding agent, see the paid engineering assessment.
+          The free browser scan gives you a quick four-area read of sampled public files. When you need to brief a founder, scope a retainer, or hand an ordered work queue to an engineer or coding agent, see the paid engineering assessment.
         </p>
         <div class="deliverable-stack">
           <article class="deliverable-item">
@@ -315,5 +340,6 @@
   </div>
 </footer>
 <script type="module" src="/app.js"></script>
+<script type="module" src="/sponsor.js"></script>
 </body>
 </html>
