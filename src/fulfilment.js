@@ -90,7 +90,7 @@ function plainReason(error) {
  * @param {object} options.store from createOrderStore()
  */
 export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new Date(), logger = console, store }) {
-  const baseUrl = env.PUBLIC_BASE_URL || "https://slopcheck.axionventures.com.au";
+  const baseUrl = env.PUBLIC_BASE_URL || "https://shipreadiness.axionventures.com.au";
   const signingSecret = env.REPORT_SIGNING_KEY || env.STRIPE_WEBHOOK_SECRET || "";
 
   async function deliver(order) {
@@ -138,7 +138,7 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       subject: message.subject,
       text: message.text,
       html: message.html,
-      attachments: [{ filename: `slopcheck-${repo.owner}-${repo.repo}.pdf`, bytes: pdf }],
+      attachments: [{ filename: `shipreadiness-${repo.owner}-${repo.repo}.pdf`, bytes: pdf }],
       fetchImpl,
     });
 

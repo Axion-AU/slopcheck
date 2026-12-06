@@ -1,11 +1,11 @@
-# Slopcheck
+# Ship Readiness
 
 A free, browser-only structural risk scan for fast-built (usually AI-assisted)
 web applications. Point it at a public GitHub repository; it reports the
 patterns that make a codebase expensive to own, with the files that prove each
 finding, and states what each check can and cannot establish.
 
-Live: https://slopcheck.axionventures.com.au/
+Live: https://shipreadiness.axionventures.com.au/
 
 ## Two repositories
 
@@ -92,7 +92,7 @@ npm run preview   # render the paid report for the fixture repo to .tmp/report.p
 ```
 
 Deploy (Cloudflare Worker with static assets, custom domain
-`slopcheck.axionventures.com.au`). Once `src/worker.js` is the entry point this
+`shipreadiness.axionventures.com.au`). Once `src/worker.js` is the entry point this
 also deploys the paid-report routes, so read `docs/fulfilment.md` first:
 
 ```

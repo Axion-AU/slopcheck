@@ -1,4 +1,4 @@
-/* Slopcheck scan and lead instrumentation.
+/* Ship Readiness scan and lead instrumentation.
  *
  * Bridges the existing scanner and invoice form to the named funnel events.
  * It reads values the page already renders; it does not change scan logic or

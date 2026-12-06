@@ -50,7 +50,7 @@ class Renderer {
     this.y = M;
     const { repository, orderId } = this.report.meta;
     this.doc.text(M, 34, repository, { font: "mono", size: 7.5, color: MUTED });
-    const right = "Slopcheck report";
+    const right = "Ship Readiness report";
     this.doc.text(PAGE_W - M - textWidth(right, "mono", 7.5), 34, right, {
       font: "mono",
       size: 7.5,
@@ -218,7 +218,7 @@ class Renderer {
     doc.fillRect(0, 0, PAGE_W, PAGE_H, INK);
     doc.fillRect(0, 0, PAGE_W, 4, ACCENT);
 
-    doc.text(M, 78, "SLOPCHECK", { font: "mono", size: 9, color: ACCENT });
+    doc.text(M, 78, "SHIP READINESS", { font: "mono", size: 9, color: ACCENT });
     doc.text(M, 94, "Repository risk report", { font: "mono", size: 9, color: [0.6, 0.68, 0.75] });
 
     const titleLines = wrapText(r.meta.repository, { font: "bold", size: 30, maxWidth: CONTENT_W });
@@ -564,7 +564,7 @@ class Renderer {
       const y = PAGE_H - 30;
       this.doc.page = page;
       this.doc.line(M, y - 12, PAGE_W - M, y - 12, { color: RULE, lineWidth: 0.4 });
-      this.doc.text(M, y, "Slopcheck · Axion Ventures · slopcheck.axionventures.com.au", {
+      this.doc.text(M, y, "Ship Readiness · Axion Ventures · shipreadiness.axionventures.com.au", {
         font: "mono",
         size: 7,
         color: MUTED,
@@ -593,7 +593,7 @@ function formatBytes(bytes) {
  */
 export function renderReportPdf(report) {
   const doc = new PdfDocument({
-    title: `Slopcheck report — ${report.meta.repository}`,
+    title: `Ship Readiness report — ${report.meta.repository}`,
     author: "Axion Ventures",
     subject: `Repository risk report for ${report.meta.repository}`,
   });

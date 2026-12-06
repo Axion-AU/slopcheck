@@ -1,4 +1,4 @@
-/* Slopcheck funnel instrumentation.
+/* Ship Readiness funnel instrumentation.
  *
  * Dependency-free and privacy-safe. Emits named funnel events into Umami when
  * the tracker is present, and queues them briefly if the tracker loads late.

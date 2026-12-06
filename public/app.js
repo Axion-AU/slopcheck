@@ -182,7 +182,7 @@ function errorFromResponse(response, body) {
   if (response.status === 404) {
     return new ScanError(
       'Repository not available',
-      'GitHub returned 404. The repository may be private, renamed or misspelled. Slopcheck can only read public repositories.'
+      'GitHub returned 404. The repository may be private, renamed or misspelled. Ship Readiness can only read public repositories.'
     );
   }
   if (response.status === 409) {
@@ -600,7 +600,7 @@ async function runScan(rawInput, rawInput2) {
     if (picks.every((list) => list.length === 0)) {
       throw new ScanError(
         'Nothing to sample',
-        'The repository has files, but none that Slopcheck recognises as source or configuration. It may be a data, media or documentation repository.'
+        'The repository has files, but none that Ship Readiness recognises as source or configuration. It may be a data, media or documentation repository.'
       );
     }
 
@@ -667,7 +667,7 @@ async function runScan(rawInput, rawInput2) {
       console.error(error);
       showError(
         'The scan could not finish',
-        'Something failed while reading or scoring this repository. Try again. If it keeps happening, the repository may use a layout Slopcheck does not handle.'
+        'Something failed while reading or scoring this repository. Try again. If it keeps happening, the repository may use a layout Ship Readiness does not handle.'
       );
     }
   } finally {

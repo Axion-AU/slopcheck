@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://slopcheck.axionventures.com.au/sitemap.xml
+Sitemap: https://shipreadiness.axionventures.com.au/sitemap.xml

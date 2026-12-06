@@ -207,7 +207,7 @@ export async function fetchRepository(
 ) {
   const config = { ...DEFAULT_LIMITS, ...limits };
   const url = `https://codeload.github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tar.gz/${encodeURIComponent(ref)}`;
-  const headers = { "User-Agent": "slopcheck-report/2.0 (+https://slopcheck.axionventures.com.au)" };
+  const headers = { "User-Agent": "slopcheck-report/2.0 (+https://shipreadiness.axionventures.com.au)" };
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let response;

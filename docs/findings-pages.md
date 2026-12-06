@@ -96,7 +96,7 @@ name client or private codebases.
 - **Target query:** "ai generated code no tests"
 - **Secondary queries:** "codebase has no tests", "no automated tests risk", "should I add tests to vibe coded app"
 - **Intent:** informational with a clear remediation path; the reader has a scan result or a suspicion and wants to know the cost and the fix order.
-- **Evidence backing:** Slopcheck's `no-tests` check (id `no-tests`, high severity, 16 points, `src/analysis.js`); the audit count of 7 of 18 with no test files; Nexus 127 of 276 failing as the "tests exist but do not protect" case.
+- **Evidence backing:** Ship Readiness's `no-tests` check (id `no-tests`, high severity, 16 points, `src/analysis.js`); the audit count of 7 of 18 with no test files; Nexus 127 of 276 failing as the "tests exist but do not protect" case.
 - **Claims and traceability:**
   - "No test files is a high-severity finding worth 16 points" → `src/analysis.js` `no-tests`.
   - "7 of the 18 repositories examined had no test files" → the matrix above.
@@ -124,8 +124,8 @@ Live verification 2026-12-06 (Cloudflare Worker version `64f40b78`, commit
 
 Live URLs:
 
-- <https://slopcheck.axionventures.com.au/findings/>
-- <https://slopcheck.axionventures.com.au/findings/no-tests/>
+- <https://shipreadiness.axionventures.com.au/findings/>
+- <https://shipreadiness.axionventures.com.au/findings/no-tests/>
 
 ## Next, and what not to do yet
 

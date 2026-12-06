@@ -1,10 +1,10 @@
-# Slopcheck
+# Ship Readiness
 
-Slopcheck is a free, browser-only risk scan for fast-built web applications. It
+Ship Readiness is a free, browser-only risk scan for fast-built web applications. It
 reads a public GitHub repository and reports structural problems that make a
 codebase expensive to own.
 
-URL: https://slopcheck.axionventures.com.au/
+URL: https://shipreadiness.axionventures.com.au/
 
 ## What it checks
 
@@ -33,15 +33,15 @@ maintenance or a rebuild.
 
 ## Where to start
 
-- [Free codebase risk check](https://slopcheck.axionventures.com.au/check/) — what the scan covers and what it doesn't.
-- [AI code review](https://slopcheck.axionventures.com.au/ai-code-review/) — what to check when the code was generated.
-- [Technical due diligence](https://slopcheck.axionventures.com.au/technical-due-diligence/) — a first pass before buying or inheriting a codebase.
-- [Vibe coding risks](https://slopcheck.axionventures.com.au/vibe-coding-risks/) — the structural risks that survive the demo.
-- [Next.js code review](https://slopcheck.axionventures.com.au/nextjs-code-review/) — router, client boundary and build checks.
-- [Lovable app review](https://slopcheck.axionventures.com.au/lovable-app-review/) — keys, row level security and the exported repo.
-- [Bolt app review](https://slopcheck.axionventures.com.au/bolt-app-review/) — what travels with a StackBlitz export.
-- [What AI-built codebases get wrong](https://slopcheck.axionventures.com.au/findings/) — what recurred across 145 audited repositories, ranked by frequency.
-- [No tests in an AI-built codebase](https://slopcheck.axionventures.com.au/findings/no-tests/) — the most common fault, what it costs, and how to fix it.
+- [Free codebase risk check](https://shipreadiness.axionventures.com.au/check/) — what the scan covers and what it doesn't.
+- [AI code review](https://shipreadiness.axionventures.com.au/ai-code-review/) — what to check when the code was generated.
+- [Technical due diligence](https://shipreadiness.axionventures.com.au/technical-due-diligence/) — a first pass before buying or inheriting a codebase.
+- [Vibe coding risks](https://shipreadiness.axionventures.com.au/vibe-coding-risks/) — the structural risks that survive the demo.
+- [Next.js code review](https://shipreadiness.axionventures.com.au/nextjs-code-review/) — router, client boundary and build checks.
+- [Lovable app review](https://shipreadiness.axionventures.com.au/lovable-app-review/) — keys, row level security and the exported repo.
+- [Bolt app review](https://shipreadiness.axionventures.com.au/bolt-app-review/) — what travels with a StackBlitz export.
+- [What AI-built codebases get wrong](https://shipreadiness.axionventures.com.au/findings/) — what recurred across 145 audited repositories, ranked by frequency.
+- [No tests in an AI-built codebase](https://shipreadiness.axionventures.com.au/findings/no-tests/) — the most common fault, what it costs, and how to fix it.
 
 ## Paid product
 

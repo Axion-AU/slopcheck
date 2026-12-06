@@ -24,14 +24,18 @@
     }
   ],
   "vars": {
-    "PUBLIC_BASE_URL": "https://slopcheck.axionventures.com.au",
+    "PUBLIC_BASE_URL": "https://shipreadiness.axionventures.com.au",
     "OPS_EMAIL": "mail@finneh.xyz",
-    "REPORT_FROM": "Slopcheck <reports@mail.axionventures.com.au>",
+    "REPORT_FROM": "Ship Readiness <reports@mail.axionventures.com.au>",
     "REPORT_INBOX": "reports@axionventures.com.au",
     "UMAMI_URL": "https://analytics.axionventures.com.au",
     "UMAMI_WEBSITE_ID": "7694f18a-7ce0-4b5e-afba-05d35c75e499"
   },
   "routes": [
+    {
+      "pattern": "shipreadiness.axionventures.com.au",
+      "custom_domain": true
+    },
     {
       "pattern": "slopcheck.axionventures.com.au",
       "custom_domain": true

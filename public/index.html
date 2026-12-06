@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Slopcheck: see what a fast-built codebase will cost to own</title>
-<meta name="description" content="Point Slopcheck at a public GitHub repository. It samples the code and names the structural problems that make an app expensive to own: missing tests, disabled type checks, committed secrets, committed build output. Free, no signup, nothing stored.">
-<meta property="og:title" content="Slopcheck: a structural read on a fast-built codebase">
+<title>Ship Readiness: see what a fast-built codebase will cost to own</title>
+<meta name="description" content="Point Ship Readiness at a public GitHub repository. It samples the code and names the structural problems that make an app expensive to own: missing tests, disabled type checks, committed secrets, committed build output. Free, no signup, nothing stored.">
+<meta property="og:title" content="Ship Readiness: a structural read on a fast-built codebase">
 <meta property="og:description" content="A free scan of a public GitHub repository for the engineering problems that make a codebase expensive to own. Every finding names the files behind it.">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%235eead4' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -19,9 +19,9 @@
 
 <header class="site">
   <div class="wrap site-inner">
-    <a class="brand" href="./" aria-label="Slopcheck home">
+    <a class="brand" href="./" aria-label="Ship Readiness home">
       <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 24l6-16 5 11 6-11"></path></svg>
-      <span>Slopcheck</span>
+      <span>Ship Readiness</span>
     </a>
     <nav aria-label="Main">
       <a href="#how">What it reads</a>
@@ -40,7 +40,7 @@
     <p class="eyebrow">Free repo scan · no signup · nothing stored</p>
     <h1>See what a fast-built codebase <span>will cost to own.</span></h1>
     <p class="lede">
-      Slopcheck reads a public GitHub repository and names the structural problems
+      Ship Readiness reads a public GitHub repository and names the structural problems
       that make an app expensive to maintain: no tests, type checks switched off,
       secrets in the repo, committed build output. Every finding points at the
       files behind it, so you can check the claim before you repeat it.
@@ -59,14 +59,14 @@
     </form>
     <p class="hint" id="scan-hint">
       Public repositories only. Paste <code>owner/repository</code> or the full GitHub URL.
-      If the app is split across two repositories, add the second one and Slopcheck reads them as a
+      If the app is split across two repositories, add the second one and Ship Readiness reads them as a
       single codebase, the way a front end and a back end usually are.
     </p>
 
     <div id="progress" class="progress" role="status" aria-live="polite" hidden></div>
     <div id="error" class="notice error" role="alert" hidden></div>
     <noscript>
-      <p class="notice error">Slopcheck needs JavaScript to fetch and read a repository in your browser. It does not work without it.</p>
+      <p class="notice error">Ship Readiness needs JavaScript to fetch and read a repository in your browser. It does not work without it.</p>
     </noscript>
   </section>
 
@@ -135,7 +135,7 @@
   <section id="how" class="block wrap">
     <h2>What it reads</h2>
     <p class="section-lede">
-      Slopcheck pulls the file tree and a sample of source and configuration files
+      Ship Readiness pulls the file tree and a sample of source and configuration files
       through GitHub's public API, then checks for patterns that line up with a
       codebase that will be expensive to change. All of it runs in your browser.
       There is no account, no upload, and no repository data sent anywhere except GitHub.
@@ -167,7 +167,7 @@
       </article>
     </div>
     <p class="method-note">
-      Slopcheck does not count placeholder strings, TODOs or <code>console.log</code> calls.
+      Ship Readiness does not count placeholder strings, TODOs or <code>console.log</code> calls.
       Those checks were removed in v2 because they could not be tied to a stated cost.
     </p>
   </section>
@@ -175,7 +175,7 @@
   <section id="limits" class="block wrap narrow">
     <h2>What it cannot do</h2>
     <p>
-      Slopcheck is a heuristic scan, not a security audit and not a code review. It reads
+      Ship Readiness is a heuristic scan, not a security audit and not a code review. It reads
       a sample of files and reports what it can see. It cannot tell you whether the app
       is correct, safe or worth buying.
     </p>
@@ -202,22 +202,22 @@
       and the findings on the pull request, and only fails the build if you ask it to.
       It updates its own comment instead of adding a new one, so the thread stays readable.
     </p>
-    <pre class="snippet"><code>name: Slopcheck
+    <pre class="snippet"><code>name: Ship Readiness
 on: pull_request
 permissions:
   contents: read
   pull-requests: write
 jobs:
-  slopcheck:
+  shipreadiness:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Axion-AU/slopcheck-action@v1
+      - uses: Axion-AU/shipreadiness-action@v1
         with:
           threshold: 70</code></pre>
     <p class="snippet-note">
       MIT licensed, no dependencies, no network calls from the analysis.
-      <a href="https://github.com/Axion-AU/slopcheck-action">Read the README or install it</a>.
+      <a href="https://github.com/Axion-AU/shipreadiness-action">Read the README or install it</a>.
     </p>
   </section>
 
@@ -279,7 +279,7 @@ jobs:
           <li>One written page in plain English, with one revision included</li>
           <li>Read-only repository access. No call required.</li>
         </ul>
-        <a class="btn ghost" href="mailto:hello@axionventures.com.au?subject=Slopcheck%20human%20review%20enquiry">Ask about a human review</a>
+        <a class="btn ghost" href="mailto:hello@axionventures.com.au?subject=Ship Readiness%20human%20review%20enquiry">Ask about a human review</a>
         <p class="fine">Invoiced in advance. No subscription.</p>
       </article>
     </div>
@@ -324,7 +324,7 @@ jobs:
 
 <footer class="site">
   <div class="wrap site-inner">
-    <p>Slopcheck is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
+    <p>Ship Readiness is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
     <p class="muted">The free scan runs in your browser. The paid report is generated automatically; the human review is done by a person.</p>
   </div>
 </footer>

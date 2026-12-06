@@ -41,15 +41,15 @@ Metrics: sessions with referrer `chatgpt.com`, `perplexity.ai`, `copilot.microso
 branded search volume in Search Console; manual monthly check of five prompts.
 
 ### 3. GitHub
-A public `slopcheck-action` that runs the same analysis in CI and comments on a
+A public `shipreadiness-action` that runs the same analysis in CI and comments on a
 pull request. Free, MIT, no signup. The Action links to the hosted scanner for
-the full report. Also a `slopcheck` topic and a "scan this repo" badge.
+the full report. Also a `shipreadiness` topic and a "scan this repo" badge.
 
 Metrics: Action installs (GitHub Marketplace), weekly workflow runs, referral
 clicks to the site, stars.
 
 ### 4. Developer communities
-Show HN launch ("Slopcheck: a free risk scan for AI-built codebases"), one
+Show HN launch ("Ship Readiness: a free risk scan for AI-built codebases"), one
 considered post each in r/webdev, r/agency and r/ExperiencedDevs only where
 self-promotion rules allow, and answers in threads about inheriting AI code.
 No bulk DMs.

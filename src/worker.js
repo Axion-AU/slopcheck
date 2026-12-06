@@ -43,8 +43,8 @@ const INGEST_USER_AGENT =
  */
 async function emitServerEvent(env, name, data) {
   if (!env.UMAMI_URL || !env.UMAMI_WEBSITE_ID) return false;
-  const base = (env.PUBLIC_BASE_URL || "https://slopcheck.axionventures.com.au").replace(/\/+$/, "");
-  let hostname = "slopcheck.axionventures.com.au";
+  const base = (env.PUBLIC_BASE_URL || "https://shipreadiness.axionventures.com.au").replace(/\/+$/, "");
+  let hostname = "shipreadiness.axionventures.com.au";
   try {
     hostname = new URL(base).hostname;
   } catch {
@@ -132,7 +132,7 @@ async function handleLead(request, { env }) {
       from: env.REPORT_FROM,
       to: email,
       reply_to: env.REPORT_INBOX,
-      subject: "Slopcheck invoice request received",
+      subject: "Ship Readiness invoice request received",
       text:
         "Thanks. I will reply with an A$79 inc GST invoice and the report delivery " +
         `details for ${repo}.`,
@@ -142,7 +142,7 @@ async function handleLead(request, { env }) {
     await sendResendEmail(env, {
       from: env.REPORT_FROM,
       to: env.REPORT_INBOX,
-      subject: "New Slopcheck invoice lead",
+      subject: "New Ship Readiness invoice lead",
       text: JSON.stringify(lead),
     });
   }
@@ -267,7 +267,7 @@ async function handleDownload(request, { env, store, seed, orderId }) {
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="slopcheck-${orderId}.pdf"`,
+      "Content-Disposition": `inline; filename="shipreadiness-${orderId}.pdf"`,
       "Cache-Control": "private, max-age=300",
     },
   });

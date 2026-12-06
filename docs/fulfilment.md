@@ -11,12 +11,12 @@ implementation that exists in the repository today.
 
 The paid paths run on the fulfilment Worker at
 `https://slopcheck-hooks.finneh.workers.dev`. The public site runs on
-`https://slopcheck.axionventures.com.au`.
+`https://shipreadiness.axionventures.com.au`.
 
 | Host | Purpose | Stripe webhook secret | Resend | R2 + durable store |
 |---|---|---|---|---|
 | `slopcheck-hooks.finneh.workers.dev` | The sole registered Stripe webhook and fulfilment Worker | yes | yes | yes |
-| `slopcheck.axionventures.com.au` | Public site and non-payment routes; no Stripe webhook secret | no | yes | yes |
+| `shipreadiness.axionventures.com.au` | Public site and non-payment routes; no Stripe webhook secret | no | yes | yes |
 
 The registered `checkout.session.completed` destination is the **hooks** host:
 `https://slopcheck-hooks.finneh.workers.dev/webhook/stripe`. Confirmed by Ethan on
@@ -69,7 +69,7 @@ repository or in `wrangler.jsonc`.
 | `GITHUB_TOKEN` | secret | recommended | Downloads the tarball at 5,000 req/hour instead of 60/hour anonymously |
 | `REPORT_BUCKET` | R2 binding | yes | Stores the PDF and the order record |
 | `ORDERS` | KV binding | no | Cheaper storage for the small order and event records; the PDF always goes to R2 |
-| `PUBLIC_BASE_URL` | var | yes | Base URL for signed links (`https://slopcheck.axionventures.com.au`) |
+| `PUBLIC_BASE_URL` | var | yes | Base URL for signed links (`https://shipreadiness.axionventures.com.au`) |
 | `OPS_EMAIL` | var | no | Receives one accounting copy per delivered order |
 
 ### Minimum Stripe API permissions
@@ -157,7 +157,7 @@ GITHUB_TOKEN=github_pat_...
 
 There are two Workers built from the same entry point, with separate configs and responsibilities:
 
-- `slopcheck` (`wrangler.jsonc`) owns `slopcheck.axionventures.com.au`, serves the public site and non-payment routes, and has no Stripe webhook signing secret.
+- `slopcheck` (`wrangler.jsonc`) owns `shipreadiness.axionventures.com.au`, serves the public site and non-payment routes, and has no Stripe webhook signing secret.
 - `slopcheck-hooks` (`wrangler.hooks.jsonc`) is the only registered Stripe webhook receiver. It has no custom domain or site assets; it uses the shared `slopcheck-reports` R2 bucket and the public URL for signed report links.
 
 The checked-in `wrangler.hooks.jsonc` is the source of truth for the hooks Worker. It must keep **no `routes` block**. Deploy from the project root with:

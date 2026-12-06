@@ -1,4 +1,4 @@
-# Slopcheck: who it is for and why it exists
+# Ship Readiness: who it is for and why it exists
 
 ## The one user
 
@@ -15,7 +15,7 @@ problems that make a codebase expensive to own: no tests, type checking
 switched off, secrets in the repo, generated code committed, no reproducible
 install.
 
-## What Slopcheck has to do for her
+## What Ship Readiness has to do for her
 
 1. Take a public GitHub repository and produce a result in under a minute,
    without signup.

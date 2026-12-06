@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Teardown: Zetto scores 19/100 on our own scan | Slopcheck</title>
-<meta name="description" content="We scanned Axion's own AI-built app, Zetto, with Slopcheck. It scored 19 out of 100: no test files anywhere, two defensible type escapes, and a deploy pipeline that never runs the type checker.">
-<link rel="canonical" href="https://slopcheck.axionventures.com.au/teardowns/zetto/">
+<title>Teardown: Zetto scores 19/100 on our own scan | Ship Readiness</title>
+<meta name="description" content="We scanned Axion's own AI-built app, Zetto, with Ship Readiness. It scored 19 out of 100: no test files anywhere, two defensible type escapes, and a deploy pipeline that never runs the type checker.">
+<link rel="canonical" href="https://shipreadiness.axionventures.com.au/teardowns/zetto/">
 <meta property="og:title" content="We scanned our own app. It scored 19 out of 100.">
 <meta property="og:description" content="A teardown of Axion-AU/zetto: no test files in 1,642 lines of TypeScript, two casts we will keep, and the CI step that would have caught more than either.">
 <meta property="og:type" content="article">
-<meta property="og:url" content="https://slopcheck.axionventures.com.au/teardowns/zetto/">
+<meta property="og:url" content="https://shipreadiness.axionventures.com.au/teardowns/zetto/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%235eead4' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/styles.css">
 <script type="application/ld+json">
@@ -17,7 +17,7 @@
   "@context": "https://schema.org",
   "@type": "Article",
   "headline": "We scanned our own app. It scored 19 out of 100.",
-  "description": "A Slopcheck teardown of Axion-AU/zetto: no test files in 1,642 lines of TypeScript, two defensible type escapes, and a deploy pipeline that never runs the type checker.",
+  "description": "A Ship Readiness teardown of Axion-AU/zetto: no test files in 1,642 lines of TypeScript, two defensible type escapes, and a deploy pipeline that never runs the type checker.",
   "datePublished": "2026-12-05",
   "dateModified": "2026-12-05",
   "author": {
@@ -27,12 +27,12 @@
   },
   "publisher": {
     "@type": "Organization",
-    "name": "Slopcheck",
-    "url": "https://slopcheck.axionventures.com.au/"
+    "name": "Ship Readiness",
+    "url": "https://shipreadiness.axionventures.com.au/"
   },
   "mainEntityOfPage": {
     "@type": "WebPage",
-    "@id": "https://slopcheck.axionventures.com.au/teardowns/zetto/"
+    "@id": "https://shipreadiness.axionventures.com.au/teardowns/zetto/"
   },
   "about": {
     "@type": "SoftwareSourceCode",
@@ -51,9 +51,9 @@
 
 <header class="site">
   <div class="wrap site-inner">
-    <a class="brand" href="/" aria-label="Slopcheck home">
+    <a class="brand" href="/" aria-label="Ship Readiness home">
       <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 24l6-16 5 11 6-11"></path></svg>
-      <span>Slopcheck</span>
+      <span>Ship Readiness</span>
     </a>
     <nav aria-label="Main">
       <a href="/#how">What it reads</a>
@@ -113,7 +113,7 @@
     <p>Call it two days to go from 19 to 3. But 19 is not the number that matters here. Zero test files is.</p>
 
     <p>The same analysis runs on every pull request as a free GitHub Action:
-    <a href="https://github.com/Axion-AU/slopcheck-action">Axion-AU/slopcheck-action</a>. It comments the score and the findings, updates its own comment, and only fails the build if you set a threshold. If you want the same read on your own repository, <a href="/check/">run the free scan</a>; it takes about a minute and stores nothing.</p>
+    <a href="https://github.com/Axion-AU/shipreadiness-action">Axion-AU/shipreadiness-action</a>. It comments the score and the findings, updates its own comment, and only fails the build if you set a threshold. If you want the same read on your own repository, <a href="/check/">run the free scan</a>; it takes about a minute and stores nothing.</p>
   </section>
 
   <section class="block wrap narrow">
@@ -131,7 +131,7 @@
 
 <footer class="site">
   <div class="wrap site-inner">
-    <p>Slopcheck is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
+    <p>Ship Readiness is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
     <p class="muted">Teardowns scan public repositories. We start with our own. The free scan runs in your browser; the paid report is generated automatically and the human review is done by a person.</p>
   </div>
 </footer>

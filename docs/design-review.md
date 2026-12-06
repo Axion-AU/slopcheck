@@ -79,7 +79,7 @@ summary (`app.js:288-292`) has no counts and no repo name.
 
 **Hero.** Eyebrow: *"Free scan of a public repo · no signup"*. H1: *"You have
 inherited someone else's codebase. Find out what it will cost to own."* Lede:
-*"Paste a public GitHub repo and Slopcheck reads it for what makes code expensive
+*"Paste a public GitHub repo and Ship Readiness reads it for what makes code expensive
 to own: no tests, type checks switched off, credentials in the tree. Every finding
 names the file, says what was checked, and states what it cannot prove — so you
 can forward it without translating it."*

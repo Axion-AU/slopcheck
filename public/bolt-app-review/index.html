@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bolt app review: checking a Bolt export before handover | Slopcheck</title>
+<title>Bolt app review: checking a Bolt export before handover | Ship Readiness</title>
 <meta name="description" content="Taking over a Bolt app? Check what the StackBlitz export committed, where keys live, whether it builds outside the browser and what tests exist.">
-<link rel="canonical" href="https://slopcheck.axionventures.com.au/bolt-app-review/">
+<link rel="canonical" href="https://shipreadiness.axionventures.com.au/bolt-app-review/">
 <meta property="og:title" content="Bolt app review: what to check when you take one over">
 <meta property="og:description" content="Taking over a Bolt app? Check what the StackBlitz export committed, where keys live, whether it builds outside the browser and what tests exist.">
 <meta property="og:type" content="article">
-<meta property="og:url" content="https://slopcheck.axionventures.com.au/bolt-app-review/">
+<meta property="og:url" content="https://shipreadiness.axionventures.com.au/bolt-app-review/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%235eead4' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/styles.css">
 <script type="application/ld+json">
@@ -27,12 +27,12 @@
   },
   "publisher": {
     "@type": "Organization",
-    "name": "Slopcheck",
-    "url": "https://slopcheck.axionventures.com.au/"
+    "name": "Ship Readiness",
+    "url": "https://shipreadiness.axionventures.com.au/"
   },
   "mainEntityOfPage": {
     "@type": "WebPage",
-    "@id": "https://slopcheck.axionventures.com.au/bolt-app-review/"
+    "@id": "https://shipreadiness.axionventures.com.au/bolt-app-review/"
   },
   "inLanguage": "en-AU"
 }
@@ -47,7 +47,7 @@
       "name": "Can Bolt projects be exported to GitHub?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. Bolt can export to a GitHub repository, which is what makes a repository scan possible. Private repositories must be made public or copied before Slopcheck can read them."
+        "text": "Yes. Bolt can export to a GitHub repository, which is what makes a repository scan possible. Private repositories must be made public or copied before Ship Readiness can read them."
       }
     },
     {
@@ -60,7 +60,7 @@
     },
     {
       "@type": "Question",
-      "name": "Is Slopcheck a full code review of a Bolt app?",
+      "name": "Is Ship Readiness a full code review of a Bolt app?",
       "acceptedAnswer": {
         "@type": "Answer",
         "text": "No. It is a heuristic scan of up to 40 sampled files. It reports structural risk signals and their evidence, not correctness, security or architecture."
@@ -77,9 +77,9 @@
 
 <header class="site">
   <div class="wrap site-inner">
-    <a class="brand" href="/" aria-label="Slopcheck home">
+    <a class="brand" href="/" aria-label="Ship Readiness home">
       <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 24l6-16 5 11 6-11"></path></svg>
-      <span>Slopcheck</span>
+      <span>Ship Readiness</span>
     </a>
     <nav aria-label="Main">
       <a href="/#how">What it reads</a>
@@ -117,7 +117,7 @@
 <p>The repository will not tell you who owns the hosting, database or domain, or whether the deployment is reproducible. Ask for the runbook and the list of accounts. If the app depends on a service configured only through a dashboard, document it before you change anything.</p>
 
 <h2>What the scan covers</h2>
-<p>Slopcheck reads a public GitHub repository and reports the structural findings above: missing tests, type suppressions, committed secrets, lockfile problems, committed build output, unsafe HTML sinks and oversized files. It samples at most 40 files, 80 KB each and 600 KB in total, from the default branch, and every finding names its evidence.</p>
+<p>Ship Readiness reads a public GitHub repository and reports the structural findings above: missing tests, type suppressions, committed secrets, lockfile problems, committed build output, unsafe HTML sinks and oversized files. It samples at most 40 files, 80 KB each and 600 KB in total, from the default branch, and every finding names its evidence.</p>
 <p>It is a heuristic scan, not a security audit and not a code review. It does not run the app, test authentication, scan dependencies or read git history. It will not tell you whether the generated logic is correct &mdash; only whether the repository shows the habits that make correcting it expensive.</p>
 <p>Run it before you quote. A minute spent on the export is cheaper than discovering the missing lockfile in week two.</p>
   </section>
@@ -127,14 +127,14 @@
     <div class="faq">
       <article>
         <h3>Can Bolt projects be exported to GitHub?</h3>
-        <p>Yes. Bolt can export to a GitHub repository, which is what makes a repository scan possible. Private repositories must be made public or copied before Slopcheck can read them.</p>
+        <p>Yes. Bolt can export to a GitHub repository, which is what makes a repository scan possible. Private repositories must be made public or copied before Ship Readiness can read them.</p>
       </article>
       <article>
         <h3>What usually goes wrong in a Bolt export?</h3>
         <p>Committed environment files, keys used in client code, absent tests and a build that only works in the original sandbox. All of these are visible in the repository.</p>
       </article>
       <article>
-        <h3>Is Slopcheck a full code review of a Bolt app?</h3>
+        <h3>Is Ship Readiness a full code review of a Bolt app?</h3>
         <p>No. It is a heuristic scan of up to 40 sampled files. It reports structural risk signals and their evidence, not correctness, security or architecture.</p>
       </article>
     </div>
@@ -142,7 +142,7 @@
     <div class="related">
       <h2>Keep reading</h2>
       <ul>
-        <li><a href="/">Slopcheck home and scanner</a></li>
+        <li><a href="/">Ship Readiness home and scanner</a></li>
         <li><a href="/lovable-app-review/">Reviewing a Lovable app</a></li>
         <li><a href="/vibe-coding-risks/">Vibe coding risks that survive the demo</a></li>
       </ul>
@@ -152,7 +152,7 @@
 
 <footer class="site">
   <div class="wrap site-inner">
-    <p>Slopcheck is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
+    <p>Ship Readiness is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
     <p class="muted">The free scan runs in your browser. The paid report is generated automatically; the human review is done by a person.</p>
   </div>
 </footer>

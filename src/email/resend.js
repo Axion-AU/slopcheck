@@ -5,7 +5,7 @@
  */
 
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
-export const DEFAULT_FROM = "Slopcheck <reports@mail.axionventures.com.au>";
+export const DEFAULT_FROM = "Ship Readiness <reports@mail.axionventures.com.au>";
 export const REPLY_TO = "reports@axionventures.com.au";
 
 export class EmailError extends Error {
@@ -110,13 +110,13 @@ function paragraph(text) {
 function htmlShell(title, bodyHtml) {
   return `<!doctype html><html><body style="margin:0;padding:28px;background:#f4f6f8">
   <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e7ec;border-radius:10px;padding:28px">
-    <div style="font:600 11px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;color:#0f6f63;margin-bottom:18px">SLOPCHECK</div>
+    <div style="font:600 11px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;color:#0f6f63;margin-bottom:18px">SHIP READINESS</div>
     <h1 style="margin:0 0 16px;font:600 21px/1.3 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0b1015">${escapeHtml(
       title
     )}</h1>
     ${bodyHtml}
     <p style="margin:22px 0 0;padding-top:16px;border-top:1px solid #e6ebef;font:12px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#6b7785">
-      Slopcheck is a heuristic review of source text. It is not a security audit, a penetration test, or professional advice.
+      Ship Readiness is a heuristic review of source text. It is not a security audit, a penetration test, or professional advice.
     </p>
   </div>
 </body></html>`;
@@ -125,7 +125,7 @@ function htmlShell(title, bodyHtml) {
 /** The delivery email: PDF attached and a signed link as a fallback. */
 export function buildReportEmail(report, { link, linkExpiresOn }) {
   const { repository } = report.meta;
-  const subject = `Your Slopcheck report for ${repository}`;
+  const subject = `Your Ship Readiness report for ${repository}`;
 
   const text = [
     `Your report for ${repository} is attached as a PDF.`,
@@ -187,7 +187,7 @@ export function buildReportEmail(report, { link, linkExpiresOn }) {
 
 /** Sent when the report could not be built. Says what happens about the money. */
 export function buildFailureEmail({ repository, orderId, reason, refunded, refundNote }) {
-  const subject = `We could not build your Slopcheck report for ${repository}`;
+  const subject = `We could not build your Ship Readiness report for ${repository}`;
   const money = refunded
     ? "The payment has been refunded in full to the card you paid with. Your bank usually shows it within five business days."
     : "The payment has been marked for refund and is returned in full. " +

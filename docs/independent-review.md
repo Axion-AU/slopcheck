@@ -1,4 +1,4 @@
-# Independent review: Slopcheck v2
+# Independent review: Ship Readiness v2
 
 **Reviewer scope:** read `docs/architecture.md`, `docs/user-journey.md`,
 `src/analysis.js`, `test/analysis.test.js`, `public/app.js`, `public/index.html`,

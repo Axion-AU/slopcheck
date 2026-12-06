@@ -3,7 +3,7 @@
 ## Constraints
 
 - Static hosting on a Cloudflare Worker with static assets, custom domain
-  `slopcheck.axionventures.com.au`, HTTPS enforced.
+  `shipreadiness.axionventures.com.au`, HTTPS enforced.
 - No backend, no account, no data retention. All scanning happens in the
   browser against GitHub's public API.
 - The analysis logic must be plain JavaScript that runs unchanged in a browser
