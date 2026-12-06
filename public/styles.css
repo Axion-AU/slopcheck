@@ -599,6 +599,20 @@ h1 {
 .btn.ghost { background: var(--surface); color: var(--ink); border: 1px solid var(--rule-strong); }
 .btn.ghost:hover { border-color: var(--accent); background: var(--surface-2); color: var(--ink); }
 .fine { font-size: 0.8125rem; color: var(--muted); margin: 0.65rem 0 0; }
+.header-cta { padding: 0.5rem 0.9rem; font-size: 0.82rem; white-space: nowrap; }
+.lead-form { display: grid; gap: 0.9rem; max-width: 34rem; margin: 1.4rem 0 0; }
+.lead-form label { display: grid; gap: 0.35rem; font-size: 0.9rem; color: var(--muted); }
+.lead-form input, .lead-form textarea {
+  width: 100%; background: var(--surface); border: 1px solid var(--rule);
+  border-radius: 8px; padding: 0.65rem 0.75rem; color: var(--ink);
+  font: inherit; font-size: 0.95rem;
+}
+.lead-form input:focus, .lead-form textarea:focus { border-color: var(--accent); }
+.lead-form .btn { margin-top: 0.2rem; }
+.ok { color: var(--ok); font-weight: 650; }
+@media (max-width: 620px) {
+  .header-cta { padding: 0.45rem 0.7rem; font-size: 0.78rem; }
+}
 
 /* CI snippet */
 .snippet-box { position: relative; max-width: 44rem; }
@@ -923,3 +937,59 @@ footer.site {
   padding: 0.5rem 0.7rem; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--surface);
 }
 
+/* findings data table */
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.94rem;
+  min-width: 42rem;
+}
+.data-table caption {
+  caption-side: top;
+  text-align: left;
+  padding: 1rem 1.2rem 0.4rem;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.data-table th,
+.data-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.8rem 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+.data-table thead th {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--surface-2);
+}
+.data-table tbody th {
+  color: var(--ink);
+  font-weight: 650;
+  min-width: 12rem;
+}
+.data-table tbody th a { color: var(--ink); text-underline-offset: 3px; }
+.data-table tbody th a:hover { color: var(--accent); }
+.data-table td { color: var(--body); }
+.data-table td:first-child {
+  font-family: var(--mono);
+  color: var(--muted);
+  width: 4rem;
+}
+.data-table td:nth-child(3) {
+  font-family: var(--mono);
+  white-space: nowrap;
+  color: var(--muted);
+}
+.data-table tbody tr:last-child th,
+.data-table tbody tr:last-child td { border-bottom: 0; }

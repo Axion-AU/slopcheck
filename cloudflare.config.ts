@@ -63,12 +63,11 @@ export default defineConfig(({ mode }) => {
         compatibilityDate: "2026-12-01",
         compatibilityFlags: ["nodejs_compat"],
         entrypoint: "./src/worker.js",
-        observability: { enabled: true },
         triggers: [triggers.scheduled({ schedule: "* * * * *" })],
         env: {
           ...sharedVars,
           REPORT_BUCKET: bindings.r2({ name: "slopcheck-reports" }),
-          PUBLIC_BASE_URL: bindings.text("https://slopcheck.axionventures.com.au"),
+          PUBLIC_BASE_URL: bindings.text("https://slopcheck-hooks.finneh.workers.dev"),
           DELIVERY_DELAY_MIN_MINUTES: bindings.text("30"),
           DELIVERY_DELAY_MAX_MINUTES: bindings.text("90"),
           CHECKOUT_LIVEMODE: bindings.text("true"),

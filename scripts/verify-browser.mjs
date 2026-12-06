@@ -395,6 +395,26 @@ async function main() {
       }
     }
 
+    // Findings pages use their own editorial navigation, so check them for
+    // load and layout without comparing them to the shared site shell.
+    await setViewport(1440, 900, false);
+    for (const route of ["/findings/", "/findings/no-tests/"]) {
+      await navigate(route);
+      const info = await evalJs(`(() => ({
+        title: document.title,
+        sections: document.querySelectorAll('main section').length,
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        removedLinks: [...document.querySelectorAll('a[href]')].filter(a =>
+          /^\\/(?:check|care|teardowns|vibe-coding-risks|ai-code-review|technical-due-diligence)(?:\\/|$)/.test(a.getAttribute('href'))
+        ).length,
+      }))()`);
+      assert.ok(info.title.length > 0, `${route} has a title`);
+      assert.ok(info.sections >= 3, `${route} renders editorial sections`);
+      assert.ok(info.overflow <= 1, `${route} has no horizontal overflow`);
+      assert.equal(info.removedLinks, 0, `${route} has no links to removed pages`);
+      if (route === "/findings/") await saveShot("findings-desktop.png");
+    }
+
     // 2. Interactive scanner journey at Desktop 1440x900
     await setViewport(1440, 900, false);
     await navigate("/");

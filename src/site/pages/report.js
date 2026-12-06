@@ -2,8 +2,9 @@ import { renderPage, STRIPE_URL, CHECKOUT_ENABLED } from "../layout.js";
 
 export function renderReportPage() {
   const checkout = CHECKOUT_ENABLED
-    ? `<a id="precheck-checkout-link" data-base-href="${STRIPE_URL}" class="btn" href="${STRIPE_URL}">Proceed to A$79 checkout (supports promo codes)</a>`
+    ? `<a id="precheck-checkout-link" data-base-href="${STRIPE_URL}" class="btn" href="${STRIPE_URL}" data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"purchase-page"}' data-checkout-rail="stripe" data-funnel-price>Proceed to A$79 checkout (supports promo codes)</a>`
     : `<p id="precheck-checkout-link">Checkout is paused while we verify delivery.</p>`;
+  const invoiceLink = `<a class="btn ghost" href="/#invoice" data-funnel="lead_form_viewed">Request an invoice instead</a>`;
 
   return renderPage({
     title: "SlopCheck A$79 system assessment and product tiers | SlopCheck",
@@ -67,7 +68,8 @@ export function renderReportPage() {
         <h2>SlopCheck A$79 Comprehensive Assessment</h2>
         <p>One-off A$79.00 AUD (inc GST; Stripe promotion codes accepted at checkout). Stripe sends your payment receipt immediately while the containerised assessment runs on isolated infrastructure, and one SlopCheck email with your consolidated PDF, Wave 1 to 3 Markdown backlog, and JSON evidence arrives within 30 to 90 minutes.</p>
         ${checkout}
-        <p class="fine" style="margin-top:0.75rem;"><a href="/terms/">Terms of sale, privacy &amp; automatic refund policy</a></p>
+        <p class="cta-row" style="margin-top:0.75rem;">${invoiceLink}</p>
+        <p class="fine"><a href="/terms/">Terms of sale, privacy &amp; refund policy</a></p>
       </section>
 
       <section class="block wrap">

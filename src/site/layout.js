@@ -67,6 +67,10 @@ function renderHeader(activeNav) {
     <nav aria-label="Main">
       ${links}
     </nav>
+    <a class="btn header-cta" href="${STRIPE_URL}"
+       data-funnel="upgrade_intent"
+       data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"header"}'
+       data-funnel-price${CHECKOUT_ENABLED ? ' data-checkout-rail="stripe"' : ''}>Fix report (A$79)</a>
   </div>
 </header>`;
 }
@@ -120,6 +124,12 @@ export function renderPage({
     .map((s) => `<script type="module" src="${esc(s)}"></script>`)
     .join("\n");
 
+  // Privacy-safe funnel instrumentation: no repository names, emails or source
+  // content leave the browser. The collector honours Do Not Track in analytics.js.
+  const funnelTags = `<script async src="https://analytics.axionventures.com.au/script.js" data-website-id="7694f18a-7ce0-4b5e-afba-05d35c75e499"></script>
+<script defer src="/analytics.js"></script>
+<script defer src="/instrument-scan.js"></script>`;
+
   return `<!DOCTYPE html>
 <html lang="en-AU">
 <head>
@@ -133,6 +143,7 @@ ${robots ? `<meta name="robots" content="${esc(robots)}">\n` : ""}${canonicalPat
 <meta property="og:url" content="${esc(canonicalUrl)}">
 <link rel="icon" href="${FAVICON_URI}">
 <link rel="stylesheet" href="/styles.css">
+${funnelTags}
 ${jsonLdTags}
 </head>
 <body>

@@ -2,6 +2,11 @@
 
 Applied across Slopcheck on 2026-12-05 using `.agents/product-marketing.md` and the marketing skills (`seo-audit`, `ai-seo`, `schema`, `pricing`, `offers`, `cro`, `free-tools`).
 
+Historical record. The seven SEO intent pages and `/teardowns/` described below
+were removed in `700aa55` under `docs/editorial-standards.md` and return HTTP 410
+after reconciliation. Read this audit as the state at the date above, not as the
+current site architecture.
+
 ## 1. Technical and On-Page SEO Audit (`seo-audit` + `schema`)
 
 | Check | Before | After |

@@ -1,5 +1,11 @@
 import { renderPage, SITE_URL, STRIPE_URL, CHECKOUT_ENABLED } from "../layout.js";
 
+// Funnel attributes only describe the click; no repository or buyer data is
+// included. A checkout-started event is emitted only when checkout is enabled.
+function upgradeFunnel(sourceCta) {
+  return `data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"${sourceCta}"}' data-funnel-price${CHECKOUT_ENABLED ? ' data-checkout-rail="stripe"' : ''}`;
+}
+
 const HOME_SCHEMA = {
   "@context": "https://schema.org",
   "@graph": [
@@ -63,7 +69,7 @@ export function renderHomePage() {
       <button type="button" class="source-tab" data-source-mode="zip" aria-pressed="false">Local ZIP archive (private stays in browser)</button>
     </div>
 
-    <form id="scan-form" class="scanbar" autocomplete="off" novalidate>
+    <form id="scan-form" class="scanbar" autocomplete="off" novalidate data-funnel-scan-form>
       <div id="source-panel-github" class="source-panel">
         <label class="sr-only" for="repo-input">Public GitHub repository</label>
         <span class="prefix" aria-hidden="true">github.com/</span>
@@ -112,7 +118,8 @@ export function renderHomePage() {
     </noscript>
   </section>
 
-  <section id="result" class="result wrap" hidden aria-labelledby="result-heading">
+  <section id="result" class="result wrap" hidden aria-labelledby="result-heading"
+           data-funnel-result data-score="" data-grade="" data-findings="">
     <h2 id="result-heading" class="sr-only" tabindex="-1">Assessment result</h2>
 
     <div class="verdict-banner" id="scorecard">
@@ -174,8 +181,9 @@ export function renderHomePage() {
         <p id="result-cta-detail">The automated A$79 assessment runs containerised Gitleaks, OSV-Scanner CVEs, Opengrep SAST, TypeScript Compiler AST, dependency-cruiser, Impeccable CLI, and Vale across up to 1,500–2,500 files, then emails a consolidated PDF report and Wave 1 to 3 Markdown backlog.</p>
       </div>
       <div class="result-cta-actions">
-        <a class="btn" href="${STRIPE_URL}">Upgrade to A$79 assessment</a>
+        <a class="btn" href="${STRIPE_URL}" ${upgradeFunnel('result-panel')}>Upgrade to A$79 assessment</a>
         <a class="btn ghost" href="/report/#precheck">Multi-repo / ZIP check</a>
+        <a class="btn ghost" href="#invoice" data-funnel="lead_form_viewed">No card? Request an invoice</a>
         <button type="button" id="copy-repo-url-btn" class="btn-secondary">Copy repo URL</button>
         <a class="btn ghost" href="/sample-report/">Sample output</a>
       </div>
@@ -251,14 +259,40 @@ export function renderHomePage() {
           <li>Stripe payment receipt immediately, report email in 30 to 90 minutes, private source wiped immediately, full automatic refund on unreadable repos</li>
         </ul>
         <div class="offer-actions">
-          <a class="btn" href="${STRIPE_URL}">Buy the report (A$79)</a>
+          <a class="btn" href="${STRIPE_URL}" ${upgradeFunnel('intent-page')}>Buy the report (A$79)</a>
           <a class="btn ghost" href="/report/#precheck">Check multiple repos / ZIPs</a>
+          <a class="btn ghost" href="#invoice" data-funnel="lead_form_viewed">Request an invoice</a>
         </div>
         <p class="fine">
           Refunded in full automatically if the repository cannot be read; 14-day refund if not delivered as described (<a href="/terms/">terms</a>, <a href="/methodology/">methodology</a>).
         </p>
       </article>
     </div>
+  </section>
+
+  <section id="invoice" class="block wrap narrow">
+    <h2>Request the A$79 report by invoice</h2>
+    <p>
+      Send the repository and the email address to use. We will reply with an
+      invoice and the delivery details. Nothing is charged here, and Stripe
+      sends the payment receipt once the invoice is paid.
+    </p>
+    <form id="leadForm" class="lead-form" action="mailto:reports@axionventures.com.au"
+          method="post" enctype="text/plain"
+          data-funnel-submit="lead_email_submitted"
+          data-funnel-props='{"rail":"invoice"}'>
+      <label>Repository URL or owner/repo
+        <input name="repo" type="text" required autocomplete="off" placeholder="owner/repo"></label>
+      <label>Email for the invoice
+        <input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label>
+      <label>Anything to know? (optional)
+        <textarea name="note" rows="2"></textarea></label>
+      <button type="submit" class="btn">Request an invoice</button>
+    </form>
+    <p class="fine">
+      If your email app does not open, write to
+      <a href="mailto:reports@axionventures.com.au">reports@axionventures.com.au</a>.
+    </p>
   </section>
 
   <section class="block wrap">

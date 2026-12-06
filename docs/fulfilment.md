@@ -2,10 +2,42 @@
 
 The A$79 report is produced and delivered without a person in the loop. This
 document is the operator's view: what is bound, how to run it locally, and what
-is still missing before money can be taken.
+still needs a human before the live funnel is complete.
 
 The commercial design is in `commercial-model.md`. This file describes the
 implementation that exists in the repository today.
+
+## Live deployment
+
+The paid paths run on the fulfilment Worker at
+`https://slopcheck-hooks.finneh.workers.dev`. The public site runs on
+`https://slopcheck.axionventures.com.au`.
+
+| Host | Purpose | Stripe webhook secret | Resend | R2 + durable store |
+|---|---|---|---|---|
+| `slopcheck-hooks.finneh.workers.dev` | The sole registered Stripe webhook and fulfilment Worker | yes | yes | yes |
+| `slopcheck.axionventures.com.au` | Public site and non-payment routes; no Stripe webhook secret | no | yes | yes |
+
+The registered `checkout.session.completed` destination is the **hooks** host:
+`https://slopcheck-hooks.finneh.workers.dev/webhook/stripe`. Confirmed by Ethan on
+6 December 2026. Keep exactly one registered production endpoint. The public `slopcheck`
+Worker serves the site and does not hold `STRIPE_WEBHOOK_SECRET`; its health response
+therefore correctly reports `stripeWebhookSecret:false`. Assess payment readiness on the
+hooks Worker, not on the site host.
+
+The hooks and public Workers use different `REPORT_SIGNING_KEY` values. The hooks Worker must
+therefore generate report links on its own `workers.dev` host. Do not change its
+`PUBLIC_BASE_URL` to the branded site unless both Workers are deliberately moved to the same
+signing key and existing links have been considered. A short-lived synthetic-order probe verified
+this boundary: the public Worker accepted its own signature; the hooks Worker rejected it.
+
+The webhook handler reads the repository and buyer email directly from the checkout session
+object in the event payload (`readSession()` in `src/fulfilment.js`); it does not call Stripe
+to fetch the session. Delivery failures call `refundPayment()` when a restricted
+`STRIPE_SECRET_KEY` is configured; without it the order is marked `refund_pending` for manual
+refund. The key is optional and, if set, must be restricted to Refunds: Write. Stripe sends the
+payment and refund receipts; SlopCheck sends only the delivery and failure emails
+(`src/email/resend.js`). No accounting copy or order-confirmation email is sent.
 
 ## The path
 
@@ -16,7 +48,8 @@ Stripe Payment Link (A$79 AUD, repo URL as a custom field)
   -> analysis + inventory + plan     src/fulfilment.js
   -> PDF rendered in the Worker      src/report/render.js, no external service
   -> R2 object + signed 7 day link   reports/{orderId}.pdf
-  -> Resend email with the PDF attached and the link
+  -> cron dispatch after 30-90 minutes
+  -> one Resend email with PDF + Markdown attached and signed links
 ```
 
 A failure at any step after payment emails the buyer with the reason, attempts a
@@ -33,13 +66,22 @@ repository or in `wrangler.jsonc`.
 |---|---|---|---|
 | `STRIPE_WEBHOOK_SECRET` | secret | yes | Verifies `Stripe-Signature` (HMAC-SHA256, constant-time compare) |
 | `RESEND_API_KEY` | secret | yes | Sends the report and failure emails |
-| `STRIPE_SECRET_KEY` | secret | no | Issues the automatic refund on failure. Without it the order is marked refundable and refunded manually |
+| `STRIPE_SECRET_KEY` | secret | no | Optional restricted key (Refunds: Write) used by `refundPayment()` after a failed delivery. Without it the order is marked `refund_pending` for manual refund |
 | `REPORT_SIGNING_KEY` | secret | recommended | Signs the download links. Falls back to `STRIPE_WEBHOOK_SECRET` |
 | `GITHUB_TOKEN` | secret | recommended | Downloads the tarball at 5,000 req/hour instead of 60/hour anonymously |
 | `REPORT_BUCKET` | R2 binding | yes | Stores the PDF and the order record |
 | `ORDERS` | KV binding | no | Cheaper storage for the small order and event records; the PDF always goes to R2 |
-| `PUBLIC_BASE_URL` | var | yes | Base URL for signed links (`https://slopcheck.axionventures.com.au`) |
-| `OPS_EMAIL` | var | no | Receives one accounting copy per delivered order |
+| `PUBLIC_BASE_URL` | var | yes | Base URL for signed links. On `slopcheck-hooks` this is its own `workers.dev` origin so links are served by the Worker holding the matching signing key |
+| `ANALYSIS_MODE`, `DELIVERY_DELAY_MIN_MINUTES`, `DELIVERY_DELAY_MAX_MINUTES`, `CHECKOUT_LIVEMODE`, `SLOPCHECK_PAYMENT_LINK_ID` | vars | yes on the public Worker | Async queue, 30–90 minute delivery window and checkout attribution guard |
+| `LEADS`, `UMAMI_URL`, `UMAMI_WEBSITE_ID` | binding / vars | no | No-card invoice rail and server-side funnel events; no personal data in events |
+
+### Minimum Stripe API permissions
+
+- **Sandbox catalogue provisioning (one-time):** Products: **Write**, Prices: **Write**, Payment Links: **Write**. Stripe grants read access with write; no separate read grants are needed. Keep this `rk_test_` key out of both Workers and remove it from the intake vault after provisioning. Webhook registration is already handled in the Dashboard, so the provisioner does not need Webhook Endpoints access.
+- **Sandbox fulfilment:** no Stripe API key permission is needed. The Worker trusts only a signed test webhook and reads the Checkout Session fields included in that event. `STRIPE_WEBHOOK_SECRET` is a per-endpoint signing secret, not an API key. If automated sandbox refunds are later enabled, add a separate test RAK with Refunds: **Write** only.
+- **Production fulfilment:** no Stripe API key permission is needed for delivery; only the webhook signing secret on `slopcheck-hooks`. If automated refunds are enabled, add a separate live restricted API key with Refunds: **Write** only, stored on `slopcheck-hooks`; do not grant it to the public site Worker. The live product, price and Payment Link already exist, so no production catalogue-provisioning key is needed now.
+
+No key used by a Worker needs Customers, Charges, PaymentIntents, Payouts, Balance, Account, or Webhook Endpoints permissions for this flow. Stripe API keys and webhook signing secrets are separate credentials and must never be committed to the repository.
 
 Create the bucket once:
 
@@ -116,42 +158,35 @@ GITHUB_TOKEN=github_pat_...
 
 ## Deploy
 
-Deploying adds a Worker entry point that also serves the static site. The site
-itself is unchanged — routes that are not `/webhook/*`, `/report/*` or `/health`
-are served by the `ASSETS` binding exactly as before — but the deploy has not
-been performed because the bindings above do not exist yet.
+There are two Workers built from the same entry point, with separate configs and responsibilities:
+
+- `slopcheck` (`wrangler.jsonc`) owns `slopcheck.axionventures.com.au`, serves the public site and non-payment routes, and has no Stripe webhook signing secret.
+- `slopcheck-hooks` (`wrangler.hooks.jsonc`) is the only registered Stripe webhook receiver. It has no custom domain or site assets; it uses the shared `slopcheck-reports` R2 bucket and its own `workers.dev` URL for signed report links.
+
+The cron trigger and the 30–90 minute delivery-window vars live on the public `slopcheck` Worker. Both Workers share the R2 bucket, so due deliveries queued by the hooks Worker are dispatched by the public Worker's scheduled handler. `cloudflare.config.ts` mirrors this topology for the alternative `cf` CLI tooling; its hooks mode uses the same `workers.dev` signing origin.
+
+The checked-in `wrangler.hooks.jsonc` is the source of truth for the hooks Worker. It must keep **no `routes` block**, `nodejs_compat`, and no new observability settings. Deploy from the project root with:
 
 ```
-npx wrangler r2 bucket create slopcheck-reports
-npx wrangler secret put STRIPE_WEBHOOK_SECRET
-npx wrangler secret put RESEND_API_KEY
-npx wrangler secret put STRIPE_SECRET_KEY
-npx wrangler secret put REPORT_SIGNING_KEY
-npx wrangler secret put GITHUB_TOKEN
-npx wrangler deploy
+npx wrangler deploy --config wrangler.hooks.jsonc
 ```
 
-After deploying, check `https://slopcheck.axionventures.com.au/health` — every
-configured flag should read `true` before the Payment Link is switched on.
+Set runtime secrets on `slopcheck-hooks` only: `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`, and `REPORT_SIGNING_KEY`. `STRIPE_SECRET_KEY` is optional; if automated refunds are enabled, give the hooks Worker a restricted key with only Refunds: Write. Do not copy the webhook or API key to the public `slopcheck` Worker.
 
-## Still needs the founder
+After deployment, fetch `https://slopcheck-hooks.finneh.workers.dev/health`. Require `stripeWebhookSecret`, `resendApiKey`, `reportBucket`, `signingKey`, and `storeDurable` to be `true`. `stripeSecretKey:false` is expected while refunds are manual. On the canonical public host, `stripeWebhookSecret:false` is expected by design.
 
-These are the three items in `commercial-model.md` that code cannot supply:
+## Current offer state
 
-1. **A Stripe account for Axion Ventures**, the A$79 Payment Link, and the
-   webhook endpoint registered against `https://slopcheck.axionventures.com.au/webhook/stripe`.
-2. **Consumer terms**: refund policy, GST treatment, and the statement that the
-   report is a heuristic review and not a security audit or professional advice.
-   The report body already carries that boundary on every copy.
-3. **A verified sending identity** for `mail.axionventures.com.au` in Resend.
-   Until the domain is verified, Resend rejects the send and the order fails
-   into the refund path.
+The A$79 checkout remains paused in the live page: `/report/` says "Checkout is paused while we verify delivery", and neither `/` nor `/report/` exposes a `buy.stripe.com` link. The product is marked `OutOfStock`. This was checked against both live URLs on 6 December 2026; no live payment was initiated.
 
-Until all three exist, the page must not accept money.
+The Resend API currently reports `mail.axionventures.com.au` as `verified` (checked 6 December 2026). The remaining external gate is Stripe's live account verification and charge/payout readiness. Re-enable the checkout only after that state is verified from Stripe and a sandbox webhook-to-email test passes. Do not use a live payment to test fulfilment.
+
+The delivery path is wired to the dedicated hooks Worker. `STRIPE_SECRET_KEY` is optional: with a restricted key a failed delivery is refunded automatically; without it the order is marked `refund_pending` for manual action. Stripe sends the receipt and refund receipt in both cases.
 
 ## Tests
 
-`npm test` runs 79 tests. The ones that matter for this path:
+`npm test` runs the full unit and integration suite (run `npm run build` first so
+`public/analysis.js` exists). The ones that matter for this path:
 
 - `test/signature.test.js` — signature accept/reject: wrong secret, tampered
   body, stale and future timestamps, missing header, v0-only header, missing

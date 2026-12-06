@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "slopcheck-hooks",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "r2_buckets": [
+    {
+      "binding": "REPORT_BUCKET",
+      "bucket_name": "slopcheck-reports"
+    }
+  ],
+  "vars": {
+    "PUBLIC_BASE_URL": "https://slopcheck-hooks.finneh.workers.dev",
+    "OPS_EMAIL": "mail@finneh.xyz"
+  }
+}

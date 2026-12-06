@@ -12,12 +12,42 @@
     "directory": "./public",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/webhook/*", "/report/*", "/internal/*", "/health"]
+    "run_worker_first": [
+      "/webhook/*",
+      "/report/*",
+      "/internal/*",
+      "/api/*",
+      "/health",
+      "/teardowns",
+      "/teardowns/*",
+      "/care",
+      "/care/*",
+      "/check",
+      "/check/*",
+      "/ai-code-review",
+      "/ai-code-review/*",
+      "/technical-due-diligence",
+      "/technical-due-diligence/*",
+      "/vibe-coding-risks",
+      "/vibe-coding-risks/*",
+      "/nextjs-code-review",
+      "/nextjs-code-review/*",
+      "/lovable-app-review",
+      "/lovable-app-review/*",
+      "/bolt-app-review",
+      "/bolt-app-review/*"
+    ]
   },
   "r2_buckets": [
     {
       "binding": "REPORT_BUCKET",
       "bucket_name": "slopcheck-reports"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "LEADS",
+      "id": "826eff56022245bdaf636275f0a15ad1"
     }
   ],
   "vars": {
@@ -26,7 +56,9 @@
     "DELIVERY_DELAY_MIN_MINUTES": "30",
     "DELIVERY_DELAY_MAX_MINUTES": "90",
     "CHECKOUT_LIVEMODE": "true",
-    "SLOPCHECK_PAYMENT_LINK_ID": "plink_1UjBewFT12KWgNTDGCfmmIBQ"
+    "SLOPCHECK_PAYMENT_LINK_ID": "plink_1UjBewFT12KWgNTDGCfmmIBQ",
+    "UMAMI_URL": "https://analytics.axionventures.com.au",
+    "UMAMI_WEBSITE_ID": "7694f18a-7ce0-4b5e-afba-05d35c75e499"
   },
   "routes": [
     {

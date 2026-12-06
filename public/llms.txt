@@ -11,6 +11,8 @@ Machine-readable smoke benchmarks: https://slopcheck.axionventures.com.au/benchm
 GitHub Action: https://slopcheck.axionventures.com.au/ci/
 Pricing (structured Markdown): https://slopcheck.axionventures.com.au/pricing.md
 Terms & privacy: https://slopcheck.axionventures.com.au/terms/
+Findings from the portfolio audit: https://slopcheck.axionventures.com.au/findings/
+No tests in an AI-built codebase: https://slopcheck.axionventures.com.au/findings/no-tests/
 
 ## SlopCheck Free
 
@@ -22,4 +24,24 @@ Terms & privacy: https://slopcheck.axionventures.com.au/terms/
 
 - Assesses a single repository (up to 1,500 files / 8 MB) or a connected multi-repository software system (up to 10 repositories / 2,500 files / 14 MB from GitHub URLs and/or private ZIP intake packages) inside hardened Docker containers.
 - Verifies true project relationships via inference-free semantic and structural matching and detects cross-repository API, dependency, extension contract, and CI parity gaps.
-- Payment receipt is sent immediately by Stripe; SlopCheck delivers one email containing the consolidated PDF report, a Wave 1 to 3 Markdown ticket backlog, and JSON evidence within 30 to 90 minutes (or sends an explanation email plus automatic full refund).
+- Payment receipt is sent immediately by Stripe; SlopCheck delivers one email containing the consolidated PDF report, a Wave 1 to 3 Markdown ticket backlog, and JSON evidence within 30 to 90 minutes (or sends an explanation email and an automatic full refund).
+
+## What it is not
+
+It is a heuristic static scan, not a security audit, penetration test or code review by a person. It does not boot the application, test authentication, probe for vulnerabilities, check licensing or read git history. Static findings are observations at one point in time, each with a stated confidence and limitation. A clean result is not an assurance of safety or fitness for purpose.
+
+## Who it is for
+
+A technical lead or agency principal who has inherited an AI-assisted codebase and needs a fast, checkable read on its structural risk before quoting for maintenance or a rebuild.
+
+## Where to start
+
+- [Run the free browser scanner](https://slopcheck.axionventures.com.au/) — public GitHub repositories and local ZIP archives, with no upload.
+- [Read the methodology and coverage limits](https://slopcheck.axionventures.com.au/methodology/).
+- [What recurred across the audited portfolio](https://slopcheck.axionventures.com.au/findings/) — frequencies, limits and evidence boundaries.
+- [No tests in an AI-built codebase](https://slopcheck.axionventures.com.au/findings/no-tests/) — the most common fault, what it costs and how to fix it.
+- [Prepare a paid multi-repository assessment](https://slopcheck.axionventures.com.au/report/).
+
+## Planned roadmap
+
+SlopCheck Care, Care Pro, Remediate and Deep are planned tiers on the shared ingestion and evidence model. They are not on sale and have no public page in this release.

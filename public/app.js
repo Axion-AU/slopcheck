@@ -247,6 +247,17 @@ function showRenderedOutcome(resultBundle, parsed, meta) {
     shareUrl,
   });
 
+  // Funnel instrumentation reads these from the DOM; no repository names or
+  // source content enter the analytics payload. The v4.1 UI reports verdicts,
+  // so the legacy risk index is only exposed when the engine supplies one.
+  if (result) {
+    const legacyScore = resultBundle?.legacy?.score;
+    result.setAttribute('data-grade', rendered.verdictLabel || '');
+    result.setAttribute('data-findings', String(rendered.findings.length));
+    if (Number.isFinite(legacyScore)) result.setAttribute('data-score', String(Math.round(legacyScore)));
+    else result.removeAttribute('data-score');
+  }
+
   if (!rendered.privateSource) {
     try {
       window.history.replaceState(null, '', shareUrl);

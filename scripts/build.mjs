@@ -52,6 +52,8 @@ const sample = await generateSampleReportHtml();
 
 const sitemapRoutes = [
   ...pages.filter((p) => p.indexable).map((p) => p.route),
+  "/findings/",
+  "/findings/no-tests/",
   "/sample-report/",
   "/pricing.md",
 ];

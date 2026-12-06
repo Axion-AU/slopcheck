@@ -105,6 +105,93 @@ async function readJsonBody(request) {
   }
 }
 
+/**
+ * Umami's collector discards requests whose User-Agent is on its bot list. A
+ * plain "slopcheck-hooks" token is filtered, so the server event would return
+ * 200 and vanish. Send a normal browser User-Agent so these internal events are
+ * stored like any other.
+ */
+const INGEST_USER_AGENT =
+  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+/**
+ * Emit a server-side funnel event into Umami. Optional: with no UMAMI_URL or
+ * website id this is a no-op. It never throws, so it cannot fail a checkout or
+ * a lead request.
+ */
+async function emitServerEvent(env, name, data) {
+  if (!env.UMAMI_URL || !env.UMAMI_WEBSITE_ID) return false;
+  const base = (env.PUBLIC_BASE_URL || "https://slopcheck.axionventures.com.au").replace(/\/+$/, "");
+  let hostname = "slopcheck.axionventures.com.au";
+  try {
+    hostname = new URL(base).hostname;
+  } catch {
+    /* keep the default */
+  }
+  try {
+    const response = await fetch(env.UMAMI_URL.replace(/\/+$/, "") + "/api/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "User-Agent": INGEST_USER_AGENT },
+      body: JSON.stringify({
+        type: "event",
+        payload: { website: env.UMAMI_WEBSITE_ID, name, data, url: base + "/", hostname },
+      }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+function validEmail(value) {
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
+}
+
+function validRepo(value) {
+  return /^[\w.-]+\/[\w.-]+$/.test(value);
+}
+
+/**
+ * No-card invoice request. Validates, rate-limits per IP and stores the lead
+ * in KV. It deliberately sends no email: Stripe owns payment receipts and
+ * SlopCheck's two transactional messages are report delivery and failure.
+ * The mailto form action remains the fallback when this endpoint is unreachable.
+ */
+async function handleLead(request, { env }) {
+  if (request.method !== "POST") {
+    return json({ ok: false, error: "method" }, 405, { Allow: "POST" });
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ ok: false, error: "bad_json" }, 400);
+  }
+
+  const email = String(body.email || "").trim();
+  const repo = String(body.repo || "").trim();
+  const note = String(body.note || "").slice(0, 2000);
+  if (!validEmail(email)) return json({ ok: false, error: "invalid_email" }, 400);
+  if (!validRepo(repo)) return json({ ok: false, error: "invalid_repo" }, 400);
+
+  const store = env.LEADS;
+  if (!store) return json({ ok: false, error: "not_configured" }, 503);
+
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const day = new Date().toISOString().slice(0, 10);
+  const rateKey = `rl:${ip}:${day}`;
+  const count = Number(await store.get(rateKey)) || 0;
+  if (count >= 10) return json({ ok: false, error: "rate_limited" }, 429);
+  await store.put(rateKey, String(count + 1), { expirationTtl: 86400 });
+
+  const id = crypto.randomUUID();
+  const lead = { id, email, repo, note, source: "slopcheck", createdAt: new Date().toISOString() };
+  await store.put(`lead:${id}`, JSON.stringify(lead));
+
+  await emitServerEvent(env, "invoice_request_submitted", { rail: "invoice" });
+  return json({ ok: true, lead_id: id, stored: true, email_sent: false }, 200);
+}
+
 async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
   if (!methodAllowed(request, ["POST"])) {
     return json({ error: "Use POST for the Stripe webhook." }, 405, { Allow: "POST" });
@@ -160,6 +247,20 @@ async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
 
   const work = fulfilment
     .processCheckoutSession(session, { eventId: event.id })
+    .then((result) => {
+      if (result && result.ok === true) {
+        // The only place a sale may be reported. The order reached a successful
+        // terminal state; in async mode the report is delivered later by the
+        // runner/cron path, which does not emit revenue events on retries.
+        return emitServerEvent(env, "purchase_completed", {
+          order_id: result.order.id,
+          price: Math.round((session.amount_total || 0) / 100),
+          currency: String(session.currency || "aud").toUpperCase(),
+          rail: "stripe",
+        }).then(() => result);
+      }
+      return result;
+    })
     .catch((error) => {
       console.error("webhook fulfilment crashed", error && error.message);
       return null;
@@ -315,7 +416,9 @@ function handleHealth(env, store) {
       resendApiKey: !!env.RESEND_API_KEY,
       reportBucket: !!env.REPORT_BUCKET,
       orderKv: !!env.ORDERS,
+      leadKv: !!env.LEADS,
       githubToken: !!env.GITHUB_TOKEN,
+      umami: !!(env.UMAMI_URL && env.UMAMI_WEBSITE_ID),
       signingKey: !!(env.REPORT_SIGNING_KEY || env.STRIPE_WEBHOOK_SECRET),
       runnerAuthToken: !!env.RUNNER_AUTH_TOKEN,
     },
@@ -551,6 +654,10 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
 
     if (path === "/health") {
       return handleHealth(env, store);
+    }
+
+    if (path === "/api/lead") {
+      return handleLead(request, { env });
     }
 
     if (path === "/internal/ops/status") {
