@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "slopcheck-hooks",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  "r2_buckets": [
+    {
+      "binding": "REPORT_BUCKET",
+      "bucket_name": "slopcheck-reports"
+    }
+  ],
+  "vars": {
+    "PUBLIC_BASE_URL": "https://slopcheck.axionventures.com.au",
+    "OPS_EMAIL": "mail@finneh.xyz"
+  }
+}
