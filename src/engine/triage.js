@@ -101,6 +101,7 @@ export function triageAssessment({
   surfaces = null,
   testsSummary = null,
   commitSha = "default-branch",
+  ts = null,
 }) {
   const items = [];
   const seenKeys = new Set();
@@ -133,7 +134,7 @@ export function triageAssessment({
             "Matched inside test, fixture, verification harness, or example/documentation file. Verify non-live; do not rewrite git history.",
         };
       } else {
-        const usageAdj = adjudicateSecretFinding({ item, fileText: files[item.path] });
+        const usageAdj = adjudicateSecretFinding({ item, fileText: files[item.path], ts });
         if (usageAdj.downgrade) {
           item.classification = CLASSIFICATIONS.OBSERVATION;
           item.severity = "low";

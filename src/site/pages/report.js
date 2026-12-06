@@ -24,7 +24,7 @@ export function renderReportPage() {
         </ul>
         <p>The review records the commit it read. It reads up to 1,500 text files and 8 MB of text and explains what it left out. It looks for supported source patterns and checks configuration. It does not run your application.</p>
       </section>
-      <section id="purchase" class="block wrap">
+      <section id="purchase" class="block wrap" data-analytics-price-view data-analytics-props='{"price":79,"currency":"AUD","tier":"full-tree-report","placement":"report-page"}'>
         <h2>A$79 per assessment</h2>
         <p>One payment, including GST. You receive an immediate order confirmation email; the automated assessment runs right away and emails your files within 30 to 90 minutes. Use a public GitHub repository.</p>
         ${checkout}

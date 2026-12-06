@@ -64,10 +64,19 @@ function clearError() {
   input.removeAttribute('aria-invalid');
 }
 
+function errorKind(title) {
+  if (title === 'Enter a repository') return 'invalid_input';
+  if (title === 'Repository is empty') return 'empty_repository';
+  if (title === 'Nothing to sample') return 'nothing_to_sample';
+  if (title === 'Could not read the sampled files') return 'fetch_failed';
+  return 'scan_error';
+}
+
 function showError(title, detail) {
   clearProgress();
   errorBox.replaceChildren();
   errorBox.append(el('strong', null, title));
+  errorBox.dataset.analyticsError = errorKind(title);
   if (detail) errorBox.append(el('p', null, detail));
   errorBox.hidden = false;
   input.setAttribute('aria-invalid', 'true');
