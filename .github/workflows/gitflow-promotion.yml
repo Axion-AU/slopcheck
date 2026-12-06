@@ -16,7 +16,7 @@ permissions:
 jobs:
   gitflow:
     name: Git Flow Promotion
-    uses: Axion-AU/.github/.github/workflows/gitflow-promotion.yml@main
+    uses: Axion-AU/.github/.github/workflows/gitflow-promotion.yml@bfcc6f974ac102e14109f00147b817208d6983fc
     with:
       pr_number: ${{ github.event.pull_request.number }}
       repository: ${{ github.repository }}
