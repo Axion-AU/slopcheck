@@ -10,18 +10,22 @@ implementation that exists in the repository today.
 ## Live deployment
 
 The paid paths run on the fulfilment Worker at
-`https://slopcheck-hooks.finneh.workers.dev`:
+`https://slopcheck-hooks.finneh.workers.dev`. The public site runs on
+`https://slopcheck.axionventures.com.au`.
 
 | Host | Purpose | Stripe webhook secret | Resend | R2 + durable store |
 |---|---|---|---|---|
 | `slopcheck-hooks.finneh.workers.dev` | Fulfilment (webhook, report, health) | yes | yes | yes |
-| `slopcheck.axionventures.com.au` | Public site; also exposes the same routes but without the Stripe/Resend secrets | no | no | yes |
+| `slopcheck.axionventures.com.au` | Public site; also exposes the same routes. Since 6 Dec 2026 it also has the Stripe, Resend and signing secrets | yes | yes | yes |
 
-The Stripe endpoint for `checkout.session.completed` must therefore be
-registered against the **hooks** host:
+The Stripe endpoint for `checkout.session.completed` is confirmed (founder,
+6 Dec 2026) as the **hooks** host:
 `https://slopcheck-hooks.finneh.workers.dev/webhook/stripe`.
-If it is registered against the canonical host, signature verification fails
-with `missing_secret` and no order is delivered or refunded.
+
+Both hosts can now verify signatures: an unsigned `POST /webhook/stripe`
+returns `400 missing_header` on either host. Therefore an unsigned probe can no
+longer tell you which host Stripe calls. The Stripe dashboard is the only source
+for the registered destination.
 
 `STRIPE_SECRET_KEY` is **not** required to deliver an order. The webhook handler
 reads the repository and buyer email directly from the checkout session object
@@ -142,11 +146,11 @@ GITHUB_TOKEN=github_pat_...
 There are two deployments of the same Worker code:
 
 - `slopcheck` owns the custom domain `slopcheck.axionventures.com.au` and serves
-  the public site. It has no Stripe or Resend secrets, so it cannot fulfil an
-  order.
-- `slopcheck-hooks` serves the paid paths and has the webhook secret, Resend key,
-  report bucket, signing key and durable store. This is the host Stripe must
-  call.
+  the public site. Since 6 Dec 2026 it also has the Stripe, Resend and signing
+  secrets, so it can technically verify and fulfil.
+- `slopcheck-hooks` serves the supported paid path and has the webhook secret,
+  Resend key, report bucket, signing key and durable store. This is the host
+  Stripe calls.
 
 Deploy the hooks Worker from a separate Wrangler config: same `main`, `assets`,
 R2 and KV bindings as `wrangler.jsonc`, `"name": "slopcheck-hooks"`, and **no
@@ -158,27 +162,31 @@ then check `https://slopcheck-hooks.finneh.workers.dev/health`. The
 `storeDurable` flags must all read `true`. `stripeSecretKey` may read `false`
 and only disables the automatic refund.
 
-Do not register the Stripe endpoint against the canonical host. Its
-`/webhook/stripe` returns `400 missing_secret`, so every delivery would fail
-signature verification.
+## Current offer state
+
+As of 6 Dec 2026 the A$79 checkout is intentionally paused. `/report/` says
+"Checkout is paused while we verify delivery"; JSON-LD marks the A$79 report
+`OutOfStock`; and the `buy.stripe.com` link is not on `/` or `/report/`. No live
+money is at risk while it is paused.
+
+The delivery path itself is wired: Stripe sends `checkout.session.completed` to
+the hooks host, that host has the webhook secret, Resend key, R2 bucket and
+durable store, and the mocked end-to-end test delivers a PDF. A real purchase
+has not been made, because the standing constraint is zero spend.
 
 ## Still needs the founder
 
-The offer is live and takes payment in Stripe live mode. These items still need
-a human with account access:
-
-1. **Confirm the Stripe webhook endpoint.** In Stripe Dashboard → Developers →
-   Webhooks, the `checkout.session.completed` endpoint must be
-   `https://slopcheck-hooks.finneh.workers.dev/webhook/stripe`. This cannot be
-   read from `/health`; it is the one fact that decides whether a live purchase
-   is fulfilled.
-2. **Set `STRIPE_SECRET_KEY` on `slopcheck-hooks`** so a failed delivery refunds
-   itself. This is resilience, not fulfilment.
-3. **Confirm the Resend sending identity** for `mail.axionventures.com.au` is
+1. **Confirm the Resend sending identity** for `mail.axionventures.com.au` is
    verified. The hooks health flag only proves the API key is present, not that
    the domain is verified.
+2. **Re-enable checkout** on the live build once the sending identity is
+   confirmed. The live build is not this repository's `main`; record the deploy
+   that removes the pause.
 
-Do not send traffic to the offer until item 1 is confirmed.
+`STRIPE_SECRET_KEY` is not required: the founder chose manual refunds for now
+(6 Dec 2026). A failed delivery is marked `refund_pending` for manual action.
+
+Do not remove the pause until the Resend identity is confirmed.
 
 ## Tests
 
