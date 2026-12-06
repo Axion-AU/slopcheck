@@ -19,6 +19,8 @@ const KEY = {
   report: (id) => `reports/${id}.pdf`,
   evidence: (id) => `evidence/${id}.json`,
   backlog: (id) => `backlogs/${id}.md`,
+  uploadPrefix: "uploads/",
+  upload: (id) => `uploads/${id}.zip`,
 };
 
 const encoder = new TextEncoder();
@@ -223,6 +225,30 @@ export function createOrderStore(env = {}) {
 
     async getEvidence(orderId) {
       return reportBackend.get(KEY.evidence(orderId));
+    },
+
+    /* Uploaded ZIP intake. This is the only place raw customer source exists
+     * server-side, and it is deleted as soon as the runner has read it. */
+    async putUpload(uploadId, bytes) {
+      const key = KEY.upload(uploadId);
+      await reportBackend.put(key, bytes, {
+        httpMetadata: { contentType: "application/zip" },
+        customMetadata: { createdAt: new Date().toISOString() },
+      });
+      return key;
+    },
+
+    async getUpload(uploadId) {
+      return reportBackend.get(KEY.upload(uploadId));
+    },
+
+    async deleteUpload(uploadId) {
+      if (typeof reportBackend.delete !== "function") return;
+      await reportBackend.delete(KEY.upload(uploadId));
+    },
+
+    async listUploadKeys() {
+      return reportBackend.list(KEY.uploadPrefix);
     },
 
     async createJson(key, value) {

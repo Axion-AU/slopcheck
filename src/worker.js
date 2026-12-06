@@ -17,8 +17,27 @@ import { createFulfilment, resolveDeliveryWindow } from "./fulfilment.js";
 import { claimNextJob, heartbeatJob, pinJobRevision } from "./jobs/queue.js";
 import { constantTimeEqual, describeFailure, verifyStripeSignature } from "./webhook/signature.js";
 import { verifyDownload } from "./report/link.js";
+import { extractZip } from "./repo/zip.js";
+import { splitZipProjects } from "./repo/sources.js";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+
+/** An uploaded ZIP only exists until the runner has read it, or this long. */
+export const UPLOAD_TTL_SECONDS = 30 * 60;
+export const MAX_UPLOAD_BYTES = 32 * 1024 * 1024;
+
+function newUploadId(now) {
+  const random = Array.from(crypto.getRandomValues(new Uint8Array(12)))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return `${now.getTime().toString(36)}-${random}`;
+}
+
+function uploadCreatedAt(uploadId) {
+  const prefix = String(uploadId || "").split("-")[0];
+  const parsed = Number.parseInt(prefix, 36);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
 
 function json(body, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(body), { status, headers: { ...JSON_HEADERS, ...extraHeaders } });
@@ -119,6 +138,104 @@ async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
     id: event.id,
     processed: result ? result.order.status : "error",
   });
+}
+
+async function handleUpload(request, { env, store, now }) {
+  if (!methodAllowed(request, ["POST"])) return json({ error: "Use POST to upload a ZIP file." }, 405, { Allow: "POST" });
+  if (!store.durableReports) return json({ error: "Uploads are not configured on this deployment." }, 503);
+
+  const declared = Number.parseInt(request.headers.get("content-length") || "0", 10);
+  if (Number.isFinite(declared) && declared > MAX_UPLOAD_BYTES) {
+    return json(
+      { error: `The ZIP is larger than the ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)} MB limit. Export without node_modules or build output.` },
+      413
+    );
+  }
+  const contentType = (request.headers.get("content-type") || "").toLowerCase();
+  if (!/application\/(?:zip|x-zip-compressed|octet-stream)/.test(contentType)) {
+    return json({ error: "Send the .zip file itself as the request body (Content-Type: application/zip)." }, 415);
+  }
+
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (bytes.length === 0) return json({ error: "The upload was empty." }, 400);
+  if (bytes.length > MAX_UPLOAD_BYTES) {
+    return json(
+      { error: `The ZIP is larger than the ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)} MB limit. Export without node_modules or build output.` },
+      413
+    );
+  }
+
+  let tree;
+  try {
+    tree = await extractZip(bytes, env.REPO_LIMITS || {});
+  } catch (error) {
+    return json({ error: error && error.message ? error.message : "This file is not a usable ZIP archive." }, 400);
+  }
+
+  const projects = splitZipProjects(tree);
+  if (projects.length === 0) {
+    return json({ error: "The ZIP contains no project folders. Put each project in its own folder inside the ZIP." }, 400);
+  }
+
+  const uploadId = newUploadId(now());
+  await store.putUpload(uploadId, bytes);
+  const expiresAt = new Date(now().getTime() + UPLOAD_TTL_SECONDS * 1000).toISOString();
+  return json({
+    ok: true,
+    uploadId,
+    reference: `zip:${uploadId}`,
+    expiresAt,
+    files: tree.treeFiles,
+    projects: projects.map((project) => ({
+      name: project.name,
+      files: project.tree.paths.length,
+      readable: Object.keys(project.tree.files).length,
+    })),
+    rejected: tree.omissions && tree.omissions.rejected ? tree.omissions.rejected : 0,
+  });
+}
+
+async function handleInternalSource(request, path, { env, store, now }) {
+  if (!verifyRunnerAuth(request, env.RUNNER_AUTH_TOKEN)) {
+    return json({ error: "Unauthorised runner token." }, 401);
+  }
+  const match = path.match(/^\/internal\/source\/([A-Za-z0-9_-]{12,80})(\/consumed)?$/);
+  if (!match) return json({ error: "Unknown source route." }, 404);
+  const [, uploadId, consumed] = match;
+
+  if (consumed) {
+    if (!methodAllowed(request, ["POST"])) return json({ error: "Method not allowed." }, 405);
+    await store.deleteUpload(uploadId);
+    return json({ ok: true, deleted: true });
+  }
+
+  if (!methodAllowed(request, ["GET"])) return json({ error: "Method not allowed." }, 405);
+  const created = uploadCreatedAt(uploadId);
+  if (!created || now().getTime() - created > UPLOAD_TTL_SECONDS * 1000) {
+    await store.deleteUpload(uploadId).catch(() => {});
+    return json({ error: "The uploaded archive has expired. Ask the buyer for the files again." }, 410);
+  }
+  const stored = await store.getUpload(uploadId);
+  if (!stored?.bytes?.length) return json({ error: "The uploaded archive is no longer available." }, 404);
+  return new Response(stored.bytes, {
+    status: 200,
+    headers: { "Content-Type": "application/zip", "Cache-Control": "no-store" },
+  });
+}
+
+async function sweepExpiredUploads({ env, store, now }) {
+  if (!env.REPORT_BUCKET) return { deleted: 0 };
+  const keys = await store.listUploadKeys();
+  let deleted = 0;
+  for (const key of keys) {
+    const uploadId = key.replace(/^uploads\//, "").replace(/\.zip$/, "");
+    const created = uploadCreatedAt(uploadId);
+    if (created && now().getTime() - created > UPLOAD_TTL_SECONDS * 1000) {
+      await store.deleteUpload(uploadId);
+      deleted++;
+    }
+  }
+  return { deleted };
 }
 
 async function handleDownload(request, { env, store, seed, orderId }) {
@@ -260,6 +377,11 @@ function handleHealth(env, store) {
       signingKey: !!(env.REPORT_SIGNING_KEY || env.STRIPE_WEBHOOK_SECRET),
       runnerAuthToken: !!env.RUNNER_AUTH_TOKEN,
     },
+    capabilities: {
+      zipUploads: !!env.REPORT_BUCKET,
+      multiProject: true,
+      maxProjects: 4,
+    },
     storeDurable: store.durable,
   });
 }
@@ -328,6 +450,10 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
       return handleWebhook(request, { env, store, fulfilment, ctx, seed });
     }
 
+    if (path === "/upload") {
+      return handleUpload(request, { env, store, now });
+    }
+
     if (path === "/health") {
       return handleHealth(env, store);
     }
@@ -338,6 +464,10 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
 
     if (path === "/internal/ops/dispatch-due") {
       return handleOpsDispatchDue(request, { env, fulfilment });
+    }
+
+    if (path.startsWith("/internal/source/")) {
+      return handleInternalSource(request, path, { env, store, now });
     }
 
     if (path.startsWith("/internal/jobs/")) {
@@ -361,6 +491,8 @@ export function createScheduledHandler({ fetchImpl = fetch, now = () => new Date
   return async function scheduled(_controller, env = {}) {
     const store = createOrderStore(env);
     const fulfilment = createFulfilment({ env, fetchImpl, now, logger, store });
+    const swept = await sweepExpiredUploads({ env, store, now }).catch(() => ({ deleted: 0 }));
+    if (swept.deleted > 0) logger.info && logger.info("expired uploads removed", swept);
     return fulfilment.dispatchDueDeliveries();
   };
 }

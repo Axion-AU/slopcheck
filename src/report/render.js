@@ -27,6 +27,43 @@ import {
   severityColour,
 } from "./pdf-renderer.js";
 
+function renderProjectScope(pdf, r) {
+  const projects = r.meta?.projects;
+  if (!Array.isArray(projects) || projects.length < 2) return;
+
+  pdf.ensure(110);
+  pdf.subheading("Projects in this assessment");
+  pdf.para(
+    `This is one coordinated assessment of ${projects.length} projects. Every file path in this report starts with the project it came from, so a finding can always be traced back to one codebase.`,
+    { size: 9.7, gap: 6 }
+  );
+  pdf.table(
+    [
+      { label: "Project", width: 132, font: "mono" },
+      { label: "Files read", width: 78, align: "right" },
+      { label: "Source files", width: 86, align: "right" },
+      { label: "Declared name", width: 150 },
+    ],
+    projects.map((p) => [
+      p.name,
+      String(p.analysedFiles ?? 0),
+      String(p.sourceFiles ?? 0),
+      p.declaredName || "not declared",
+    ])
+  );
+
+  const summary = r.crossProject && r.crossProject.summary;
+  if (summary && summary.notes.length) {
+    pdf.ensure(70);
+    pdf.subheading("What the projects share");
+    for (const note of summary.notes) pdf.bullet(note);
+    pdf.para(
+      "Shared and identical files are observations, not a verdict. They mean the two projects are not fully independent, and one copy should be chosen as authoritative before either is changed.",
+      { size: 8.9, color: MUTED, gap: 6 }
+    );
+  }
+}
+
 /* ---- Part A, B, C, D, E Adjudicated Customer & Technical Report ------ */
 
 function renderPartAStartHere(pdf, r, tocAnchors) {
@@ -35,6 +72,7 @@ function renderPartAStartHere(pdf, r, tocAnchors) {
   pdf.recordSection("part-a", "Part A: Understand Your Application");
   pdf.para(r.meta.repository, { font: "bold", size: 12, gap: 5 });
   pdf.para(review.purpose, { size: 10.6, gap: 8 });
+  renderProjectScope(pdf, r);
 
   pdf.subheading("Overall condition");
   pdf.para(review.judgement, { size: 10.3, gap: 8 });

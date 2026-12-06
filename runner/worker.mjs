@@ -25,6 +25,8 @@ function logEvent(event, fields = {}) {
 
 import { parseRepo } from "../src/analysis.js";
 import { fetchRepository, resolveRepositoryRevision, RepoError } from "../src/repo/tar.js";
+import { extractZip } from "../src/repo/zip.js";
+import { parseSourceRequest, composeProjectTree, splitZipProjects } from "../src/repo/sources.js";
 import { checkCapabilities } from "./capabilities.mjs";
 import { safeExtractTarGz } from "./safe-extract.js";
 import { runIsolatedAssessment } from "./sandbox.mjs";
@@ -67,6 +69,106 @@ export async function processSingleJob({
     if (job.deliveryPrepared) return await complete({});
     if (job.exhausted) throw new RepoError("lease_exhausted", "The assessment could not finish after several attempts.");
     workDir = await mkdtemp(join(tmpdir(), "slopcheck-job-"));
+    const source = job.source || parseSourceRequest(job.repository);
+
+    if (source && source.kind === "zip") {
+      // Uploaded archive: fetch it once, read it in memory, then tell the
+      // Worker to delete it. Raw source never lands in durable storage.
+      const sourceRes = await fetchImpl(`${baseUrl}/internal/source/${encodeURIComponent(source.uploadId)}`, {
+        headers: { Authorization: *** ${authToken}` },
+      });
+      if (!sourceRes.ok) {
+        const detail = await sourceRes.text().catch(() => "");
+        throw new RepoError(
+          sourceRes.status === 410 ? "upload_expired" : "source_unavailable",
+          sourceRes.status === 410
+            ? "The uploaded archive expired before the assessment started. The buyer must upload it again."
+            : `Could not read the uploaded archive (HTTP ${sourceRes.status}). ${detail.slice(0, 160)}`
+        );
+      }
+      const bytes = new Uint8Array(await sourceRes.arrayBuffer());
+      const flat = await extractZip(bytes);
+      const grouped = splitZipProjects(flat);
+      const composed = composeProjectTree(grouped);
+      const assessment = await runIsolatedAssessment({
+        tree: composed.tree,
+        workDir,
+        commitSha: flat.archiveSha256,
+        assessmentProfile: job.assessmentProfile || "standard-79",
+      });
+
+      const completed = await complete({
+        assessment,
+        projects: composed.projects,
+        duplicates: composed.duplicates,
+        tree: {
+          paths: composed.tree.paths,
+          treeFiles: composed.tree.treeFiles,
+          snapshot: { kind: "uploaded ZIP", sha256: flat.archiveSha256 },
+          omissions: composed.tree.omissions,
+          analysedFiles: Object.keys(composed.tree.files).length,
+          truncated: composed.tree.truncated,
+          bytesRead: composed.tree.bytesRead,
+        },
+      });
+
+      await fetchImpl(`${baseUrl}/internal/source/${encodeURIComponent(source.uploadId)}/consumed`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ workerId }),
+      }).catch(() => {});
+      logEvent("job_completed", {
+        jobId: job.id,
+        source: "zip",
+        projects: composed.projects.length,
+        filesAnalysed: Object.keys(composed.tree.files).length,
+        durationMs: Date.now() - jobStarted,
+      });
+      return completed;
+    }
+
+    if (source && source.kind === "repositories" && source.repos.length > 1) {
+      const loaded = [];
+      for (const [index, repo] of source.repos.entries()) {
+        const repoDir = join(workDir, `repo-${index + 1}`);
+        const compressed = await fetchRepository({ ...repo, token: githubToken, fetchImpl });
+        const tree = await safeExtractTarGz(compressed, {}, repoDir);
+        loaded.push({ name: `${repo.owner}-${repo.repo}`, tree });
+      }
+      const composed = composeProjectTree(loaded);
+      const fingerprint = composed.projects.map((p) => p.sha256).filter(Boolean).join(":");
+      const commitSha = (await import("node:crypto")).createHash("sha256").update(fingerprint).digest("hex");
+      const assessment = await runIsolatedAssessment({
+        tree: composed.tree,
+        workDir,
+        commitSha,
+        assessmentProfile: job.assessmentProfile || "standard-79",
+      });
+
+      const completed = await complete({
+        assessment,
+        projects: composed.projects,
+        duplicates: composed.duplicates,
+        tree: {
+          paths: composed.tree.paths,
+          treeFiles: composed.tree.treeFiles,
+          snapshot: { kind: "GitHub commits", sha256: commitSha },
+          omissions: composed.tree.omissions,
+          analysedFiles: Object.keys(composed.tree.files).length,
+          truncated: composed.tree.truncated,
+          bytesRead: composed.tree.bytesRead,
+        },
+      });
+      logEvent("job_completed", {
+        jobId: job.id,
+        source: "repositories",
+        projects: composed.projects.length,
+        filesAnalysed: Object.keys(composed.tree.files).length,
+        durationMs: Date.now() - jobStarted,
+      });
+      return completed;
+    }
+
     const repo = parseRepo(job.repository);
     if (!repo) {
       throw new RepoError("bad_repository", `Invalid repository identifier: ${job.repository}`);
