@@ -14,7 +14,7 @@
     }
   ],
   "vars": {
-    "PUBLIC_BASE_URL": "https://slopcheck.axionventures.com.au",
+    "PUBLIC_BASE_URL": "https://slopcheck-hooks.finneh.workers.dev",
     "OPS_EMAIL": "mail@finneh.xyz"
   }
 }

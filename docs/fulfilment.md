@@ -25,6 +25,12 @@ Worker serves the site and does not hold `STRIPE_WEBHOOK_SECRET`; its health res
 therefore correctly reports `stripeWebhookSecret:false`. Assess payment readiness on the
 hooks Worker, not on the site host.
 
+The hooks and public Workers use different `REPORT_SIGNING_KEY` values. The hooks Worker must
+therefore generate report links on its own `workers.dev` host. Do not change its
+`PUBLIC_BASE_URL` to the branded site unless both Workers are deliberately moved to the same
+signing key and existing links have been considered. A short-lived synthetic-order probe verified
+this boundary: the public Worker accepted its own signature; the hooks Worker rejected it.
+
 The webhook handler reads the repository and buyer email directly from the checkout session
 object in the event payload (`readSession()` in `src/fulfilment.js`); it does not call Stripe
 to fetch the session. The current refund policy is manual. `STRIPE_SECRET_KEY` is therefore
