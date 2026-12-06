@@ -143,6 +143,7 @@ ${robots ? `<meta name="robots" content="${esc(robots)}">\n` : ""}${canonicalPat
 <link rel="icon" href="${FAVICON_URI}">
 <link rel="stylesheet" href="/styles.css">
 ${jsonLdTags}
+<script defer src="/analytics.js"></script>
 </head>
 <body>
 <a class="skip" href="${esc(skipTarget)}">${esc(skipLabel)}</a>

@@ -67,7 +67,7 @@ export function renderHomePage() {
       Paste a public GitHub repository to check the structural habits that slow maintenance: missing tests, silenced type checks, committed secrets, and untracked installs. Every finding links directly to the file behind it.
     </p>
 
-    <form id="scan-form" class="scanbar" autocomplete="off" novalidate>
+    <form id="scan-form" class="scanbar" autocomplete="off" novalidate data-analytics-scan-form>
       <label class="sr-only" for="repo-input">Public GitHub repository</label>
       <span class="prefix" aria-hidden="true">github.com/</span>
       <input id="repo-input" name="repo" type="text" placeholder="owner/repository" spellcheck="false" autocapitalize="off" autocorrect="off" required aria-describedby="scan-hint">
@@ -77,20 +77,20 @@ export function renderHomePage() {
       <p class="hint" id="scan-hint">
         Runs in your browser against public GitHub repositories. No signup or storage.
       </p>
-      <button type="button" id="example-btn" class="link-btn">Try Axion-AU/zetto</button>
+      <button type="button" id="example-btn" class="link-btn" data-analytics-event="scan_started" data-analytics-props='{"repo_public":true,"source":"example"}'>Try Axion-AU/zetto</button>
     </div>
 
     <div id="progress" class="progress" role="status" aria-live="polite" hidden>
       <p class="progress-label" id="progress-label"></p>
       <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress-fill"></div></div>
     </div>
-    <div id="error" class="notice error" role="alert" hidden></div>
+    <div id="error" class="notice error" role="alert" hidden data-analytics-error=""></div>
     <noscript>
       <p class="notice error">Slopcheck needs JavaScript enabled to read a repository in your browser.</p>
     </noscript>
   </section>
 
-  <section id="result" class="result wrap" hidden aria-labelledby="result-heading">
+  <section id="result" class="result wrap" hidden aria-labelledby="result-heading" data-analytics-result>
     <h2 id="result-heading" class="sr-only" tabindex="-1">Scan result</h2>
 
     <div class="scorecard" id="scorecard">
@@ -125,21 +125,21 @@ export function renderHomePage() {
       <label for="share-link">Share or save this scan</label>
       <div class="share-row">
         <input id="share-link" type="text" readonly aria-describedby="copy-status">
-        <button type="button" id="copy-btn" class="btn-secondary">Copy link</button>
-        <button type="button" id="copy-summary-btn" class="btn-secondary">Copy summary</button>
-        <button type="button" id="print-btn" class="btn-secondary">Print report</button>
+        <button type="button" id="copy-btn" class="btn-secondary" data-analytics-event="result_shared" data-analytics-props='{"method":"link"}'>Copy link</button>
+        <button type="button" id="copy-summary-btn" class="btn-secondary" data-analytics-event="result_shared" data-analytics-props='{"method":"summary"}'>Copy summary</button>
+        <button type="button" id="print-btn" class="btn-secondary" data-analytics-event="result_shared" data-analytics-props='{"method":"print"}'>Print report</button>
       </div>
       <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
     </div>
 
-    <div class="result-cta" id="result-cta">
+    <div class="result-cta" id="result-cta" data-analytics-price-view data-analytics-props='{"price":79,"currency":"AUD","tier":"full-tree-report","placement":"result-cta"}'>
       <div class="result-cta-copy">
         <p id="result-cta-title"><strong>Turn the full repository into a remediation plan</strong></p>
         <p id="result-cta-detail">The automated A$79 report inspects the complete file tree (up to 1,500 files), audits CI and module seams, and emails a PDF plus a Wave 1 to 3 Markdown backlog.</p>
       </div>
       <div class="result-cta-actions">
-        <a class="btn" href="${STRIPE_URL}">Buy the report (A$79)</a>
-        <button type="button" id="copy-repo-url-btn" class="btn-secondary">Copy repo URL</button>
+        <a class="btn" href="${STRIPE_URL}" data-analytics-event="checkout_started" data-analytics-props='{"price":79,"currency":"AUD","rail":"report-page","placement":"result-cta"}'>Buy the report (A$79)</a>
+        <button type="button" id="copy-repo-url-btn" class="btn-secondary" data-analytics-event="result_shared" data-analytics-props='{"method":"repo_url"}'>Copy repo URL</button>
         <a class="btn ghost" href="/sample-report/">Inspect sample output</a>
       </div>
     </div>
@@ -197,11 +197,11 @@ export function renderHomePage() {
           </article>
         </div>
         <p class="section-link">
-          <a href="/sample-report/">Inspect a full live sample output</a> · <a href="/report/">Read everything inside the A$79 package</a>
+          <a href="/sample-report/">Inspect a full live sample output</a> · <a href="/report/" data-analytics-event="report_view_clicked" data-analytics-props='{"placement":"offer-section"}'>Read everything inside the A$79 package</a>
         </p>
       </div>
 
-      <article class="offer primary">
+      <article class="offer primary" data-analytics-price-view data-analytics-props='{"price":79,"currency":"AUD","tier":"full-tree-report","placement":"home-offer"}'>
         <div class="offer-top">
           <span class="badge">Automated delivery</span>
           <h3>Full-tree report and ticket backlog</h3>
@@ -214,7 +214,7 @@ export function renderHomePage() {
           <li>Emailed as both a PDF report and Markdown backlog; no external LLM code uploads</li>
         </ul>
         <div class="offer-actions">
-          <a class="btn" href="${STRIPE_URL}">Buy the report (A$79)</a>
+          <a class="btn" href="${STRIPE_URL}" data-analytics-event="checkout_started" data-analytics-props='{"price":79,"currency":"AUD","rail":"report-page","placement":"home-offer"}'>Buy the report (A$79)</a>
           <a class="btn ghost" href="/sample-report/">View sample report</a>
         </div>
         <p class="fine">
@@ -223,7 +223,7 @@ export function renderHomePage() {
       </article>
     </div>
     <p class="muted offer-footnote">
-      Working with a private repository? <a href="/report/#human-review">Request a one-off A$490 human review</a> via temporary read-only access.
+      Working with a private repository? <a href="/report/#human-review" data-analytics-event="upgrade_intent" data-analytics-props='{"offer":"human-review","price":490,"currency":"AUD"}'>Request a one-off A$490 human review</a> via temporary read-only access.
     </p>
   </section>
 
