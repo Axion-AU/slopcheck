@@ -52,6 +52,34 @@ export function renderTermsPage() {
       address used for delivery for support and accounting. Stripe processes card payment details.
     </p>
 
+    <h2>Free browser scan privacy</h2>
+    <p>
+      The free scanner accepts public GitHub repositories only. Repository files are fetched
+      directly from GitHub into your browser and are never sent to SlopCheck servers. SlopCheck
+      does not store the repository, its findings, or the share URL; nothing is retained on a
+      SlopCheck server after a free scan.
+    </p>
+    <p>
+      Recent scans can be saved in your browser only if you turn on the optional
+      &ldquo;Save recent scans locally&rdquo; toggle. It is off by default, uses browser localStorage
+      (never cookies or an external store), and the &ldquo;Clear local history&rdquo; button removes
+      the saved entries immediately. The shareable <code>?repo=</code> link is built in your browser
+      and contains only the public owner and repository name you entered.
+    </p>
+    <p>
+      Privacy-safe analytics records page and funnel events without repository names, repository
+      URLs, file contents, or other personal details. Analytics is suppressed when Do Not Track or
+      Global Privacy Control is active. The results page carries at most one clearly labelled,
+      non-intrusive sponsor placement. In the launch <code>direct</code> mode it is a static card
+      served from this site with no third-party script, cookie, or pixel, and the link uses
+      <code>rel="sponsored noopener noreferrer"</code>. If contextual <code>ethicalads</code> mode
+      is enabled later, its third-party loader is skipped entirely when Do Not Track or Global
+      Privacy Control is active. Sponsor placements never appear on this page, the thanks page,
+      the checkout report page, or in print. Our Content Security Policy restricts scripts and
+      network connections to this site and the GitHub endpoints the browser scanner needs; no
+      general advertising exchange or third-party cookie domain is allowed.
+    </p>
+
     <h2>Liability</h2>
     <p>
       To the extent permitted by law, liability arising from the report is limited to the amount
@@ -63,7 +91,7 @@ export function renderTermsPage() {
       Axion Ventures, Melbourne, Victoria, Australia. ABN 31 279 957 127. Questions:
       <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.
     </p>
-    <p class="muted">Last updated 5 December 2026.</p>
+    <p class="muted">Last updated 7 December 2026.</p>
   </section>`;
 
   return renderPage({

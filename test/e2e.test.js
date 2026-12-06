@@ -20,7 +20,11 @@ test("E2E site assets, SEO internal links, JSON-LD offers, and browser import pa
       readFile("public/report/index.html", "utf8"),
     ]);
 
-  assert.match(appJs, /from\s+['"]\.\/analysis\.js['"]/);
+  assert.match(appJs, /from\s+['"]\.\/assessment-engine\.js['"]/);
+  assert.match(appJs, /from\s+['"]\.\/results-lib\.js['"]/);
+  for (const asset of ["assessment-engine.js", "results-lib.js", "render-result.js", "sponsor.js", "app.js"]) {
+    await assert.doesNotReject(readFile(`public/${asset}`, "utf8"));
+  }
   assert.match(indexHtml, /from\s+['"]?\/app\.js['"]?|src="\/app\.js"/);
   assert.match(indexHtml, /rel="canonical"/);
   assert.match(indexHtml, /href="\/report\/#purchase"/);
