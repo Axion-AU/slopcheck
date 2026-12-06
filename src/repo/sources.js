@@ -185,9 +185,16 @@ export function findSharedPaths(projects, tree = null) {
   const names = new Set(projects.map((p) => p.name).filter(Boolean));
   const index = new Map();
 
-  if (tree && tree.files) {
+  const fileKeys = tree && tree.files ? Object.keys(tree.files) : [];
+  const sourcePaths = fileKeys.length
+    ? fileKeys
+    : Array.isArray(tree?.paths)
+      ? tree.paths
+      : null;
+
+  if (sourcePaths) {
     // Paths in the merged tree are namespaced as "<project>/<relative path>".
-    for (const path of Object.keys(tree.files)) {
+    for (const path of sourcePaths) {
       const slash = path.indexOf("/");
       if (slash <= 0) continue;
       const project = path.slice(0, slash);
@@ -233,14 +240,15 @@ export function summariseCrossProject(projects, duplicates = [], tree = null) {
     notes.push("No file with identical contents was found in both projects at this size threshold.");
   } else {
     notes.push(
-      `${identical.length} file${identical.length === 1 ? "" : "s"} appear with identical contents in more than one project (${identicalFiles} copies). Those are candidates for a shared package rather than two maintained copies.`
+      `${identical.length} file${identical.length === 1 ? " appears" : "s appear"} with identical contents in more than one project (${identicalFiles} copies). Those are candidates for a shared package rather than two maintained copies.`
     );
   }
   if (shared.length > 0) {
     const important = shared.filter((s) => /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|tsconfig\.json|vite\.config\.[jt]s|tailwind\.config\.[jt]s|supabase\/|\.env)/.test(s.path));
-    const sample = (important.length ? important : shared).slice(0, 5).map((s) => `${s.path}`);
+    const ordered = [...important, ...shared.filter((s) => !important.includes(s))];
+    const sample = ordered.slice(0, 4).map((s) => s.path);
     notes.push(
-      `${shared.length} relative path${shared.length === 1 ? "" : "s"} exist in more than one project. Shared paths indicate competing sources of truth: ${sample.join(", ")}${shared.length > sample.length ? ", and others" : ""}. Confirm which copy is authoritative before changing either.`
+      `${shared.length} relative path${shared.length === 1 ? " exists" : "s exist"} in more than one project. Shared paths indicate competing sources of truth: ${sample.join(", ")}${shared.length > sample.length ? ", and others" : ""}. Confirm which copy is authoritative before changing either.`
     );
   }
   if (biggest) {
