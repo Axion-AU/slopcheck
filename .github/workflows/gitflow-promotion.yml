@@ -1,0 +1,22 @@
+name: Git Flow Promotion
+
+# Pinned caller. Do not change the pinned ref inside a feature pull request.
+# Governance logic lives in Axion-AU/.github and is centrally owned.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches: [main, master, develop, 'release/**']
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  gitflow:
+    name: Git Flow Promotion
+    uses: Axion-AU/.github/.github/workflows/gitflow-promotion.yml@20b993405d055b084f1844250f25fafad87dc087
+    with:
+      pr_number: ${{ github.event.pull_request.number }}
+      repository: ${{ github.repository }}
