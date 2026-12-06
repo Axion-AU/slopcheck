@@ -8,6 +8,11 @@ on:
     types: [opened, synchronize, reopened, edited]
     branches: [main, master, develop, 'release/**']
 
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
 jobs:
   gitflow:
     name: Git Flow Promotion
