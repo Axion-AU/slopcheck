@@ -18,6 +18,8 @@
       "/internal/*",
       "/api/*",
       "/health",
+      "/findings",
+      "/findings/*",
       "/teardowns",
       "/teardowns/*",
       "/care",

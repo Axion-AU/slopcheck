@@ -286,11 +286,12 @@ export function renderHomePage() {
       <label>Email for the invoice
         <input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label>
       <label>Anything to know? (optional)
-        <textarea name="note" rows="2"></textarea></label>
+        <textarea name="note" rows="2" maxlength="2000"></textarea></label>
       <button type="submit" class="btn">Request an invoice</button>
     </form>
+    <p id="leadStatus" role="status"></p>
     <p class="fine">
-      If your email app does not open, write to
+      Prefer email? Write to
       <a href="mailto:reports@axionventures.com.au">reports@axionventures.com.au</a>.
     </p>
   </section>

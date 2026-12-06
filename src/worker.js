@@ -12,6 +12,7 @@
  *   everything else                  Static site via ASSETS binding
  */
 
+import { parseRepo } from "./analysis.js";
 import { analyseProjectRelationships, evaluateCommercialEligibility } from "./project/relationships.js";
 import { detectArchiveRepositories, buildRepoTreeFromEntries } from "./ingestion/source.js";
 import { parseZipArchive, ZipSecurityError } from "./ingestion/zip.js";
@@ -26,6 +27,7 @@ const MAX_INTAKE_BYTES = 30 * 1024 * 1024;
 const INTAKE_TTL_MS = 2 * 60 * 60 * 1000;
 
 export const REMOVED_PATH_PREFIXES = [
+  "/findings",
   "/teardowns",
   "/care",
   "/check",
@@ -131,6 +133,7 @@ async function emitServerEvent(env, name, data) {
   try {
     const response = await fetch(env.UMAMI_URL.replace(/\/+$/, "") + "/api/send", {
       method: "POST",
+      signal: AbortSignal.timeout(2500),
       headers: { "Content-Type": "application/json", "User-Agent": INGEST_USER_AGENT },
       body: JSON.stringify({
         type: "event",
@@ -147,17 +150,13 @@ function validEmail(value) {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
 }
 
-function validRepo(value) {
-  return /^[\w.-]+\/[\w.-]+$/.test(value);
-}
-
 /**
  * No-card invoice request. Validates, rate-limits per IP and stores the lead
  * in KV. It deliberately sends no email: Stripe owns payment receipts and
  * SlopCheck's two transactional messages are report delivery and failure.
  * The mailto form action remains the fallback when this endpoint is unreachable.
  */
-async function handleLead(request, { env }) {
+async function handleLead(request, { env, ctx, seed }) {
   if (request.method !== "POST") {
     return json({ ok: false, error: "method" }, 405, { Allow: "POST" });
   }
@@ -168,27 +167,36 @@ async function handleLead(request, { env }) {
     return json({ ok: false, error: "bad_json" }, 400);
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ ok: false, error: "bad_json" }, 400);
+  }
   const email = String(body.email || "").trim();
-  const repo = String(body.repo || "").trim();
+  const parsed = parseRepo(String(body.repo || "").slice(0, 512));
   const note = String(body.note || "").slice(0, 2000);
-  if (!validEmail(email)) return json({ ok: false, error: "invalid_email" }, 400);
-  if (!validRepo(repo)) return json({ ok: false, error: "invalid_repo" }, 400);
+  if (email.length > 254 || !validEmail(email)) return json({ ok: false, error: "invalid_email" }, 400);
+  if (!parsed) return json({ ok: false, error: "invalid_repo" }, 400);
+  const repo = `${parsed.owner}/${parsed.repo}`;
 
   const store = env.LEADS;
   if (!store) return json({ ok: false, error: "not_configured" }, 503);
 
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const day = new Date().toISOString().slice(0, 10);
-  const rateKey = `rl:${ip}:${day}`;
+  const day = seed.toISOString().slice(0, 10);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${day}:${ip}`));
+  const rateKey = `rl:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
   const count = Number(await store.get(rateKey)) || 0;
   if (count >= 10) return json({ ok: false, error: "rate_limited" }, 429);
   await store.put(rateKey, String(count + 1), { expirationTtl: 86400 });
 
   const id = crypto.randomUUID();
-  const lead = { id, email, repo, note, source: "slopcheck", createdAt: new Date().toISOString() };
-  await store.put(`lead:${id}`, JSON.stringify(lead));
+  const lead = { id, email, repo, note, source: "slopcheck", createdAt: seed.toISOString() };
+  await store.put(`lead:${id}`, JSON.stringify(lead), { expirationTtl: 30 * 86400 });
 
-  await emitServerEvent(env, "invoice_request_submitted", { rail: "invoice" });
+  if (request.headers.get("DNT") !== "1" && request.headers.get("Sec-GPC") !== "1") {
+    const event = emitServerEvent(env, "invoice_request_submitted", { rail: "invoice" });
+    if (ctx?.waitUntil) ctx.waitUntil(event);
+    else await event;
+  }
   return json({ ok: true, lead_id: id, stored: true, email_sent: false }, 200);
 }
 
@@ -247,17 +255,21 @@ async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
 
   const work = fulfilment
     .processCheckoutSession(session, { eventId: event.id })
-    .then((result) => {
-      if (result && result.ok === true) {
-        // The only place a sale may be reported. The order reached a successful
-        // terminal state; in async mode the report is delivered later by the
-        // runner/cron path, which does not emit revenue events on retries.
-        return emitServerEvent(env, "purchase_completed", {
-          order_id: result.order.id,
-          price: Math.round((session.amount_total || 0) / 100),
-          currency: String(session.currency || "aud").toUpperCase(),
-          rail: "stripe",
-        }).then(() => result);
+    .then(async (result) => {
+      if (asyncOrder && result?.ok && event.livemode === true && env.UMAMI_URL && env.UMAMI_WEBSITE_ID) {
+        const eventWork = (async () => {
+          const recorded = await store.createJson(`purchase-events/${result.order.id}.json`, {
+            recordedAt: seed.toISOString(),
+          });
+          if (recorded) await emitServerEvent(env, "purchase_completed", {
+            amount_minor: session.amount_total,
+            price: session.amount_total / 100,
+            currency: session.currency.toUpperCase(),
+            rail: "stripe",
+          });
+        })().catch(() => {});
+        if (ctx?.waitUntil) ctx.waitUntil(eventWork);
+        else await eventWork;
       }
       return result;
     })
@@ -657,7 +669,7 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
     }
 
     if (path === "/api/lead") {
-      return handleLead(request, { env });
+      return handleLead(request, { env, ctx, seed });
     }
 
     if (path === "/internal/ops/status") {

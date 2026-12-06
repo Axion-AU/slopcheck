@@ -61,6 +61,12 @@ test("pickFiles never exceeds the cap and deduplicates", () => {
   assert.equal(new Set(chosen).size, chosen.length);
 });
 
+test("pickFiles honours the browser GitHub entitlement without changing the legacy default", () => {
+  const paths = Array.from({ length: 300 }, (_, index) => `src/file-${index}.js`);
+  assert.equal(pickFiles(paths).length, 40);
+  assert.equal(pickFiles(paths, 250).length, 250);
+});
+
 test("pickFiles skips generated and dependency directories", () => {
   const chosen = pickFiles([
     "node_modules/left-pad/index.js",

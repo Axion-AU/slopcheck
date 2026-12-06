@@ -13,6 +13,12 @@
   ],
   "vars": {
     "PUBLIC_BASE_URL": "https://slopcheck-hooks.finneh.workers.dev",
-    "OPS_EMAIL": "mail@finneh.xyz"
+    "ANALYSIS_MODE": "async",
+    "DELIVERY_DELAY_MIN_MINUTES": "30",
+    "DELIVERY_DELAY_MAX_MINUTES": "90",
+    "CHECKOUT_LIVEMODE": "true",
+    "SLOPCHECK_PAYMENT_LINK_ID": "plink_1UjBewFT12KWgNTDGCfmmIBQ",
+    "UMAMI_URL": "https://analytics.axionventures.com.au",
+    "UMAMI_WEBSITE_ID": "7694f18a-7ce0-4b5e-afba-05d35c75e499"
   }
 }

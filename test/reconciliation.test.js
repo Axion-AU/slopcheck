@@ -52,7 +52,7 @@ test("invoice rail stores a lead without sending any email", async () => {
   };
   let res;
   try {
-    res = await app(fetchImpl)(leadRequest({ email: "buyer@example.com", repo: "owner/repo", note: "hello" }), env);
+    res = await app(fetchImpl)(leadRequest({ email: "buyer@example.com", repo: "https://github.com/owner/repo", note: "hello" }), env);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -66,6 +66,8 @@ test("invoice rail stores a lead without sending any email", async () => {
   const stored = JSON.parse(env.LEADS.map.get(`lead:${body.lead_id}`));
   assert.equal(stored.email, "buyer@example.com");
   assert.equal(stored.note, "hello");
+  assert.equal(stored.repo, "owner/repo");
+  assert.equal(env.LEADS.map.get(`lead:${body.lead_id}:ttl`), 30 * 86400);
   assert.equal(calls.filter((c) => c.url.includes("api.resend.com")).length, 0);
   assert.equal(serverCalls.filter((c) => c.url.includes("analytics.axionventures.com.au/api/send")).length, 1);
 });
@@ -113,18 +115,16 @@ test("generated pages keep only valid routes and carry the analytics bridge", as
   assert.match(index, /data-funnel-scan-form/);
   assert.match(index, /data-funnel-result/);
   assert.match(index, /id="leadForm"/);
-  const removed = ["/check/", "/care/", "/teardowns/", "/vibe-coding-risks/", "/ai-code-review/", "/technical-due-diligence/"];
+  const removed = ["/findings/", "/check/", "/care/", "/teardowns/", "/vibe-coding-risks/", "/ai-code-review/", "/technical-due-diligence/"];
   for (const path of removed) {
     assert.doesNotMatch(index, new RegExp(path.replace(/\//g, "\\/")));
     assert.doesNotMatch(sitemap, new RegExp(path.replace(/\//g, "\\/")));
     assert.doesNotMatch(llms, new RegExp(path.replace(/\//g, "\\/")));
   }
-  assert.match(sitemap, /\/findings\/<\/loc>/);
-  assert.match(sitemap, /\/findings\/no-tests\/<\/loc>/);
 });
 
 test("findings pages contain no removed links or banned framing", async () => {
-  for (const file of ["public/findings/index.html", "public/findings/no-tests/index.html"]) {
+  for (const file of ["docs/editorial-drafts/findings/index.html", "docs/editorial-drafts/findings/no-tests/index.html"]) {
     const html = await readFile(file, "utf8");
     assert.doesNotMatch(html, /19 out of 100|19\/100/);
     assert.doesNotMatch(html, /href="\/(?:check|care|teardowns|vibe-coding-risks|ai-code-review|technical-due-diligence|nextjs-code-review|lovable-app-review|bolt-app-review)(?:\/|")/);

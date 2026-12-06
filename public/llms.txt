@@ -11,8 +11,6 @@ Machine-readable smoke benchmarks: https://slopcheck.axionventures.com.au/benchm
 GitHub Action: https://slopcheck.axionventures.com.au/ci/
 Pricing (structured Markdown): https://slopcheck.axionventures.com.au/pricing.md
 Terms & privacy: https://slopcheck.axionventures.com.au/terms/
-Findings from the portfolio audit: https://slopcheck.axionventures.com.au/findings/
-No tests in an AI-built codebase: https://slopcheck.axionventures.com.au/findings/no-tests/
 
 ## SlopCheck Free
 
@@ -38,8 +36,6 @@ A technical lead or agency principal who has inherited an AI-assisted codebase a
 
 - [Run the free browser scanner](https://slopcheck.axionventures.com.au/) — public GitHub repositories and local ZIP archives, with no upload.
 - [Read the methodology and coverage limits](https://slopcheck.axionventures.com.au/methodology/).
-- [What recurred across the audited portfolio](https://slopcheck.axionventures.com.au/findings/) — frequencies, limits and evidence boundaries.
-- [No tests in an AI-built codebase](https://slopcheck.axionventures.com.au/findings/no-tests/) — the most common fault, what it costs and how to fix it.
 - [Prepare a paid multi-repository assessment](https://slopcheck.axionventures.com.au/report/).
 
 ## Planned roadmap

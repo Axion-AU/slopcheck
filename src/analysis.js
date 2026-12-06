@@ -5,7 +5,7 @@
  *
  * Public API:
  *   parseRepo(input)                 -> { owner, repo } | null
- *   pickFiles(paths)                 -> string[] (deterministic, max 40)
+ *   pickFiles(paths, limit = 40)     -> string[] (deterministic)
  *   analyse({ meta, paths, files })  -> { findings, score, grade, coverage }
  *   gradeFor(score)                  -> { label, tone, line }
  */
@@ -123,8 +123,8 @@ function comparePaths(a, b) {
   return a < b ? -1 : 1;
 }
 
-/** Deterministic selection of at most 40 paths worth reading. */
-export function pickFiles(paths) {
+/** Deterministic selection of paths worth reading, capped at the caller’s limit. */
+export function pickFiles(paths, limit = MAX_FILES) {
   const input = Array.isArray(paths) ? paths : [];
   const unique = [];
   const seenInput = new Set();
@@ -141,7 +141,7 @@ export function pickFiles(paths) {
   const seen = new Set();
 
   const add = (path) => {
-    if (!path || seen.has(path) || chosen.length >= MAX_FILES) return false;
+    if (!path || seen.has(path) || chosen.length >= limit) return false;
     seen.add(path);
     chosen.push(path);
     return true;
@@ -182,10 +182,10 @@ export function pickFiles(paths) {
 
   const roots = [...byRoot.keys()].sort(comparePaths);
   let round = 0;
-  while (chosen.length < MAX_FILES) {
+  while (chosen.length < limit) {
     let added = false;
     for (const root of roots) {
-      if (chosen.length >= MAX_FILES) break;
+      if (chosen.length >= limit) break;
       const list = byRoot.get(root);
       if (round < list.length && add(list[round])) added = true;
     }

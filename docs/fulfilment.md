@@ -66,7 +66,7 @@ repository or in `wrangler.jsonc`.
 |---|---|---|---|
 | `STRIPE_WEBHOOK_SECRET` | secret | yes | Verifies `Stripe-Signature` (HMAC-SHA256, constant-time compare) |
 | `RESEND_API_KEY` | secret | yes | Sends the report and failure emails |
-| `STRIPE_SECRET_KEY` | secret | no | Optional restricted key (Refunds: Write) used by `refundPayment()` after a failed delivery. Without it the order is marked `refund_pending` for manual refund |
+| `STRIPE_SECRET_KEY` | secret | yes for async checkout | Restricted Refunds: Write key. Legacy inline orders without a key use manual refunds |
 | `REPORT_SIGNING_KEY` | secret | recommended | Signs the download links. Falls back to `STRIPE_WEBHOOK_SECRET` |
 | `GITHUB_TOKEN` | secret | recommended | Downloads the tarball at 5,000 req/hour instead of 60/hour anonymously |
 | `REPORT_BUCKET` | R2 binding | yes | Stores the PDF and the order record |
@@ -163,25 +163,23 @@ There are two Workers built from the same entry point, with separate configs and
 - `slopcheck` (`wrangler.jsonc`) owns `slopcheck.axionventures.com.au`, serves the public site and non-payment routes, and has no Stripe webhook signing secret.
 - `slopcheck-hooks` (`wrangler.hooks.jsonc`) is the only registered Stripe webhook receiver. It has no custom domain or site assets; it uses the shared `slopcheck-reports` R2 bucket and its own `workers.dev` URL for signed report links.
 
-The cron trigger and the 30–90 minute delivery-window vars live on the public `slopcheck` Worker. Both Workers share the R2 bucket, so due deliveries queued by the hooks Worker are dispatched by the public Worker's scheduled handler. `cloudflare.config.ts` mirrors this topology for the alternative `cf` CLI tooling; its hooks mode uses the same `workers.dev` signing origin.
+Both Wrangler Workers use the async flow and a shared R2 bucket. Use the hooks origin as the runner’s `WORKER_BASE_URL` so runner completion signs with the hooks key and runner failures can use its refund key. The public Worker’s cron dispatches the stored email, including its existing hooks-signed download link. The hooks Worker has no cron.
 
-The checked-in `wrangler.hooks.jsonc` is the source of truth for the hooks Worker. It must keep **no `routes` block**, `nodejs_compat`, and no new observability settings. Deploy from the project root with:
+Configure the webhook signing secret, restricted Stripe refund key, and runner bearer token on the hooks Worker. Give each Worker its own report signing key. Both need Resend because hooks sends failure email and the public scheduler sends due reports. Async checkout fails closed without the refund key. Production changes go through GitHub and the Cloudflare build, as defined in [repository governance](../GOVERNANCE.md).
 
-```
-npx wrangler deploy --config wrangler.hooks.jsonc
-```
+Before activating checkout, verify the hooks health endpoint, the runner’s hooks origin, and a sandbox purchase through scheduled delivery and a refund. The public host should continue to report that it has no Stripe webhook signing secret.
 
-Set runtime secrets on `slopcheck-hooks` only: `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`, and `REPORT_SIGNING_KEY`. `STRIPE_SECRET_KEY` is optional; if automated refunds are enabled, give the hooks Worker a restricted key with only Refunds: Write. Do not copy the webhook or API key to the public `slopcheck` Worker.
+### Invoice requests
 
-After deployment, fetch `https://slopcheck-hooks.finneh.workers.dev/health`. Require `stripeWebhookSecret`, `resendApiKey`, `reportBucket`, `signingKey`, and `storeDurable` to be `true`. `stripeSecretKey:false` is expected while refunds are manual. On the canonical public host, `stripeWebhookSecret:false` is expected by design.
+The public Worker stores an invoice request under `lead:` in the LEADS KV namespace for 30 days. The invoice owner should review that prefix in the Cloudflare dashboard or use `wrangler kv key list --binding LEADS --prefix lead: --remote` from an authorised operator session. Reply with invoice and delivery details, then remove the processed lead. Existing records written before the expiry policy need an operator review and deletion. The form also offers a separate email link.
 
 ## Current offer state
 
 The A$79 checkout remains paused in the live page: `/report/` says "Checkout is paused while we verify delivery", and neither `/` nor `/report/` exposes a `buy.stripe.com` link. The product is marked `OutOfStock`. This was checked against both live URLs on 6 December 2026; no live payment was initiated.
 
-The Resend API currently reports `mail.axionventures.com.au` as `verified` (checked 6 December 2026). The remaining external gate is Stripe's live account verification and charge/payout readiness. Re-enable the checkout only after that state is verified from Stripe and a sandbox webhook-to-email test passes. Do not use a live payment to test fulfilment.
+The Resend API currently reports `mail.axionventures.com.au` as `verified` (checked 6 December 2026). Release also requires Stripe account verification and charge/payout readiness. Re-enable the checkout only after that state is verified from Stripe and a sandbox webhook-to-email test passes. Do not use a live payment to test fulfilment.
 
-The delivery path is wired to the dedicated hooks Worker. `STRIPE_SECRET_KEY` is optional: with a restricted key a failed delivery is refunded automatically; without it the order is marked `refund_pending` for manual action. Stripe sends the receipt and refund receipt in both cases.
+Stripe sends payment and refund receipts. Review any `refund_pending` order through the operator runbook.
 
 ## Tests
 

@@ -31,6 +31,7 @@
 
   function doNotTrack() {
     return (
+      navigator.globalPrivacyControl === true ||
       navigator.doNotTrack === '1' ||
       window.doNotTrack === '1' ||
       navigator.msDoNotTrack === '1'
