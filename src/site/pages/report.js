@@ -12,7 +12,7 @@ export function renderReportPage() {
     mainHtml: `
       <section class="page-hero wrap">
         <h1>Find what you can simplify in your codebase</h1>
-        <p class="lede">Get a plain-English engineering assessment of a public GitHub repository. See what is working, where code may be doing the same job twice, and what to check before removing it.</p>
+        <p class="lede">Get a plain-English assessment of a public GitHub repository covering engineering quality, interface design, copywriting, and product simplicity. See what works, what is unnecessary, and what to leave alone.</p>
         <div class="cta-row"><a class="btn ghost" href="/sample-report/">See a sample</a></div>
       </section>
       <section class="block wrap">

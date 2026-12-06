@@ -10,17 +10,8 @@ const BUILT_HTML_FILES = [
   "public/methodology/index.html",
   "public/ci/index.html",
   "public/sample-report/index.html",
-  "public/teardowns/index.html",
-  "public/teardowns/zetto/index.html",
   "public/terms/index.html",
   "public/thanks/index.html",
-  "public/check/index.html",
-  "public/ai-code-review/index.html",
-  "public/technical-due-diligence/index.html",
-  "public/vibe-coding-risks/index.html",
-  "public/nextjs-code-review/index.html",
-  "public/lovable-app-review/index.html",
-  "public/bolt-app-review/index.html",
 ];
 
 function extractBlock(html, tag) {
@@ -45,8 +36,8 @@ test("renderPage escapes unsafe title/description attributes and sets aria-curre
   assert.equal(esc("a & b < c"), "a &amp; b &lt; c");
 });
 
-test("all 16 built public HTML pages share identical navigation, footer, and commercial scope", async () => {
-  assert.ok(PRIMARY_NAV.length >= 5);
+test("all 7 built public HTML pages share identical navigation, footer, and commercial scope", async () => {
+  assert.ok(PRIMARY_NAV.length >= 4);
   assert.equal(FOOTER_GROUPS.length, 3);
 
   let baselineNav = null;
@@ -75,6 +66,7 @@ test("all 16 built public HTML pages share identical navigation, footer, and com
     assert.doesNotMatch(html, /Autonomous Agent Fix PR/i, `${file} does not advertise unlaunched tiers`);
     assert.doesNotMatch(html, /3 business days/i, `${file} does not invent human review SLA`);
     assert.doesNotMatch(html, /class="eyebrow"|&mdash;|&ndash;/, `${file} avoids AI UI/copy tells`);
+    assert.doesNotMatch(html, /zetto|\/teardowns\/|\/report\/#human-review|19\/100/i, `${file} excludes removed teardown and unlaunched links`);
   }
 
   const indexHtml = await readFile("public/index.html", "utf8");

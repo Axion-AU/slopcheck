@@ -38,18 +38,11 @@ test("E2E site assets, SEO internal links, JSON-LD offers, and browser import pa
     "/sample-report/",
     "/pricing.md",
     "/llms.txt",
-    "/teardowns/",
-    "/check/",
-    "/ai-code-review/",
-    "/technical-due-diligence/",
-    "/vibe-coding-risks/",
-    "/nextjs-code-review/",
-    "/lovable-app-review/",
-    "/bolt-app-review/",
     "/terms/",
   ]) {
     assert.ok(indexHtml.includes(`href="${route}"`), `homepage links to ${route}`);
   }
+  assert.doesNotMatch(indexHtml, /zetto|\/teardowns\//i);
 
   assert.match(sampleHtml, /\/sample-report\/assessment\.pdf/);
   assert.match(sampleHtml, /\/sample-report\/backlog\.md/);

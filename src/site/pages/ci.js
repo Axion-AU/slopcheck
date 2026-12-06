@@ -42,7 +42,7 @@ jobs:
   <section class="block wrap narrow prose">
     <h2>Recommended workflow options</h2>
     <ul>
-      <li><strong>Threshold gating:</strong> Set <code>threshold: 70</code> initially to catch high-risk regressions without blocking existing legacy codebases. Lower the threshold as you clear Wave 1 and Wave 2 tickets.</li>
+      <li><strong>Risk-index threshold gating:</strong> The <code>threshold</code> parameter gates on the 0 to 100 structural risk index (where 0 is lowest risk and higher numbers indicate greater risk). Setting <code>threshold: 70</code> initially catches severe regressions without blocking legacy codebases; lower it as you clear Wave 1 and Wave 2 tickets.</li>
       <li><strong>Pair with test and type gates:</strong> Slopcheck checks structural risk, not compiler errors or unit tests. Keep <code>tsc --noEmit</code> and your test suite as required branch protections alongside it.</li>
     </ul>
   </section>`;

@@ -33,23 +33,23 @@ const MIME = {
   ".svg": "image/svg+xml",
 };
 
-const ZETTO_FILES = {
+const EXAMPLE_FILES = {
   "package.json": JSON.stringify({
-    name: "zetto",
+    name: "checkout-app",
     dependencies: { react: "^19.0.0", "@supabase/supabase-js": "^2.45.0" },
   }),
   "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true } }),
-  "README.md": "# Zetto\nAI-built Japanese speaking tutor.\n",
+  "README.md": "# Checkout App\nExample repository fixture.\n",
   "src/App.tsx": "export function App() { return null; }\n",
-  "src/hooks/useGeminiRealtime.ts":
+  "src/hooks/useAudio.ts":
     "export function initAudio() {\n  const Ctx = window.AudioContext || (window as any).webkitAudioContext;\n  return Ctx ? new (Ctx as any)() : null;\n}\n",
   ...Object.fromEntries(
     Array.from({ length: 12 }, (_, i) => [`src/screen${i}.tsx`, `export const Screen${i} = () => ${i};\n`])
   ),
 };
 
-const ZETTO_TREE = [
-  ...Object.keys(ZETTO_FILES),
+const EXAMPLE_TREE = [
+  ...Object.keys(EXAMPLE_FILES),
   "package-lock.json",
   ...Array.from({ length: 32 }, (_, i) => `assets/audio-${i}.wav`),
 ].map((path) => ({ path, type: "blob" }));
@@ -259,21 +259,21 @@ async function main() {
         await fulfill(429, { message: "API rate limit exceeded" });
         return;
       }
-      if (url === "https://api.github.com/repos/Axion-AU/zetto") {
+      if (url === "https://api.github.com/repos/example/checkout-app") {
         await fulfill(200, { default_branch: "main" });
         return;
       }
-      if (url.startsWith("https://api.github.com/repos/Axion-AU/zetto/git/trees/")) {
-        await fulfill(200, { truncated: false, tree: ZETTO_TREE });
+      if (url.startsWith("https://api.github.com/repos/example/checkout-app/git/trees/")) {
+        await fulfill(200, { truncated: false, tree: EXAMPLE_TREE });
         return;
       }
-      if (url.startsWith("https://raw.githubusercontent.com/Axion-AU/zetto/main/")) {
+      if (url.startsWith("https://raw.githubusercontent.com/example/checkout-app/main/")) {
         if (rawFetchDelayMs > 0) await delay(rawFetchDelayMs);
         const rel = decodeURIComponent(
-          url.replace("https://raw.githubusercontent.com/Axion-AU/zetto/main/", "")
+          url.replace("https://raw.githubusercontent.com/example/checkout-app/main/", "")
         );
-        if (Object.hasOwn(ZETTO_FILES, rel)) {
-          await fulfill(200, ZETTO_FILES[rel], false);
+        if (Object.hasOwn(EXAMPLE_FILES, rel)) {
+          await fulfill(200, EXAMPLE_FILES[rel], false);
         } else {
           await fulfill(404, "Not Found", false);
         }
@@ -335,11 +335,8 @@ async function main() {
       { route: "/sample-report/", expectedNav: "/report/" },
       { route: "/methodology/", expectedNav: "/methodology/" },
       { route: "/ci/", expectedNav: "/ci/" },
-      { route: "/teardowns/", expectedNav: "/teardowns/" },
-      { route: "/teardowns/zetto/", expectedNav: "/teardowns/" },
       { route: "/terms/", expectedNav: "/report/" },
       { route: "/thanks/", expectedNav: "/report/" },
-      { route: "/ai-code-review/", expectedNav: "/" },
     ];
 
     let baselineNav = null;
@@ -435,9 +432,14 @@ async function main() {
     const limitText = await evalJs(`document.getElementById('error').textContent`);
     assert.match(limitText, /rate limit/i);
 
-    // 2d. Loading state -> Results on Axion-AU/zetto
+    // 2d. Loading state -> Results on example/checkout-app
     rawFetchDelayMs = 260;
-    await evalJs(`document.getElementById('example-btn').click()`);
+    await evalJs(`(() => {
+      const i = document.getElementById('repo-input');
+      i.value = 'example/checkout-app';
+      i.dispatchEvent(new Event('input'));
+      document.getElementById('scan-btn').click();
+    })()`);
     await waitFor(`!document.getElementById('progress').hidden`);
     await saveShot("scan-loading-desktop.png", false);
 
@@ -460,14 +462,14 @@ async function main() {
       };
     })()`);
 
-    assert.equal(scanOutput.repoName, "Axion-AU/zetto");
+    assert.equal(scanOutput.repoName, "example/checkout-app");
     assert.equal(scanOutput.score, "19");
     assert.equal(scanOutput.grade, "Ship with fixes");
     assert.equal(scanOutput.findingsCount, 2);
-    assert.match(scanOutput.shareLink, /\?repo=Axion-AU(?:\/|%2F)zetto/);
-    assert.ok(scanOutput.links.some((href) => href.includes("github.com/Axion-AU/zetto/blob/main/src/hooks/useGeminiRealtime.ts")));
-    assert.equal(scanOutput.ctaHref, "https://buy.stripe.com/7sYcN54Oo1QG0dm9Rxasg01");
-    assert.match(scanOutput.ctaTitle, /Axion-AU\/zetto/);
+    assert.match(scanOutput.shareLink, /\?repo=example(?:\/|%2F)checkout-app/);
+    assert.ok(scanOutput.links.some((href) => href.includes("github.com/example/checkout-app/blob/main/src/hooks/useAudio.ts")));
+    assert.match(scanOutput.ctaHref, /buy\.stripe\.com|\/report\/#purchase/);
+    assert.match(scanOutput.ctaTitle, /example\/checkout-app/);
 
     // Copy summary button interaction
     await evalJs(`document.getElementById('copy-summary-btn').click()`);

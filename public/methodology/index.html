@@ -37,7 +37,6 @@
       <a href="/report/">Paid report</a>
       <a href="/methodology/" aria-current="page">Methodology</a>
       <a href="/ci/">GitHub Action</a>
-      <a href="/teardowns/">Teardowns</a>
     </nav>
   </div>
 </header>
@@ -63,25 +62,25 @@
 
     <h2>Multi-tool paid A$79 assessment pipeline</h2>
     <p>
-      The automated paid report runs inside an isolated container and stages the assessment before issuing any ticket:
+      The automated A$79 assessment runs inside an isolated container across four complementary areas: engineering quality, interface design, copywriting, and product simplicity and user journeys.
     </p>
     <ul>
-      <li><strong>Repository classification:</strong> Identifies languages, frameworks, package managers, application type (web app, API, CLI application, civic governance, or commercial site), inherited <code>tsconfig.json</code> presets such as <code>astro/tsconfigs/strict</code>, and file roles (production, test, verification script, fixture, framework route).</li>
-      <li><strong>Established static scanners:</strong> Selects applicable tools per assessment profile (<code>free-browser</code>, <code>standard-79</code>, or <code>deep-security</code>) across Gitleaks (with AST usage-aware credential triage), Opengrep (<code>gitlab-sast-rules-mit</code> rule pack), OSV-Scanner (OSV.dev / GitHub Advisory Database data under CC-BY-4.0 / CC0), TypeScript Compiler AST (excluding <code>import type</code> from runtime cycles), Oxlint, dependency-cruiser, Lizard, Trivy Config (Dockerfile/IaC misconfigurations), and Ruff (Python security and correctness).</li>
-      <li><strong>Confirmed defects vs investigations:</strong> Synthetic tokens in test or verification harnesses downgrade to observations, commercial SEO rules skip non-commercial software, and ambiguous security hits emit non-destructive investigation tickets requiring operator verification.</li>
-      <li><strong>Scanner execution coverage:</strong> Every report includes a scanner status table. If a scanner is unavailable or fails on a repository, the coverage gap is surfaced explicitly rather than reported as zero findings.</li>
+      <li><strong>Repository classification:</strong> Identifies languages, frameworks, package managers, application type (commercial web app, API service, CLI tool, or governance software), inherited <code>tsconfig.json</code> presets such as <code>astro/tsconfigs/strict</code>, and file roles (production, test, verification script, fixture, framework entrypoint).</li>
+      <li><strong>Engineering, UI, copywriting, and journey analysis:</strong> Runs Gitleaks, Opengrep (<code>gitlab-sast-rules-mit</code>), OSV-Scanner, TypeScript Compiler AST, Oxlint, dependency-cruiser, Lizard, Impeccable UI detection, Vale prose rules, Trivy Config, Ruff, and deterministic deletion-test checks for redundant abstractions, duplicated logic, and unnecessary product complexity.</li>
+      <li><strong>Confirmed problems vs justified trade-offs:</strong> Synthetic tokens in test or verification harnesses downgrade cleanly, non-commercial repositories skip commercial growth checks, and purposeful-inclusion rules identify what should remain untouched.</li>
+      <li><strong>Scanner execution coverage:</strong> Every report lists the scanners that ran, why any scanner did not apply, and any coverage gap explicitly rather than reporting missing coverage as zero findings.</li>
     </ul>
 
-    <h2>Score weighting and risk grades</h2>
+    <h2>Free browser risk index polarity and bands</h2>
     <p>
-      The numeric index (capped at 100) orders urgency across scans; the six dimension statuses, evidence rows, and backlog tickets carry the decision value. Any single high-severity finding floors the visual tone at <code>medium</code> regardless of point total.
+      For the free 40-file browser scan, the 0 to 100 figure is a <strong>structural risk index, not a quality score</strong>. Lower is better: <code>0</code> means no checked structural risk signals fired; <code>100</code> is the maximum risk index. Any single high-severity finding floors the severity band at <code>medium</code> regardless of point total. The paid A$79 assessment replaces that numeric index with explicit verdicts across the four areas (<code>Fix now</code>, <code>Investigate</code>, <code>Simplify</code>, and <code>Keep as is</code>).
     </p>
     <ul>
-      <li><strong>0 to 14:</strong> Clean enough (usual structural failure patterns are absent)</li>
-      <li><strong>15 to 29:</strong> Ship with fixes</li>
-      <li><strong>30 to 49:</strong> Fix before customers</li>
-      <li><strong>50 to 69:</strong> Risky</li>
-      <li><strong>70 to 100:</strong> Do not ship this yet</li>
+      <li><strong>0 to 14:</strong> Lowest structural risk index (usual checked failure patterns are absent)</li>
+      <li><strong>15 to 29:</strong> Low-to-moderate risk index (address flagged items before release)</li>
+      <li><strong>30 to 49:</strong> Elevated risk index (fix before customer launch)</li>
+      <li><strong>50 to 69:</strong> High risk index (structural remediation needed)</li>
+      <li><strong>70 to 100:</strong> Critical risk index (do not ship without structural fixes)</li>
     </ul>
 
     <h2>Technical caps and material boundaries</h2>
@@ -107,31 +106,23 @@
         <h2>Product</h2>
         <ul>
           <li><a href="/">Free browser scanner</a></li>
-          <li><a href="/report/">Paid report (A$79)</a></li>
+          <li><a href="/report/">Paid assessment (A$79)</a></li>
           <li><a href="/sample-report/">Sample report</a></li>
-          <li><a href="/methodology/">Methodology and limits</a></li>
           <li><a href="/ci/">GitHub Action</a></li>
-          <li><a href="/teardowns/">Teardowns</a></li>
         </ul>
       </div>
       <div class="footer-col">
-        <h2>Guides</h2>
+        <h2>Documentation</h2>
         <ul>
-          <li><a href="/check/">Codebase risk check</a></li>
-          <li><a href="/ai-code-review/">AI code review</a></li>
-          <li><a href="/technical-due-diligence/">Technical due diligence</a></li>
-          <li><a href="/vibe-coding-risks/">Vibe coding risks</a></li>
-          <li><a href="/nextjs-code-review/">Next.js code review</a></li>
-          <li><a href="/lovable-app-review/">Lovable app review</a></li>
-          <li><a href="/bolt-app-review/">Bolt app review</a></li>
-        </ul>
-      </div>
-      <div class="footer-col">
-        <h2>Terms and access</h2>
-        <ul>
-          <li><a href="/terms/">Terms of sale</a></li>
+          <li><a href="/methodology/">Methodology and limits</a></li>
           <li><a href="/pricing.md">Pricing (Markdown)</a></li>
           <li><a href="/llms.txt">llms.txt</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Terms and contact</h2>
+        <ul>
+          <li><a href="/terms/">Terms of sale</a></li>
           <li><a href="mailto:hello@axionventures.com.au">Contact</a></li>
         </ul>
       </div>

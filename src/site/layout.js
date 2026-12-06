@@ -15,7 +15,6 @@ export const PRIMARY_NAV = [
   { href: "/report/", label: "Paid report" },
   { href: "/methodology/", label: "Methodology" },
   { href: "/ci/", label: "GitHub Action" },
-  { href: "/teardowns/", label: "Teardowns" },
 ];
 
 export const FOOTER_GROUPS = [
@@ -23,31 +22,23 @@ export const FOOTER_GROUPS = [
     heading: "Product",
     links: [
       { href: "/", label: "Free browser scanner" },
-      { href: "/report/", label: "Paid report (A$79)" },
+      { href: "/report/", label: "Paid assessment (A$79)" },
       { href: "/sample-report/", label: "Sample report" },
-      { href: "/methodology/", label: "Methodology and limits" },
       { href: "/ci/", label: "GitHub Action" },
-      { href: "/teardowns/", label: "Teardowns" },
     ],
   },
   {
-    heading: "Guides",
+    heading: "Documentation",
     links: [
-      { href: "/check/", label: "Codebase risk check" },
-      { href: "/ai-code-review/", label: "AI code review" },
-      { href: "/technical-due-diligence/", label: "Technical due diligence" },
-      { href: "/vibe-coding-risks/", label: "Vibe coding risks" },
-      { href: "/nextjs-code-review/", label: "Next.js code review" },
-      { href: "/lovable-app-review/", label: "Lovable app review" },
-      { href: "/bolt-app-review/", label: "Bolt app review" },
-    ],
-  },
-  {
-    heading: "Terms and access",
-    links: [
-      { href: "/terms/", label: "Terms of sale" },
+      { href: "/methodology/", label: "Methodology and limits" },
       { href: "/pricing.md", label: "Pricing (Markdown)" },
       { href: "/llms.txt", label: "llms.txt" },
+    ],
+  },
+  {
+    heading: "Terms and contact",
+    links: [
+      { href: "/terms/", label: "Terms of sale" },
       { href: `mailto:${CONTACT_EMAIL}`, label: "Contact" },
     ],
   },

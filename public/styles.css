@@ -680,26 +680,6 @@ footer.site {
 .related h2 { font-size: 1.35rem; margin: 0 0 0.7rem; }
 .related ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem; font-size: 0.9375rem; }
 
-/* Teardowns */
-.teardown-verdict {
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  background: var(--surface);
-  padding: 1.2rem 1.35rem;
-  margin: 0 0 2rem;
-}
-.teardown-verdict dl { margin: 0; display: grid; gap: 0.5rem; }
-.teardown-verdict dl > div { display: grid; grid-template-columns: 8.5rem 1fr; gap: 0.15rem 1rem; }
-.teardown-verdict dt {
-  font-size: 0.8125rem; font-weight: 600; color: var(--muted); padding-top: 0.15rem;
-}
-.teardown-verdict dd { margin: 0; color: var(--body); font-size: 0.9375rem; overflow-wrap: anywhere; }
-.teardown-verdict dd b { font-size: 1.35rem; color: var(--ink); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.teardown-verdict .fine { margin: 0.85rem 0 0; }
-.grid h3 a { color: var(--ink); text-decoration: none; }
-.grid h3 a:hover { color: var(--accent); text-decoration: underline; }
-.grid article .fine { margin-top: 0.7rem; }
-
 /* Sample report additions */
 .sample-banner {
   background: var(--accent-soft);
@@ -736,8 +716,8 @@ footer.site {
   .prefix { display: none; }
   #repo-input { flex-basis: 100%; padding: 0.65rem 0.55rem; min-height: 44px; }
   #scan-btn { width: 100%; min-height: 44px; }
-  .finding .row, .teardown-verdict dl > div { grid-template-columns: 1fr; }
-  .finding dt, .teardown-verdict dt { padding-top: 0.35rem; }
+  .finding .row { grid-template-columns: 1fr; }
+  .finding dt { padding-top: 0.35rem; }
   .result-cta { flex-direction: column; align-items: flex-start; }
   .footer-grid { grid-template-columns: 1fr; }
 }

@@ -1,41 +1,22 @@
 # Slopcheck
 
-Slopcheck is a free, browser-only structural risk scan for fast-built web applications. It reads a public GitHub repository and reports structural problems that make code expensive to own, with clickable file evidence for every finding.
+Slopcheck is a free, browser-only structural risk check paired with an A$79 full-tree automated assessment covering engineering quality, interface design, copywriting, and product simplicity for software built by teams or AI coding agents.
 
 URL: https://slopcheck.axionventures.com.au/
-Paid report: https://slopcheck.axionventures.com.au/report/
+Paid assessment: https://slopcheck.axionventures.com.au/report/
+Sample output: https://slopcheck.axionventures.com.au/sample-report/
 Methodology: https://slopcheck.axionventures.com.au/methodology/
 GitHub Action: https://slopcheck.axionventures.com.au/ci/
 Pricing (structured Markdown): https://slopcheck.axionventures.com.au/pricing.md
-Sample output: https://slopcheck.axionventures.com.au/sample-report/
+Terms of sale: https://slopcheck.axionventures.com.au/terms/
 
-## What the free scan checks
+## Free browser risk index polarity
 
-- Whether test files exist, and whether tests scale against source count
-- TypeScript suppression markers, `as any` casts, and `strict` mode in `tsconfig.json`
-- Committed `.env` files and key-shaped strings in source files
-- Committed `node_modules/`, `dist/`, `build/`, `.next/`, `coverage/`, and platform output directories
-- A `package.json` without a lockfile, or lockfiles from multiple package managers
-- `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`, `document.write`, `eval` and `new Function`
-- Source files exceeding 900 lines
+The free 40-file browser scan reports a 0 to 100 structural risk index where lower is better (0 = lowest checked structural risk; 100 = critical structural risk). It is a risk index, not a quality score.
 
-## Scope and boundaries
+## Paid assessment (A$79 AUD inc GST, one-off)
 
-Slopcheck is a static heuristic scan, not a security audit or code review. The free browser scan reads up to 40 files (80 KB each, 600 KB total) from the default branch and stores nothing. Detailed caps and exclusions live at https://slopcheck.axionventures.com.au/methodology/.
-
-## Key pages and guides
-
-- [Paid report overview](https://slopcheck.axionventures.com.au/report/): full-tree analysis, PDF report, and Wave 1 to 3 Markdown backlog.
-- [Sample A$79 report and backlog](https://slopcheck.axionventures.com.au/sample-report/): live output generated from our fixture repository.
-- [Methodology and limits](https://slopcheck.axionventures.com.au/methodology/): exact checks, score bands, technical caps, and static-analysis boundaries.
-- [GitHub Action setup](https://slopcheck.axionventures.com.au/ci/): run Slopcheck on pull requests.
-- [Teardowns](https://slopcheck.axionventures.com.au/teardowns/): live scans of real repositories, starting with [Axion-AU/zetto](https://slopcheck.axionventures.com.au/teardowns/zetto/).
-- [Structured pricing](https://slopcheck.axionventures.com.au/pricing.md): exact AUD prices, limits, inclusions, and refund policy.
-- Guides: [Free codebase risk check](https://slopcheck.axionventures.com.au/check/), [AI code review](https://slopcheck.axionventures.com.au/ai-code-review/), [Technical due diligence](https://slopcheck.axionventures.com.au/technical-due-diligence/), [Vibe coding risks](https://slopcheck.axionventures.com.au/vibe-coding-risks/), [Next.js code review](https://slopcheck.axionventures.com.au/nextjs-code-review/), [Lovable app review](https://slopcheck.axionventures.com.au/lovable-app-review/), [Bolt app review](https://slopcheck.axionventures.com.au/bolt-app-review/).
-
-## Commercial offers
-
-- **Automated Full-Tree Report and Engineering Ticket Backlog (A$79 AUD inc GST, one-off):**
-  Analyses the full repository tarball (up to 1,500 files, 8 MB text) across codebase architecture, CI gates, UI design/layout consistency, AI copy patterns, SEO/AI readiness, and npm/pnpm/yarn lockfile licences. Emails a client-ready PDF report and a Wave 1 to 3 Markdown ticket backlog with blocking edges, acceptance criteria, and coding-agent prompts.
-  Checkout: https://slopcheck.axionventures.com.au/report/#purchase
-- **Human review (A$490 AUD one-off, invoiced in advance):** manual codebase inspection by an engineer with a written one-page plain-English memo and one revision included via read-only access.
+- Analyses up to 1,500 files (8 MB text) from a public GitHub repository at a pinned commit inside an isolated container.
+- Evaluates four areas: engineering quality, interface design, copywriting, and product simplicity/user journeys.
+- Separates confirmed issues and justified simplifications from intentional trade-offs to leave alone.
+- Sends an immediate confirmation email and delivers a PDF report, a Wave 1 to 3 Markdown ticket backlog, and JSON evidence within 30 to 90 minutes (or issues an automatic full refund if the repository cannot be accessed or assessed).

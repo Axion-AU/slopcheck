@@ -7,7 +7,6 @@ import { el, buildSummaryText, copyString, renderResultView } from './render-res
 const form = document.getElementById('scan-form');
 const input = document.getElementById('repo-input');
 const button = document.getElementById('scan-btn');
-const exampleBtn = document.getElementById('example-btn');
 const progress = document.getElementById('progress');
 const progressLabel = document.getElementById('progress-label');
 const progressFill = document.getElementById('progress-fill');
@@ -110,7 +109,7 @@ async function runScan(rawInput) {
     setBusy(false);
     showError(
       'Enter a repository',
-      'Use owner/repository, for example Axion-AU/zetto, or paste the full GitHub URL.'
+      'Use owner/repository, for example expressjs/express, or paste the full GitHub URL.'
     );
     input.focus();
     return;
@@ -211,13 +210,6 @@ form.addEventListener('submit', (event) => {
   event.preventDefault();
   runScan(input.value).catch(() => setBusy(false));
 });
-
-if (exampleBtn) {
-  exampleBtn.addEventListener('click', () => {
-    input.value = 'Axion-AU/zetto';
-    runScan('Axion-AU/zetto').catch(() => setBusy(false));
-  });
-}
 
 copyBtn.addEventListener('click', async () => {
   if (!shareLink.value) return;

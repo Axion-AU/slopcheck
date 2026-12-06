@@ -48,7 +48,7 @@
           "price": "0",
           "priceCurrency": "AUD",
           "availability": "https://schema.org/InStock",
-          "description": "40-file browser scan checking 11 structural signals with clickable GitHub file links and a shareable report URL."
+          "description": "40-file browser scan calculating a 0-100 structural risk index (lower is better) across 11 signals with clickable GitHub file links."
         },
         {
           "@type": "Offer",
@@ -57,15 +57,7 @@
           "priceCurrency": "AUD",
           "availability": "https://schema.org/OutOfStock",
           "url": "https://slopcheck.axionventures.com.au/report/#purchase",
-          "description": "Public GitHub assessment with a PDF, Markdown backlog and JSON evidence."
-        },
-        {
-          "@type": "Offer",
-          "name": "Human review",
-          "price": "490",
-          "priceCurrency": "AUD",
-          "availability": "https://schema.org/InStock",
-          "description": "Manual codebase review by an engineer checking runtime boundaries, architecture, and automated scan findings via read-only access."
+          "description": "Automated full-tree A$79 assessment covering engineering quality, interface design, copywriting, and product simplicity, delivered as a PDF report, Markdown backlog, and JSON evidence."
         }
       ]
     }
@@ -87,7 +79,6 @@
       <a href="/report/">Paid report</a>
       <a href="/methodology/">Methodology</a>
       <a href="/ci/">GitHub Action</a>
-      <a href="/teardowns/">Teardowns</a>
     </nav>
   </div>
 </header>
@@ -109,7 +100,6 @@
       <p class="hint" id="scan-hint">
         Runs in your browser against public GitHub repositories. No signup or storage.
       </p>
-      <button type="button" id="example-btn" class="link-btn">Try Axion-AU/zetto</button>
     </div>
 
     <div id="progress" class="progress" role="status" aria-live="polite" hidden>
@@ -132,7 +122,7 @@
           <circle class="fill" id="gauge-fill" cx="60" cy="60" r="52"></circle>
         </svg>
         <p class="score" aria-hidden="true"><span id="score-value">0</span><small>/100</small></p>
-        <p class="sr-only" id="score-sr">Risk score 0 out of 100.</p>
+        <p class="sr-only" id="score-sr">Risk index 0 out of 100 (lower is better).</p>
       </div>
 
       <div class="verdict">
@@ -140,7 +130,7 @@
           <a id="repo-link" href="https://github.com" target="_blank" rel="noopener noreferrer"><span id="repo-name">owner/repository</span></a>
           <span class="repo-note">Browser scan (40-file sample)</span>
         </p>
-        <p class="grade-line"><span class="grade-label">Risk grade</span> <strong id="grade-value">-</strong></p>
+        <p class="grade-line"><span class="grade-label">Risk index (0 = lowest risk, lower is better)</span> <strong id="grade-value">-</strong></p>
         <p class="summary" id="summary"></p>
         <ul class="tally" id="tally"></ul>
         <p class="coverage" id="coverage"></p>
@@ -198,13 +188,13 @@
         <article class="finding high">
           <div class="finding-head">
             <span class="sev high">High</span>
-            <h3>Example finding: No test files in the repository</h3>
+            <h3>Example finding: Checkout routes without automated tests</h3>
           </div>
           <dl>
-            <div class="row"><dt>Checked</dt><dd>Scanned the tree of 49 files in <code>Axion-AU/zetto</code> and inspected <code>package.json</code> test scripts.</dd></div>
-            <div class="row"><dt>Why it matters</dt><dd>1,642 lines of TypeScript have zero automated checks, so every release still depends on manual testing.</dd></div>
+            <div class="row"><dt>Checked</dt><dd>Sampled <code>example/checkout-app</code> source modules, route handlers, and <code>package.json</code> test scripts.</dd></div>
+            <div class="row"><dt>Practical consequence</dt><dd>Billing and webhook regressions depend on manual clicking before deploy rather than repeatable automated assertions.</dd></div>
             <div class="row"><dt>Confidence</dt><dd>High</dd></div>
-            <div class="row"><dt>Scope note</dt><dd>Presence check only; see <a href="/teardowns/zetto/">full Zetto teardown</a> for context.</dd></div>
+            <div class="row"><dt>Justification &amp; limits</dt><dd>Distinguishes early prototypes from production checkouts; paid assessments also inspect CI gates and leave intentional trade-offs alone.</dd></div>
           </dl>
         </article>
       </div>
@@ -214,18 +204,18 @@
   <section id="report" class="block wrap">
     <div class="split-band offer-band">
       <div>
-        <h2>Need the complete tree assessed and turned into tickets?</h2>
+        <h2>Need a full four-area engineering assessment?</h2>
         <p class="section-lede">
-          The free browser scan gives you a quick 40-file read. When you need to brief a founder, scope a retainer, or hand an ordered work queue to an engineer or coding agent, see the paid engineering assessment.
+          The free browser scan checks a 40-file sample against 11 structural signals. The automated A$79 assessment inspects the complete repository tree across four complementary areas: engineering quality, interface design, copywriting, and product simplicity.
         </p>
         <div class="deliverable-stack">
           <article class="deliverable-item">
-            <h3>1. Forwardable PDF report</h3>
-            <p>Full-tree inspection up to 1,500 files with an executive summary, posture guidance, architecture hotspot table, CI gate audit, UI/copy/SEO surface check, and lockfile licence inventory.</p>
+            <h3>1. Client-ready PDF report</h3>
+            <p>Full-tree assessment up to 1,500 files with an executive verdict, what should remain unchanged, architecture and CI findings, UI and copy review, and lockfile licence inventory.</p>
           </article>
           <article class="deliverable-item">
-            <h3>2. Ordered Markdown ticket backlog (SLOP-01+)</h3>
-            <p>Wave 1 to 3 tickets with blocking dependencies, hour estimates, file evidence, checkable acceptance criteria, and ready-to-run coding-agent prompts.</p>
+            <h3>2. Ordered Markdown backlog and JSON evidence</h3>
+            <p>Wave 1 to 3 tickets with blocking edges, effort estimates, exact file links, verification steps, and coding-agent prompts, plus machine-readable JSON evidence.</p>
           </article>
         </div>
         <p class="section-link">
@@ -236,37 +226,34 @@
       <article class="offer primary">
         <div class="offer-top">
           <span class="badge">Automated delivery</span>
-          <h3>Full-tree report and ticket backlog</h3>
+          <h3>Four-area assessment and ticket backlog</h3>
           <p class="price">A$79 <small>one-off, inc GST</small></p>
         </div>
         <ul>
-          <li>Classifies framework, TypeScript preset, and file roles up to 1,500 files</li>
-          <li>Runs Gitleaks, OSV-Scanner, TypeScript AST, Oxlint, dependency-cruiser, and Lizard</li>
-          <li>Separates confirmed fixes from operator-verified investigations with explicit coverage status</li>
-          <li>Emailed as both a PDF report and Markdown backlog; no external LLM code uploads</li>
+          <li>Assesses engineering quality, interface design, copywriting, and user-journey simplicity up to 1,500 files</li>
+          <li>Runs Gitleaks, OSV-Scanner, Opengrep, TypeScript AST, Oxlint, dependency-cruiser, Lizard, Impeccable, and Vale</li>
+          <li>Distinguishes confirmed problems and justified simplifications from intentional trade-offs you should keep</li>
+          <li>Immediate order confirmation email, with PDF, Markdown backlog, and JSON evidence emailed within 30 to 90 minutes</li>
         </ul>
         <div class="offer-actions">
           <a class="btn" href="/report/#purchase">Buy the report (A$79)</a>
           <a class="btn ghost" href="/sample-report/">View sample report</a>
         </div>
         <p class="fine">
-          Refunded in full automatically if the repo cannot be read; 14-day refund if not delivered as described. Heuristic static analysis only (<a href="/terms/">terms</a>, <a href="/methodology/">methodology</a>).
+          Refunded in full automatically if the repository cannot be read; 14-day refund if not delivered as described. Static analysis only (<a href="/terms/">terms</a>, <a href="/methodology/">methodology</a>).
         </p>
       </article>
     </div>
-    <p class="muted offer-footnote">
-      Working with a private repository? <a href="/report/#human-review">Request a one-off A$490 human review</a> via temporary read-only access.
-    </p>
   </section>
 
   <section class="block wrap">
     <div class="proof-strip">
       <div>
-        <h2>Run it continuously or inspect our own work</h2>
-        <p>Add Slopcheck to pull requests with the free GitHub Action, or read the unedited teardown of our own app.</p>
+        <h2>Inspect a live sample or run it in CI</h2>
+        <p>Download the PDF, Markdown backlog, and JSON evidence from a synthetic fixture repository, or add structural checks to pull requests with the free GitHub Action.</p>
       </div>
       <div class="proof-actions">
-        <a class="btn ghost" href="/teardowns/zetto/">Read the Zetto teardown (19/100)</a>
+        <a class="btn ghost" href="/sample-report/">View sample output</a>
         <a class="btn ghost" href="/ci/">Install GitHub Action</a>
       </div>
     </div>
@@ -283,31 +270,23 @@
         <h2>Product</h2>
         <ul>
           <li><a href="/">Free browser scanner</a></li>
-          <li><a href="/report/">Paid report (A$79)</a></li>
+          <li><a href="/report/">Paid assessment (A$79)</a></li>
           <li><a href="/sample-report/">Sample report</a></li>
-          <li><a href="/methodology/">Methodology and limits</a></li>
           <li><a href="/ci/">GitHub Action</a></li>
-          <li><a href="/teardowns/">Teardowns</a></li>
         </ul>
       </div>
       <div class="footer-col">
-        <h2>Guides</h2>
+        <h2>Documentation</h2>
         <ul>
-          <li><a href="/check/">Codebase risk check</a></li>
-          <li><a href="/ai-code-review/">AI code review</a></li>
-          <li><a href="/technical-due-diligence/">Technical due diligence</a></li>
-          <li><a href="/vibe-coding-risks/">Vibe coding risks</a></li>
-          <li><a href="/nextjs-code-review/">Next.js code review</a></li>
-          <li><a href="/lovable-app-review/">Lovable app review</a></li>
-          <li><a href="/bolt-app-review/">Bolt app review</a></li>
-        </ul>
-      </div>
-      <div class="footer-col">
-        <h2>Terms and access</h2>
-        <ul>
-          <li><a href="/terms/">Terms of sale</a></li>
+          <li><a href="/methodology/">Methodology and limits</a></li>
           <li><a href="/pricing.md">Pricing (Markdown)</a></li>
           <li><a href="/llms.txt">llms.txt</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Terms and contact</h2>
+        <ul>
+          <li><a href="/terms/">Terms of sale</a></li>
           <li><a href="mailto:hello@axionventures.com.au">Contact</a></li>
         </ul>
       </div>

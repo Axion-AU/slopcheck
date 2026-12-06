@@ -105,7 +105,7 @@ export async function copyString(text) {
 export function buildSummaryText({ owner, repo, score, grade, findings, sampledCount, totalPaths, shareUrl }) {
   const lines = [
     `Slopcheck scan: ${owner}/${repo}`,
-    `Score: ${Math.round(score)}/100 (${grade})`,
+    `Risk index: ${Math.round(score)}/100 (lower is better; ${grade})`,
     `Coverage: sampled ${sampledCount} of ${totalPaths} files`,
     `Link: ${shareUrl}`,
     '',
@@ -238,7 +238,7 @@ export function renderResultView(dom, { meta, paths, files, analysis, parsed, by
   const safeScore = Math.min(100, Math.max(0, score));
   dom.gaugeFill.style.strokeDashoffset = String(GAUGE_CIRCUMFERENCE * (1 - safeScore / 100));
   dom.scoreValue.textContent = String(Math.round(safeScore));
-  dom.scoreSr.textContent = `Risk score ${Math.round(safeScore)} out of 100.`;
+  dom.scoreSr.textContent = `Risk index ${Math.round(safeScore)} out of 100 (lower is better).`;
   dom.gauge.dataset.band =
     gradeObject && gradeObject.tone === 'high'
       ? 'high'

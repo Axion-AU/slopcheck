@@ -7,9 +7,7 @@ import { renderHomePage } from "../src/site/pages/home.js";
 import { renderReportPage } from "../src/site/pages/report.js";
 import { renderMethodologyPage } from "../src/site/pages/methodology.js";
 import { renderCiPage } from "../src/site/pages/ci.js";
-import { renderTeardownsIndexPage, renderZettoTeardownPage } from "../src/site/pages/teardowns.js";
 import { renderTermsPage, renderThanksPage } from "../src/site/pages/terms.js";
-import { renderGuidePages } from "../src/site/pages/guides.js";
 
 await mkdir("public", { recursive: true });
 await copyFile("src/analysis.js", "public/analysis.js");
@@ -24,16 +22,8 @@ const pages = [
   { route: "/report/", file: "public/report/index.html", html: renderReportPage(), indexable: true },
   { route: "/methodology/", file: "public/methodology/index.html", html: renderMethodologyPage(), indexable: true },
   { route: "/ci/", file: "public/ci/index.html", html: renderCiPage(), indexable: true },
-  { route: "/teardowns/", file: "public/teardowns/index.html", html: renderTeardownsIndexPage(), indexable: true },
-  { route: "/teardowns/zetto/", file: "public/teardowns/zetto/index.html", html: renderZettoTeardownPage(), indexable: true },
   { route: "/terms/", file: "public/terms/index.html", html: renderTermsPage(), indexable: true },
   { route: "/thanks/", file: "public/thanks/index.html", html: renderThanksPage(), indexable: false },
-  ...renderGuidePages().map((g) => ({
-    route: g.route,
-    file: `public${g.route}index.html`,
-    html: g.html,
-    indexable: true,
-  })),
 ];
 
 for (const page of pages) {
@@ -54,7 +44,7 @@ ${sitemapRoutes
   .map(
     (route) => `  <url>
     <loc>${SITE_URL}${route}</loc>
-    <lastmod>2026-12-05</lastmod>
+    <lastmod>2026-12-06</lastmod>
   </url>`
   )
   .join("\n")}
