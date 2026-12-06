@@ -142,10 +142,10 @@ export async function processSingleJob({
 }
 
 async function pollLoop() {
-  const baseUrl = (process.env.WORKER_BASE_URL || "https://slopcheck.axionventures.com.au").replace(/\/+$/, "");
+  const baseUrl = (process.env.WORKER_BASE_URL || process.env.CONTROL_PLANE_URL || "https://slopcheck.axionventures.com.au").replace(/\/+$/, "");
   const authToken = process.env.RUNNER_AUTH_TOKEN || "";
   const githubToken = process.env.GITHUB_TOKEN || "";
-  const workerId = `${process.env.WORKER_ID || "runner"}-${randomUUID()}`;
+  const workerId = `${process.env.WORKER_ID || process.env.RUNNER_ID || "runner"}-${randomUUID()}`;
   const pollMs = Number.parseInt(process.env.POLL_INTERVAL_MS || "5000", 10);
 
   if (!authToken) {
@@ -169,6 +169,7 @@ async function pollLoop() {
   }
 
   await markHealthy();
+  logEvent("runner_started", { workerId, baseUrl, pollMs });
   let running = true;
   process.on("SIGTERM", () => { running = false; });
   process.on("SIGINT", () => { running = false; });
@@ -195,6 +196,8 @@ async function pollLoop() {
           await processSingleJob({ job: data.job, baseUrl, authToken, workerId, githubToken });
           continue;
         }
+      } else {
+        logEvent("poll_http_error", { status: claimRes.status, baseUrl });
       }
     } catch (err) {
       logEvent("poll_error", { message: err && err.message ? err.message : "unknown" });

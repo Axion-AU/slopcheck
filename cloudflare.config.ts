@@ -27,7 +27,7 @@ export default defineConfig(({ mode }) => {
           DELIVERY_DELAY_MIN_SECONDS: bindings.text("20"),
           DELIVERY_DELAY_MAX_SECONDS: bindings.text("40"),
           CHECKOUT_LIVEMODE: bindings.text("false"),
-          // SLOPCHECK_PAYMENT_LINK_ID is added once the Stripe sandbox Payment Link exists.
+          SLOPCHECK_PAYMENT_LINK_ID: bindings.text("plink_1UjcCR2WeqmTkf7MfJaP6au8"),
         },
       }),
     };

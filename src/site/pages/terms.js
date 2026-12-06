@@ -78,13 +78,16 @@ export function renderTermsPage() {
 
 export function renderThanksPage() {
   const mainHtml = `  <section class="page-hero wrap narrow">
-    <h1>Order confirmed for your automated assessment</h1>
-    <p class="lede">
-      Your payment is confirmed. An order confirmation email is on its way, our automated static checks run immediately, and your PDF report and Markdown ticket backlog will be emailed within 30 to 90 minutes.
+    <h1>Your order is confirmed</h1>
+    <p class="lede">Thank you for ordering a Slopcheck assessment.</p>
+    <p>
+      Your payment has been received, and your assessment is queued for processing. You'll typically receive your PDF report and actionable Markdown backlog by email within 30–90 minutes.
     </p>
     <p>
-      Check your spam folder before assuming delivery failed. If the repository could not be read or was private, you will receive an immediate explanation and an automatic full refund. If nothing arrives within two hours, email
-      <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a> with your Stripe order reference.
+      If we're unable to access or assess your repository, we'll notify you and automatically issue a full refund.
+    </p>
+    <p>
+      If your report hasn't arrived within two hours, please check your spam folder before contacting <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a> with your Stripe order reference.
     </p>
     <p class="cta-row">
       <a class="btn" href="/">Run another scan</a>
@@ -93,9 +96,9 @@ export function renderThanksPage() {
   </section>`;
 
   return renderPage({
-    title: "Your report is on its way | Slopcheck",
+    title: "Your order is confirmed | Slopcheck",
     description:
-      "Your Slopcheck automated PDF report and Markdown ticket backlog will be emailed within 30 to 90 minutes.",
+      "Your Slopcheck PDF report and Markdown backlog are queued and typically arrive by email within 30–90 minutes.",
     canonicalPath: null,
     activeNav: "/report/",
     robots: "noindex,follow",
