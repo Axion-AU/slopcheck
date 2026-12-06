@@ -123,7 +123,13 @@ export function buildBacklog({
 }) {
   const raw = [];
   const keyToId = new Map();
-  const add = (key, spec) => raw.push({ key, ...spec });
+  const consumedIds = new Set();
+  const add = (key, spec) => {
+    if (Array.isArray(spec.evidenceIds)) {
+      for (const id of spec.evidenceIds) consumedIds.add(id);
+    }
+    raw.push({ key, ...spec });
+  };
 
   if (assessment && assessment.triaged) {
     const { confirmedDefects, recommendedSimplifications = [], inferredRisks } = assessment.triaged;
@@ -499,6 +505,10 @@ export function buildBacklog({
         tools: uniq(runtimeCycles.map((e) => e.tool.name)),
         effort: { min: 3, max: 10, assumption: "Move shared runtime helpers/interfaces to a leaf module so dependency graph stays acyclic." },
         evidence: locs,
+        evidenceIds: runtimeCycles.map((e) => e.id),
+        issue: runtimeCycles.map((c) => c.summary).join(" "),
+        consequence: "Circular runtime imports can leave exported bindings partially initialised at load time and tangle module boundaries.",
+        action: "Extract shared runtime helpers or types into a neutral leaf module so each file imports cleanly in one direction.",
         whatToChange: runtimeCycles.map((c) => c.summary).join(" "),
         acceptanceCriteria: [
           "dependency-cruiser with tsPreCompilationDeps=false reports zero circular violations.",
@@ -648,14 +658,15 @@ export function buildBacklog({
       }
     }
 
-    // Specific tickets for deep-patterns and cross-repository system-analysis findings (no generic fallback copy)
+    // Specific tickets for deep-patterns, semantic AST, and cross-repository system-analysis findings (no generic fallback copy)
     const specialisedItems = allActionable.filter(
-      (e) => e.tool.name === "deep-patterns" || e.tool.name === "js-ts-semantic-ast" || e.tool.name === "system-analysis"
+      (e) =>
+        (e.tool.name === "deep-patterns" || e.tool.name === "js-ts-semantic-ast" || e.tool.name === "system-analysis") &&
+        !consumedIds.has(e.id)
     );
-    const mutatingBuildItems = recommendedSimplifications.filter((e) => e.ruleId === "mutating-build-script");
-    if (specialisedItems.length > 0 || mutatingBuildItems.length > 0) {
+    if (specialisedItems.length > 0) {
       const byRule = new Map();
-      for (const item of [...specialisedItems, ...mutatingBuildItems]) {
+      for (const item of specialisedItems) {
         if (!byRule.has(item.ruleId)) byRule.set(item.ruleId, []);
         byRule.get(item.ruleId).push(item);
       }
@@ -665,18 +676,20 @@ export function buildBacklog({
           items.flatMap((i) => [formatLocation(i), ...(i.evidence?.related || []).map(formatLocation)])
         ).slice(0, 8);
         const isHigh = items.some((i) => i.severity === "high");
-        const kind =
-          first.classification === "confirmed_defect"
-            ? "remediation"
-            : first.classification === "recommended_simplification"
-              ? "simplification"
-              : "investigation";
-        const wave = kind === "simplification" ? 3 : isHigh || first.classification === "confirmed_defect" ? 1 : 2;
+        const hasConfirmed = items.some((i) => i.classification === "confirmed_defect");
+        const kind = hasConfirmed ? "remediation" : "investigation";
+        const wave = isHigh || hasConfirmed ? 1 : 2;
+        const ticketTitle =
+          ruleId === "system-cross-repo-dep-drift" && items.length > 1
+            ? `Shared runtime dependencies diverge across host/extension boundary (${items.length} packages)`
+            : items.length > 1
+              ? `${first.title} (${items.length} locations)`
+              : first.title;
         add(`special-${ruleId}`, {
           wave,
           area: areaForDimension(first.dimension),
           kind,
-          title: items.length > 1 ? `${first.title} (${items.length} locations)` : first.title,
+          title: ticketTitle,
           severity: isHigh ? "high" : items.some((i) => i.severity === "medium") ? "medium" : "low",
           tools: uniq(items.map((i) => `${i.tool.name} (${ruleId})`)),
           effort: { min: isHigh ? 2 : 1, max: isHigh ? 6 : 4, assumption: "Apply targeted code or configuration fix and verify with tests." },
@@ -694,12 +707,15 @@ export function buildBacklog({
       }
     }
 
-    // Wave 3: Grouped Recommended Simplifications across all 4 complementary areas
+    // Wave 3: Grouped Recommended Simplifications across all 4 complementary areas (deduped against earlier waves)
     const simpGroups = new Map();
     for (const item of recommendedSimplifications) {
+      if (consumedIds.has(item.id)) continue;
       const area = areaForDimension(item.dimension);
       const groupKey =
         item.ruleId === "redundant-override" ||
+        item.ruleId === "mutating-build-script" ||
+        item.ruleId === "unused-dependency" ||
         area === "copywriting" ||
         area === "design" ||
         item.ruleId === "journey-competing-actions" ||
@@ -777,6 +793,7 @@ export function buildBacklog({
                 ? `Simplify the user flow around ${locs.join(", ")} while preserving all auth, consent, payment, and confirmation safeguards.`
                 : `Verify callers and tests around ${locs.join(", ")}, then apply the focused code simplification.`,
         _simpMeta: {
+          ruleId: first.ruleId,
           status: first.evidence?.proof === "source" ? "unused-in-source" : "candidate",
           why:
             isRepeatedOverride
@@ -991,6 +1008,7 @@ export function buildBacklog({
       const ticket = tickets.find((t) => t.id === item.id);
       return {
         ticketId: item.id,
+        ruleId: item._simpMeta.ruleId || null,
         area: item.area,
         title: item.title,
         status: item._simpMeta.status,
@@ -1067,7 +1085,8 @@ export function renderBacklogMarkdown(report) {
   }
   lines.push(`- **Scope read:** ${coverage.analysedFiles} of ${coverage.treeFiles} files`);
   if (meta.snapshot) {
-    lines.push(`- **Snapshot:** ${meta.snapshot.kind} | SHA-256 \`${meta.snapshot.sha256}\``);
+    const validSha = meta.snapshot.sha256 && /^[0-9a-f]{64}$/i.test(meta.snapshot.sha256);
+    lines.push(`- **Snapshot:** ${meta.snapshot.kind}${validSha ? ` | SHA-256 \`${meta.snapshot.sha256}\`` : ""}`);
   }
   if (coverage.omissions) {
     const omissions = Object.entries(coverage.omissions).filter(([, count]) => count > 0);

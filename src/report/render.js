@@ -39,6 +39,13 @@ function renderPartAStartHere(pdf, r, tocAnchors) {
   pdf.subheading("Overall condition");
   pdf.para(review.judgement, { size: 10.3, gap: 8 });
   renderAssessmentSummaryVisual(pdf, r);
+  if (r.adjudicated?.counts && Array.isArray(r.backlog?.tickets)) {
+    const c = r.adjudicated.counts;
+    pdf.para(
+      `Totals: ${r.backlog.tickets.length} backlog tickets consolidated from ${c.confirmedSignals} confirmed findings, ${c.inferredSignals} items to check, and ${c.simplificationSignals} simplification candidates (${c.observations} non-blocking observations in Appendix C).`,
+      { size: 8.3, color: MUTED, gap: 7 }
+    );
+  }
   renderApplicationOverviewDiagram(pdf, r);
 
   if (review.first) {
@@ -50,11 +57,13 @@ function renderPartAStartHere(pdf, r, tocAnchors) {
   }
 
   pdf.subheading("Opportunities to simplify");
-  const group = review.simplifications[0];
-  if (group) {
-    pdf.para(group.title, { font: "bold", size: 10.3, gap: 3 });
-    pdf.para(group.why, { size: 10, gap: 3 });
-    pdf.para(group.keep, { size: 10, gap: 6 });
+  const topSimplifications = (review.simplifications || []).slice(0, 3);
+  if (topSimplifications.length > 0) {
+    for (const group of topSimplifications) {
+      pdf.para(group.title, { font: "bold", size: 10.3, gap: 3 });
+      pdf.para(group.why, { size: 10, gap: 3 });
+      pdf.para(group.keep, { size: 10, gap: 6 });
+    }
   } else {
     pdf.para("The review found no clear extra steps or unused parts that need removing.", { size: 10, gap: 7 });
   }
@@ -469,8 +478,8 @@ function renderClosing(pdf, r) {
       `Revision ${r.meta.ref}.`,
     ],
   });
-  if (r.meta.snapshot?.sha256) {
-    pdf.para(`Archive SHA-256: ${r.meta.snapshot.sha256}`, { font: "mono", size: 7.4, color: MUTED, gap: 4 });
+  if (r.meta.snapshot?.sha256 && /^[0-9a-f]{64}$/i.test(r.meta.snapshot.sha256)) {
+    pdf.para(`${r.meta.snapshot.kind || "Snapshot"} SHA-256: ${r.meta.snapshot.sha256}`, { font: "mono", size: 7.4, color: MUTED, gap: 4 });
   }
   pdf.para("Questions about any finding can be sent to reports@axionventures.com.au.", {
     size: 8.8,

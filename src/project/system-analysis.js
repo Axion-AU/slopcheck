@@ -71,61 +71,114 @@ export function runCombinedSystemAnalysis({
     Array.isArray(e?.structuralKinds) &&
     e.structuralKinds.some((k) => k === "host_stub_contract" || k === "manifest_contract" || k === "local_workspace_dependency");
 
-  // 1. Cross-repository dependency major-version drift
-  // Confirmed defect only across connected runtime/host-extension boundaries; informational observation across independent services.
+  // 1. Cross-repository dependency major-version drift (scope-aware)
+  // Distinguish runtime/peer dependencies from compile-time @types/* declarations and dev/build tooling.
   const depVersionsByPkg = new Map();
   for (const prof of orderedProfiles) {
     for (const dep of [...prof.externalDeps.keys()].sort()) {
       const ver = prof.externalDeps.get(dep);
+      const meta = prof.externalDepsMeta?.get(dep);
+      const scope = meta?.scope || (/^@types\//.test(dep) ? "types" : "runtime");
       const major = parseMajorVersion(ver);
       if (major === null) continue;
       if (!depVersionsByPkg.has(dep)) depVersionsByPkg.set(dep, []);
-      depVersionsByPkg.get(dep).push({ repo: prof.name, ver, major });
+      depVersionsByPkg.get(dep).push({ repo: prof.name, ver, major, scope, field: meta?.field || "dependencies" });
     }
   }
   for (const dep of [...depVersionsByPkg.keys()].sort()) {
     const entries = depVersionsByPkg.get(dep).sort((a, b) => compareRepoNames(a.repo, b.repo));
     if (entries.length < 2) continue;
     const majors = [...new Set(entries.map((e) => e.major))];
-    if (majors.length >= 2) {
-      const hasSharedRuntime = edgeList.some(
-        (e) =>
-          (e.status === "confirmed" || e.status === "probable") &&
-          sharedRuntimeBoundary(e) &&
-          entries.some((x) => x.repo === e.source) &&
-          entries.some((x) => x.repo === e.target)
-      );
-      const first = entries[0];
-      const summary = entries.map((e) => `${e.repo} (${e.ver})`).join(" vs ");
+    if (majors.length < 2) continue;
+
+    const hasRuntimeOrPeer = entries.some((e) => e.scope === "runtime" || e.scope === "peer");
+    const allTypes = entries.every((e) => e.scope === "types");
+    const first = entries[0];
+    const summary = entries.map((e) => `${e.repo} (${e.ver}, ${e.field})`).join(" vs ");
+
+    if (allTypes) {
       items.push(
         makeEvidenceItem({
           tool: { name: "system-analysis", version: "4.2.0" },
-          ruleId: "system-cross-repo-dep-drift",
+          ruleId: "system-cross-repo-types-drift",
           dimension: DIMENSIONS.DEPENDENCIES_LICENCES,
           commitSha,
           path: `${first.repo}/package.json`,
           startLine: 1,
-          classification: hasSharedRuntime ? CLASSIFICATIONS.CONFIRMED_DEFECT : CLASSIFICATIONS.OBSERVATION,
-          severity: hasSharedRuntime ? "medium" : "low",
-          confidence: hasSharedRuntime ? "high" : "medium",
-          title: hasSharedRuntime
-            ? `Shared runtime dependency \`${dep}\` diverges by major version across host/extension boundary`
-            : `Connected services declare different major versions of \`${dep}\``,
-          summary: hasSharedRuntime
-            ? `Modules sharing an in-process/host runtime boundary declare incompatible major versions of \`${dep}\`: ${summary}.`
-            : `Connected repositories use different major versions of \`${dep}\` (${summary}); acceptable if deployed as independent processes/services.`,
+          classification: CLASSIFICATIONS.OBSERVATION,
+          severity: "low",
+          confidence: "high",
+          title: `TypeScript declaration package \`${dep}\` differs by major version across repositories`,
+          summary: `Compile-time type declarations for \`${dep}\` differ across repositories (${summary}). Type-only declaration packages do not ship runtime code or create native ABI incompatibility.`,
           evidence: {
             related: entries.slice(1).map((e) => ({ path: `${e.repo}/package.json`, line: 1 })),
-            consequence: hasSharedRuntime
-              ? "In-process extension loading or shared host modules can break when native/ABI or runtime dependency versions diverge."
-              : "Usually benign across separate process boundaries, though shared helper behaviour may differ.",
-            recommendedAction: hasSharedRuntime
-              ? `Align \`${dep}\` onto one compatible major version range across ${entries.map((e) => e.repo).join(" and ")}.`
-              : `Confirm ${entries.map((e) => e.repo).join(" and ")} run in separate processes rather than loading shared modules in-process.`,
+            consequence: "Affects compile-time TypeScript type-checking only if host and extension source trees are compiled together; runtime execution is unaffected.",
+            recommendedAction: `Align \`${dep}\` if compiling ${entries.map((e) => e.repo).join(" and ")} in a shared TypeScript build; no runtime action required.`,
           },
         })
       );
+      continue;
     }
+
+    if (!hasRuntimeOrPeer) {
+      items.push(
+        makeEvidenceItem({
+          tool: { name: "system-analysis", version: "4.2.0" },
+          ruleId: "system-cross-repo-dev-dep-drift",
+          dimension: DIMENSIONS.DEPENDENCIES_LICENCES,
+          commitSha,
+          path: `${first.repo}/package.json`,
+          startLine: 1,
+          classification: CLASSIFICATIONS.OBSERVATION,
+          severity: "low",
+          confidence: "high",
+          title: `Development/build tool \`${dep}\` differs by major version across repositories`,
+          summary: `Non-runtime tooling dependency \`${dep}\` differs across repositories (${summary}); this does not alter production extension execution.`,
+          evidence: {
+            related: entries.slice(1).map((e) => ({ path: `${e.repo}/package.json`, line: 1 })),
+            consequence: "Contributor build, lint, or test output may differ slightly between repositories without affecting runtime compatibility.",
+            recommendedAction: `Optionally align \`${dep}\` across ${entries.map((e) => e.repo).join(" and ")} for consistent developer tooling.`,
+          },
+        })
+      );
+      continue;
+    }
+
+    const hasSharedRuntime = edgeList.some(
+      (e) =>
+        (e.status === "confirmed" || e.status === "probable") &&
+        sharedRuntimeBoundary(e) &&
+        entries.some((x) => x.repo === e.source) &&
+        entries.some((x) => x.repo === e.target)
+    );
+    items.push(
+      makeEvidenceItem({
+        tool: { name: "system-analysis", version: "4.2.0" },
+        ruleId: "system-cross-repo-dep-drift",
+        dimension: DIMENSIONS.DEPENDENCIES_LICENCES,
+        commitSha,
+        path: `${first.repo}/package.json`,
+        startLine: 1,
+        classification: hasSharedRuntime ? CLASSIFICATIONS.CONFIRMED_DEFECT : CLASSIFICATIONS.OBSERVATION,
+        severity: hasSharedRuntime ? "medium" : "low",
+        confidence: hasSharedRuntime ? "high" : "medium",
+        title: hasSharedRuntime
+          ? `Shared runtime dependency \`${dep}\` diverges by major version across host/extension boundary`
+          : `Connected services declare different major versions of runtime package \`${dep}\``,
+        summary: hasSharedRuntime
+          ? `Modules sharing an in-process/host runtime boundary declare incompatible major versions of \`${dep}\`: ${summary}.`
+          : `Connected repositories declare different major versions of \`${dep}\` (${summary}); acceptable if deployed as independent processes/services.`,
+        evidence: {
+          related: entries.slice(1).map((e) => ({ path: `${e.repo}/package.json`, line: 1 })),
+          consequence: hasSharedRuntime
+            ? "In-process extension loading or shared host modules can fail or misbehave at runtime when shared package major APIs diverge."
+            : "Usually benign across separate process boundaries, though shared helper behaviour may differ.",
+          recommendedAction: hasSharedRuntime
+            ? `Align \`${dep}\` onto one compatible major version range across ${entries.map((e) => e.repo).join(" and ")}.`
+            : `Confirm ${entries.map((e) => e.repo).join(" and ")} run in separate processes rather than loading shared modules in-process.`,
+        },
+      })
+    );
   }
 
   // 2. Contract, auth/CORS, model drift, coupling, and logic checks strictly along verified relationships
@@ -526,6 +579,26 @@ function buildOrderIndependentSystemProfile(orderedEntries) {
 }
 
 /**
+ * Compute a canonical 64-hex SHA-256 digest over constituent repository revisions,
+ * archive digests, and tree dimensions so multi-repository system snapshots have a real integrity hash.
+ */
+export async function computeSystemSnapshotDigest(repositories = []) {
+  const canonical = [...repositories]
+    .sort((a, b) => compareRepoNames(a?.name || a?.id, b?.name || b?.id))
+    .map((r) => ({
+      name: String(r?.name || r?.id || ""),
+      sourceKind: String(r?.sourceKind || "github"),
+      commitSha: String(r?.commitSha || ""),
+      archiveSha256: String(r?.archiveSha256 || r?.tree?.archiveSha256 || ""),
+      treeFiles: Number(r?.treeFiles ?? r?.paths?.length ?? r?.tree?.paths?.length ?? 0),
+      bytesRead: Number(r?.bytesRead ?? r?.tree?.bytesRead ?? 0),
+    }));
+  const bytes = new TextEncoder().encode(JSON.stringify(canonical));
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
  * Consolidate N per-repo assessments + system-level findings + relationship graph
  * into ONE unified permutation-invariant v4.2.0 assessment object preserving `<repo>/<path>:<line>`.
  */
@@ -672,6 +745,16 @@ export async function consolidateMultiRepoAssessment({
     project: {
       isMultiRepo: orderedEntries.length > 1,
       repositoryCount: orderedEntries.length,
+      snapshotSha256: await computeSystemSnapshotDigest(
+        orderedEntries.map(({ repo, assessment }) => ({
+          name: repo.name,
+          sourceKind: repo.sourceKind,
+          commitSha: repo.commitSha || assessment?.commitSha || null,
+          archiveSha256: repo.archiveSha256 || repo.tree?.archiveSha256 || null,
+          treeFiles: (repo.paths || []).length,
+          bytesRead: repo.bytesRead || 0,
+        }))
+      ),
       repositories: orderedEntries.map(({ repo, assessment }) => ({
         name: repo.name,
         sourceKind: repo.sourceKind,

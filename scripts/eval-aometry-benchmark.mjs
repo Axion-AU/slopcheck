@@ -6,6 +6,7 @@
  */
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
@@ -21,13 +22,18 @@ const AOMETRY_EXT_SHA = "f4fe2920e27d8f57ced191b9869b34ef10c1994b";
 
 const writeIdx = process.argv.indexOf("--write-dir");
 const writeDir = writeIdx !== -1 ? process.argv[writeIdx + 1] : null;
+const fullMode = process.argv.includes("--full");
 
 const [aomTar, extTar] = await Promise.all([
   fetchRepository({ owner: "Aometry", repo: "Aometry", ref: AOMETRY_SHA }),
   fetchRepository({ owner: "Fusion-Party-Aus", repo: "aometry-repo", ref: AOMETRY_EXT_SHA }),
 ]);
 const aomTree = await extractTarGz(aomTar);
+aomTree.archiveSha256 = createHash("sha256").update(aomTar).digest("hex");
+aomTree.snapshot = { kind: "GitHub commit", sha256: aomTree.archiveSha256 };
 const extTree = await extractTarGz(extTar);
+extTree.archiveSha256 = createHash("sha256").update(extTar).digest("hex");
+extTree.snapshot = { kind: "GitHub commit", sha256: extTree.archiveSha256 };
 
 // Realistic multi-file unrelated negative control sharing stack, aliases, health route, and generic manifest
 const unrelatedBot = {
@@ -74,8 +80,8 @@ assert.ok(aomToExt.structuralKinds.includes("host_stub_contract") && aomToExt.st
   `expected host_stub_contract + manifest_contract evidence, got ${aomToExt.structuralKinds}`);
 assert.equal(aomToUnrel.status, RELATIONSHIP_STATUS.UNRELATED, `negative control discord.js bot should be unrelated, got ${aomToUnrel.status}`);
 
-const aomSingle = await runEngineAssessment({ tree: aomTree, commitSha: AOMETRY_SHA, assessmentProfile: "standard-79", offlineOnly: true });
-const extSingle = await runEngineAssessment({ tree: extTree, commitSha: AOMETRY_EXT_SHA, assessmentProfile: "standard-79", offlineOnly: true });
+const aomSingle = await runEngineAssessment({ tree: aomTree, commitSha: AOMETRY_SHA, assessmentProfile: "standard-79", offlineOnly: !fullMode });
+const extSingle = await runEngineAssessment({ tree: extTree, commitSha: AOMETRY_EXT_SHA, assessmentProfile: "standard-79", offlineOnly: !fullMode });
 
 assert.equal(aomSingle.profile.applicationType, "modular-bot-platform");
 assert.ok(aomSingle.profile.characteristics.some((c) => c.id === "chat-bot-interface"));
@@ -100,8 +106,8 @@ for (const r of expectedRules) {
 
 // Forward vs reversed order permutation invariance check
 const pairAB = [
-  { id: "Aometry/Aometry", name: "Aometry/Aometry", sourceKind: "github", ...aomTree },
-  { id: "Fusion-Party-Aus/aometry-repo", name: "Fusion-Party-Aus/aometry-repo", sourceKind: "github", ...extTree },
+  { id: "Aometry/Aometry", name: "Aometry/Aometry", sourceKind: "github", commitSha: AOMETRY_SHA, ...aomTree },
+  { id: "Fusion-Party-Aus/aometry-repo", name: "Fusion-Party-Aus/aometry-repo", sourceKind: "github", commitSha: AOMETRY_EXT_SHA, ...extTree },
 ];
 const pairBA = [pairAB[1], pairAB[0]];
 
@@ -135,7 +141,12 @@ assert.equal(consolidatedAB.triaged.inferredRisks.length, consolidatedBA.triaged
 
 const consolidatedReport = buildReport({
   repo: { owner: "Aometry", repo: "system" },
-  tree: { paths: [...aomTree.paths, ...extTree.paths], files: aomTree.files, treeFiles: aomTree.paths.length + extTree.paths.length },
+  tree: {
+    paths: [...aomTree.paths, ...extTree.paths],
+    files: aomTree.files,
+    treeFiles: aomTree.paths.length + extTree.paths.length,
+    snapshot: { kind: "Multi-repository system", sha256: consolidatedAB.project?.snapshotSha256 },
+  },
   orderId: "bench_aometry_system",
   assessment: consolidatedAB,
 });
@@ -153,10 +164,14 @@ assert.ok(consolidatedReport.backlogMarkdown.includes("System Repositories & Rel
 
 if (writeDir) {
   await mkdir(resolve(writeDir), { recursive: true });
-  await writeFile(resolve(writeDir, "aometry-single-local.pdf"), renderReportPdf(singleReport));
-  await writeFile(resolve(writeDir, "aometry-single-local.md"), singleReport.backlogMarkdown, "utf8");
-  await writeFile(resolve(writeDir, "aometry-combined-local.pdf"), pdf);
-  await writeFile(resolve(writeDir, "aometry-combined-local.md"), consolidatedReport.backlogMarkdown, "utf8");
+  const prefix = fullMode ? "" : "-local";
+  const singlePdf = renderReportPdf(singleReport);
+  await writeFile(resolve(writeDir, `aometry-single${prefix}.pdf`), singlePdf);
+  await writeFile(resolve(writeDir, `aometry-single${prefix}.md`), singleReport.backlogMarkdown, "utf8");
+  await writeFile(resolve(writeDir, `aometry-single${prefix}.json`), JSON.stringify({ assessment: aomSingle, backlog: singleReport.backlog, executive: singleReport.executive }, null, 2), "utf8");
+  await writeFile(resolve(writeDir, `aometry-combined${prefix}.pdf`), pdf);
+  await writeFile(resolve(writeDir, `aometry-combined${prefix}.md`), consolidatedReport.backlogMarkdown, "utf8");
+  await writeFile(resolve(writeDir, `aometry-combined${prefix}.json`), JSON.stringify({ assessment: consolidatedAB, backlog: consolidatedReport.backlog, executive: consolidatedReport.executive }, null, 2), "utf8");
 }
 
 console.log("PASS: Canonical Aometry + aometry-repo multi-repository benchmark (pinned SHAs & permutation invariance)");

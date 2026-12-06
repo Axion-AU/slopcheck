@@ -93,21 +93,48 @@ function hasShellTrueOption(args) {
   return false;
 }
 
-function isEnvSecretRead(expr) {
+function extractEnvSecretKey(expr) {
   const n = unwrapParens(expr);
-  if (!n) return false;
+  if (!n) return null;
   if (ts.isPropertyAccessExpression(n)) {
     const key = n.name.text;
-    if (!SECRET_ENV_NAME_RE.test(key)) return false;
+    if (!SECRET_ENV_NAME_RE.test(key)) return null;
     const obj = n.expression.getText();
-    return obj === "process.env" || obj === "import.meta.env";
+    return obj === "process.env" || obj === "import.meta.env" ? key : null;
   }
   if (ts.isElementAccessExpression(n) && n.argumentExpression && isStringLiteralLike(n.argumentExpression)) {
     const key = n.argumentExpression.text;
     const obj = n.expression.getText();
-    return SECRET_ENV_NAME_RE.test(key) && (obj === "process.env" || obj === "import.meta.env");
+    return SECRET_ENV_NAME_RE.test(key) && (obj === "process.env" || obj === "import.meta.env") ? key : null;
   }
-  return false;
+  return null;
+}
+
+function findEnvStartupGuard(files, fileRoles, envKey, excludePath, guardCache) {
+  if (!envKey) return null;
+  const cacheKey = `${envKey}::${excludePath}`;
+  if (guardCache.has(cacheKey)) return guardCache.get(cacheKey);
+  const envRefRe = new RegExp(`\\b(?:process\\.env|import\\.meta\\.env)\\s*(?:\\.\\s*${envKey}\\b|\\[\\s*['"]${envKey}['"]\\s*\\])`);
+  let found = null;
+  for (const [p, src] of Object.entries(files)) {
+    if (p === excludePath || !JS_TS_EXT_RE.test(p) || typeof src !== "string" || !src.includes(envKey)) continue;
+    const role = fileRoles[p] || "production";
+    if (!isProductionRole(role)) continue;
+    const otherSf = ts.createSourceFile(p, src, ts.ScriptTarget.Latest, true, scriptKindFor(p));
+    const walkGuard = (n) => {
+      if (found) return;
+      const cond = ts.isIfStatement(n) ? n.expression : ts.isConditionalExpression(n) ? n.condition : null;
+      if (cond && envRefRe.test(cond.getText(otherSf))) {
+        found = { path: p, line: getLine(otherSf, cond) };
+        return;
+      }
+      ts.forEachChild(n, walkGuard);
+    };
+    walkGuard(otherSf);
+    if (found) break;
+  }
+  guardCache.set(cacheKey, found);
+  return found;
 }
 
 function collectModuleInfo(sf) {
@@ -338,6 +365,7 @@ export function runJsTsSemanticScanner({ tree, profile, commitSha = "default-bra
   const fileRoles = (profile && profile.fileRoles) || {};
   const items = [];
   const seen = new Set();
+  const guardCache = new Map();
 
   const record = (dedupeKey, role, spec) => {
     if (seen.has(dedupeKey)) return;
@@ -368,11 +396,29 @@ export function runJsTsSemanticScanner({ tree, profile, commitSha = "default-bra
         (node.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
           node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)
       ) {
-        if (isEnvSecretRead(node.left) && isStringLiteralLike(node.right)) {
+        const envKey = extractEnvSecretKey(node.left);
+        if (envKey && isStringLiteralLike(node.right)) {
           const lit = unwrapParens(node.right).text;
           if (lit.length >= 6 && !PLACEHOLDER_LITERAL_RE.test(lit)) {
             const ln = getLine(sf, node);
-            record(`hardcoded-fallback-credential:${path}:${ln}`, role, {
+            const guard = findEnvStartupGuard(files, fileRoles, envKey, path, guardCache);
+            record(`hardcoded-fallback-credential:${path}:${ln}`, role, guard ? {
+              ruleId: "hardcoded-fallback-credential",
+              dimension: DIMENSIONS.SECRETS_SECURITY,
+              path,
+              startLine: ln,
+              classification: CLASSIFICATIONS.INFERRED_RISK,
+              severity: "medium",
+              confidence: "medium",
+              title: "Hardcoded fallback credential on environment variable read (gated by entrypoint check)",
+              summary: `At ${path}:${ln}, \`${envKey}\` falls back to a hardcoded string literal when unset. Entrypoint \`${guard.path}:${guard.line}\` checks \`${envKey}\` before starting normal services, so runtime exposure depends on starting strictly through that guarded path.`,
+              evidence: {
+                snippet: node.getText(sf).slice(0, 160),
+                related: [{ path: guard.path, line: guard.line }],
+                consequence: "Direct module execution, tests, or future refactors bypassing the entrypoint guard will silently authenticate with the publicly visible fallback literal.",
+                recommendedAction: `Remove the literal fallback in \`${path}\` and fail closed at startup whenever \`${envKey}\` is unset.`,
+              },
+            } : {
               ruleId: "hardcoded-fallback-credential",
               dimension: DIMENSIONS.SECRETS_SECURITY,
               path,

@@ -76,6 +76,9 @@ export function renderAssessmentSummaryVisual(pdf, report) {
       padY: 3,
     });
 
+    const areaTickets = Array.isArray(report?.backlog?.tickets)
+      ? report.backlog.tickets.filter((t) => (t.area || "engineering") === area.id)
+      : [];
     let detailLine;
     if (!area.applicable) {
       detailLine = "Not applicable to this type of software.";
@@ -86,7 +89,9 @@ export function renderAssessmentSummaryVisual(pdf, report) {
       if (area.confirmedCount > 0) parts.push(`${area.confirmedCount} fix now`);
       if (area.inferredCount > 0) parts.push(`${area.inferredCount} to check`);
       if (area.simplificationCount > 0) parts.push(`${area.simplificationCount} to simplify`);
-      detailLine = parts.join("  |  ");
+      detailLine = areaTickets.length > 0
+        ? `${areaTickets.length} ticket${areaTickets.length === 1 ? "" : "s"} (${parts.join(", ")})`
+        : parts.join("  |  ");
     }
     const wrapped = wrapText(detailLine, { font: "regular", size: 8.2, maxWidth: cardW - 20 });
     wrapped.slice(0, 2).forEach((ln, idx) => {

@@ -423,7 +423,14 @@ export function buildReport({
       orderId,
       repository: repoName,
       ref,
-      snapshot: tree?.snapshot || null,
+      snapshot:
+        tree?.snapshot ||
+        (assessment?.project?.snapshotSha256
+          ? {
+              kind: assessment.project.isMultiRepo ? "Multi-repository system" : "Repository snapshot",
+              sha256: assessment.project.snapshotSha256,
+            }
+          : null),
       generatedAt: generatedAt.toISOString(),
       generatedAtLabel: formatDate(generatedAt),
     },

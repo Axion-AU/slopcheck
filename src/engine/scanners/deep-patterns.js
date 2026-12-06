@@ -169,11 +169,39 @@ export function runDeepPatternsScanner({ tree, profile, commitSha = "default-bra
     }
 
     // 2. Hardcoded fallback credentials on env reads (`process.env.API_KEY || 'fallback'`)
-    for (const m of text.matchAll(/\b(?:process\.env|import\.meta\.env)\.(?:[A-Z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|SIGNING_KEY)[A-Z0-9_]*)\s*(?:\|\||\?\?)\s*(['"])([^'"\n]{6,})\1/g)) {
-      const literal = m[2];
+    for (const m of text.matchAll(/\b(?:process\.env|import\.meta\.env)\.([A-Z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|SIGNING_KEY)[A-Z0-9_]*)\s*(?:\|\||\?\?)\s*(['"])([^'"\n]{6,})\2/g)) {
+      const envKey = m[1];
+      const literal = m[3];
       if (/^(?:test|mock|example)/i.test(literal)) continue;
       const ln = lineOf(text, m.index);
-      record(`hardcoded-fallback-credential:${path}:${ln}`, role, {
+      const guardRe = new RegExp(`\\bif\\s*\\([^)\\n;]{0,240}\\b(?:process\\.env|import\\.meta\\.env)\\.${envKey}\\b`);
+      let guard = null;
+      for (const [gp, gsrc] of Object.entries(files)) {
+        if (gp === path || !SOURCE_EXT_RE.test(gp) || typeof gsrc !== "string") continue;
+        if (!isProductionRole(fileRoles[gp] || "production")) continue;
+        const gm = gsrc.match(guardRe);
+        if (gm) {
+          guard = { path: gp, line: lineOf(gsrc, gm.index) };
+          break;
+        }
+      }
+      record(`hardcoded-fallback-credential:${path}:${ln}`, role, guard ? {
+        ruleId: "hardcoded-fallback-credential",
+        dimension: DIMENSIONS.SECRETS_SECURITY,
+        path,
+        startLine: ln,
+        classification: CLASSIFICATIONS.INFERRED_RISK,
+        severity: "medium",
+        confidence: "medium",
+        title: "Hardcoded fallback credential on environment variable read (gated by entrypoint check)",
+        summary: `At ${path}:${ln}, \`${envKey}\` falls back to a hardcoded literal when missing. Entrypoint \`${guard.path}:${guard.line}\` checks \`${envKey}\` before starting normal services.`,
+        evidence: {
+          snippet: m[0].slice(0, 160),
+          related: [{ path: guard.path, line: guard.line }],
+          consequence: "Bypassing the entrypoint guard lets the module authenticate with a publicly readable fallback string.",
+          recommendedAction: `Remove the literal fallback in \`${path}\` and fail closed when \`${envKey}\` is unset.`,
+        },
+      } : {
         ruleId: "hardcoded-fallback-credential",
         dimension: DIMENSIONS.SECRETS_SECURITY,
         path,

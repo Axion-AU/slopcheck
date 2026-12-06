@@ -201,6 +201,7 @@ export function extractRepoFeatures(repo) {
   const serviceRefs = new Set();
   const packageNames = [];
   const externalDeps = new Map();
+  const externalDepsMeta = new Map(); // dep -> { ver, scope, field }
   const localInternalDeps = new Set();
   const declaredInternalDeps = new Set();
   const authMechanisms = new Set();
@@ -265,15 +266,33 @@ export function extractRepoFeatures(repo) {
   }
 
   // 1. Package & manifest identity
+  const classifyDepScope = (dep, field) => {
+    if (/^@types\//.test(dep)) return "types";
+    if (field === "dependencies" || field === "optionalDependencies") return "runtime";
+    if (field === "peerDependencies") return "peer";
+    if (
+      /^(?:typescript|ts-node|tsx|tsup|esbuild|vite|webpack|rollup|parcel|turbo|eslint|prettier|oxlint|biome|vitest|jest|mocha|ava|c8|nyc|nodemon|concurrently|rimraf|cross-env|husky|lint-staged|@typescript-eslint\/.*)$/i.test(
+        dep
+      )
+    ) {
+      return "build-tool";
+    }
+    return "dev";
+  };
+
   const pkgText = files["package.json"];
   if (pkgText) {
     const pkg = safeJson(pkgText);
     if (pkg) {
       if (pkg.name) packageNames.push(String(pkg.name));
-      for (const field of ["dependencies", "devDependencies", "peerDependencies"]) {
+      for (const field of ["dependencies", "peerDependencies", "optionalDependencies", "devDependencies"]) {
         if (!pkg[field] || typeof pkg[field] !== "object") continue;
         for (const [dep, ver] of Object.entries(pkg[field])) {
-          externalDeps.set(dep, String(ver));
+          const scope = classifyDepScope(dep, field);
+          if (!externalDeps.has(dep)) externalDeps.set(dep, String(ver));
+          if (!externalDepsMeta.has(dep) || scope === "runtime" || scope === "peer") {
+            externalDepsMeta.set(dep, { ver: String(ver), scope, field });
+          }
           if (/^(?:workspace:|file:|link:|git\+|github:)/i.test(String(ver))) {
             localInternalDeps.add(dep.toLowerCase());
             declaredInternalDeps.add(dep.toLowerCase());
@@ -484,6 +503,7 @@ export function extractRepoFeatures(repo) {
     customEnvLocations,
     serviceRefs,
     externalDeps,
+    externalDepsMeta,
     localInternalDeps,
     declaredInternalDeps,
     authMechanisms: [...authMechanisms],

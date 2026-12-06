@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 
 import { classifyRepository } from "../src/engine/classify.js";
 import { runJsTsSemanticScanner } from "../src/engine/semantic/js-ts-ast.js";
+import { runDeepPatternsScanner } from "../src/engine/scanners/deep-patterns.js";
 import { analyseProjectRelationships, evaluateCommercialEligibility, RELATIONSHIP_STATUS } from "../src/project/relationships.js";
-import { runCombinedSystemAnalysis, consolidateMultiRepoAssessment } from "../src/project/system-analysis.js";
+import { runCombinedSystemAnalysis, consolidateMultiRepoAssessment, computeSystemSnapshotDigest } from "../src/project/system-analysis.js";
+import { buildReport } from "../src/report/report.js";
+import { buildExecutiveOverview } from "../src/report/executive.js";
 import { createApp } from "../src/worker.js";
 import { makeEnv } from "./helpers.js";
 
@@ -335,4 +338,146 @@ test("server-side commercial enforcement rejects unrelated multi-repo ZIPs at PO
   assert.equal(res.status, 422);
   assert.equal(body.ok, false);
   assert.equal(body.code, "unrelated_repositories");
+});
+
+test("dependency scope classification separates @types/* and dev tooling from shared runtime dependencies", () => {
+  const host = {
+    id: "org/bot-host",
+    name: "org/bot-host",
+    paths: ["package.json", "src/index.ts", "src/modules.ts"],
+    files: {
+      "package.json": JSON.stringify({
+        name: "bot-host",
+        dependencies: { "discord.js": "^14.16.0", zod: "^3.23.0" },
+        devDependencies: { "@types/node": "^18.0.0", eslint: "^8.57.0" },
+      }),
+      "src/index.ts": "import { Client } from 'discord.js'; export class HostBot {} export const infoJson = 'info.json';",
+      "src/modules.ts": "import fs from 'node:fs'; fs.readdirSync('./modules');",
+    },
+  };
+  const ext = {
+    id: "org/bot-ext",
+    name: "org/bot-ext",
+    paths: ["package.json", "info.json", "src/mod.ts"],
+    files: {
+      "package.json": JSON.stringify({
+        name: "bot-ext",
+        dependencies: { "bot-host": "file:../bot-host", zod: "^4.0.0" },
+        devDependencies: { "@types/node": "^22.0.0", eslint: "^9.0.0" },
+      }),
+      "info.json": JSON.stringify({ id: "mod-a", entry: "src/mod.ts" }),
+      "src/mod.ts": "import { HostBot } from 'bot-host'; export default function init(h: HostBot) {}",
+    },
+  };
+  const rel = analyseProjectRelationships([host, ext]);
+  const sys = runCombinedSystemAnalysis({ repositories: [host, ext], featureProfiles: rel.profiles, relationships: rel });
+
+  const typesDrift = sys.evidence.find((e) => e.ruleId === "system-cross-repo-types-drift");
+  const devDrift = sys.evidence.find((e) => e.ruleId === "system-cross-repo-dev-dep-drift");
+  const runtimeDrift = sys.evidence.find((e) => e.ruleId === "system-cross-repo-dep-drift");
+
+  assert.ok(typesDrift, "expected system-cross-repo-types-drift for @types/node");
+  assert.equal(typesDrift.classification, "observation");
+  assert.doesNotMatch(typesDrift.title + typesDrift.summary, /Shared runtime dependency|native ABI mismatch/i);
+
+  assert.ok(devDrift, "expected system-cross-repo-dev-dep-drift for eslint");
+  assert.equal(devDrift.classification, "observation");
+
+  assert.ok(runtimeDrift, "expected system-cross-repo-dep-drift for zod runtime package");
+  assert.match(runtimeDrift.title, /zod/);
+  assert.equal(runtimeDrift.classification, "confirmed_defect");
+});
+
+test("credential reachability calibrates guarded fallback env literals to inferred_risk citing the startup guard", () => {
+  const guardedTree = {
+    paths: ["package.json", "src/index.ts", "src/config.ts"],
+    files: {
+      "package.json": JSON.stringify({ name: "guarded-svc" }),
+      "src/index.ts": `
+        export function boot() {
+          if (process.env.BOT_TOKEN && process.env.API_KEY) {
+            return startAdminServer();
+          }
+          return startSetupServer();
+        }
+        function startAdminServer() {}
+        function startSetupServer() {}
+      `,
+      "src/config.ts": `export const CONFIG = { API_KEY: process.env.API_KEY || "generate-a-secure-key-now" };`,
+    },
+  };
+  const profile = classifyRepository(guardedTree);
+  const astOut = runJsTsSemanticScanner({ tree: guardedTree, profile, commitSha: "deadbee" });
+  const dpOut = runDeepPatternsScanner({ tree: guardedTree, profile, commitSha: "deadbee", manifestOnly: false });
+
+  for (const out of [astOut, dpOut]) {
+    const cred = out.evidence.find((e) => e.ruleId === "hardcoded-fallback-credential");
+    assert.ok(cred, "expected hardcoded-fallback-credential");
+    assert.equal(cred.classification, "inferred_risk");
+    assert.equal(cred.severity, "medium");
+    assert.ok(cred.evidence.related?.some((r) => r.path === "src/index.ts"), "expected guard reference");
+  }
+});
+
+test("deduplication removes duplicate mutating-build-script tickets, non-web prompts omit sign-in/consent, and snapshot digests are valid 64-hex", async () => {
+  const botTree = {
+    paths: ["package.json", "src/bot.ts"],
+    files: {
+      "package.json": JSON.stringify({
+        name: "cli-bot",
+        scripts: { build: "eslint --fix . && tsc", test: 'echo "Error: no test specified" && exit 1' },
+        dependencies: { "discord.js": "^14.16.0" },
+      }),
+      "src/bot.ts": "import { Client, GatewayIntentBits } from 'discord.js'; export const b = new Client({ intents: [GatewayIntentBits.Guilds] });",
+    },
+  };
+  const profile = classifyRepository(botTree);
+  const dpOut = runDeepPatternsScanner({ tree: botTree, profile, commitSha: "1234567", manifestOnly: true });
+  const assessment = {
+    version: "4.2.0",
+    commitSha: "1234567",
+    assessmentProfile: "standard-79",
+    profile,
+    scannerRuns: [dpOut.scannerRun],
+    triaged: {
+      items: dpOut.evidence,
+      confirmedDefects: dpOut.evidence.filter((e) => e.classification === "confirmed_defect"),
+      inferredRisks: dpOut.evidence.filter((e) => e.classification === "inferred_risk"),
+      recommendedSimplifications: dpOut.evidence.filter((e) => e.classification === "recommended_simplification"),
+      optionalImprovements: [],
+      observations: [],
+      workingWell: [],
+      coverageGaps: [],
+    },
+    sourceFiles: 1,
+    testFiles: 0,
+  };
+  const report = buildReport({
+    repo: { owner: "acme", repo: "cli-bot" },
+    tree: { ...botTree, snapshot: { kind: "Multi-repository system", sha256: "2-repositories" } },
+    orderId: "ord_test",
+    assessment,
+  });
+
+  const mutatingTickets = report.backlog.tickets.filter((t) =>
+    t.tools.some((tool) => tool.includes("mutating-build-script")) || /mutating auto-fix/i.test(t.title)
+  );
+  assert.equal(mutatingTickets.length, 1, "mutating-build-script must produce exactly one consolidated ticket");
+  assert.doesNotMatch(report.executive.startingPrompt, /sign-in,\s*consent/i);
+  assert.ok(!report.backlogMarkdown.includes("2-repositories"), "placeholder SHA-256 must not be rendered");
+  assert.ok(report.executive.simplifications.every((s) => !/Check whether two copies can share one set of rules/.test(s.title)));
+
+  const d1 = await computeSystemSnapshotDigest([
+    { name: "b/repo", commitSha: "bbb", archiveSha256: "222", treeFiles: 10, bytesRead: 500 },
+    { name: "a/repo", commitSha: "aaa", archiveSha256: "111", treeFiles: 20, bytesRead: 900 },
+  ]);
+  const d2 = await computeSystemSnapshotDigest([
+    { name: "a/repo", commitSha: "aaa", archiveSha256: "111", treeFiles: 20, bytesRead: 900 },
+    { name: "b/repo", commitSha: "bbb", archiveSha256: "222", treeFiles: 10, bytesRead: 500 },
+  ]);
+  assert.match(d1, /^[0-9a-f]{64}$/);
+  assert.equal(d1, d2, "snapshot digest must be order-independent");
+
+  const execBot = buildExecutiveOverview({ classification: profile, adjudicated: report.adjudicated, backlog: report.backlog });
+  assert.doesNotMatch(execBot.startingPrompt, /sign-in,\s*consent/i);
 });

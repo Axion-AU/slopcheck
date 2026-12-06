@@ -260,6 +260,8 @@ export async function processSingleJob({
           id: r.id,
           name: r.name,
           sourceKind: r.sourceKind,
+          commitSha: r.commitSha || null,
+          archiveSha256: r.tree.archiveSha256 || null,
           paths: r.tree.paths,
           files: r.tree.files,
           bytesRead: r.tree.bytesRead || 0,
@@ -285,7 +287,7 @@ export async function processSingleJob({
         treeFiles: totalTreeFiles,
         snapshot: loadedRepos.length === 1 && loadedRepos[0].tree.archiveSha256
           ? { kind: "GitHub commit", sha256: loadedRepos[0].tree.archiveSha256 }
-          : { kind: "Multi-repository system", sha256: `${loadedRepos.length}-repositories` },
+          : { kind: "Multi-repository system", sha256: consolidated.project?.snapshotSha256 || null },
         analysedFiles,
         truncated: loadedRepos.some((r) => r.tree.truncated),
         bytesRead,

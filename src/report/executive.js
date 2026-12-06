@@ -132,6 +132,20 @@ function plainSimplification(group) {
       keep: "Check that the feature still works the same way.",
     };
   }
+  if (group.ruleId === "mutating-build-script" || /mutating auto-fix|auto-modifying/i.test(title)) {
+    return {
+      title: "Stop build commands from editing source files automatically",
+      why: "The build command currently runs auto-fix formatting rules, which can silently edit tracked source files during builds.",
+      keep: "Keep style checks read-only during builds and run auto-fixing only when explicitly requested.",
+    };
+  }
+  if (group.ruleId === "unused-dependency" || /\bunused (?:package|dependency)\b/i.test(title)) {
+    return {
+      title: cleanPlain(title),
+      why: cleanPlain(group.why || "Unused installed packages add clutter and expand what must be updated or reviewed."),
+      keep: "Confirm no runtime script or extension loads the package dynamically before removing it.",
+    };
+  }
   if (group.area === "design") {
     return {
       title: cleanPlain(title),
@@ -153,10 +167,21 @@ function plainSimplification(group) {
       keep: "Keep sign-in, consent, payment disclosures, and delete confirmations untouched.",
     };
   }
+  if (
+    group.ruleId === "duplicate-implementation" ||
+    group.ruleId === "system-duplicated-business-logic" ||
+    /\b(?:duplicate|copies|copy|overlap)\b/i.test(title)
+  ) {
+    return {
+      title: "Check whether two copies can share one set of rules",
+      why: "Updating just one copy can make two parts of the app behave differently.",
+      keep: "Keep the copies separate if the two parts are meant to work differently.",
+    };
+  }
   return {
-    title: "Check whether two copies can share one set of rules",
-    why: "Updating just one copy can make two parts of the app behave differently.",
-    keep: "Keep the copies separate if the two parts are meant to work differently.",
+    title: cleanPlain(title),
+    why: cleanPlain(group.why || "Simplifying this pattern reduces clutter and lowers the chance of unintended edits."),
+    keep: cleanPlain(group.verify || "Check that surrounding behaviour stays the same after making the change."),
   };
 }
 
@@ -177,21 +202,39 @@ function buildAreaHighlights(backlog) {
 
 export function buildExecutiveOverview({ classification, adjudicated, backlog, productModel = null }) {
   const first = (backlog?.tickets || [])[0] || null;
+  const charIds = new Set((classification?.characteristics || []).map((c) => c.id));
+  const hasAuthOrConsentFlow =
+    ["commercial-saas-web", "civic-governance-app", "web-app"].includes(classification?.applicationType) ||
+    charIds.has("payment-integration") ||
+    Boolean(
+      productModel?.journeyGraph?.nodes?.some((n) =>
+        /\b(?:auth|login|sign-?in|consent|checkout|payment|signup)\b/i.test(`${n.id || ""} ${n.label || ""}`)
+      )
+    );
+  const preserveClause = hasAuthOrConsentFlow
+    ? "Keep working features, sign-in, consent, and safety checks intact"
+    : "Keep working commands, permissions, and safety checks intact";
+
   const startingPrompt = [
     "Read the attached SlopCheck Markdown backlog and check it against this version of the app.",
     first
       ? `Start with the first ${first.kind === "remediation" ? "confirmed fix" : first.kind === "simplification" ? "simplification" : "investigation"}${first.id ? ` (${first.id})` : ""}. Explain who it affects and what you will check.`
       : "Pick the first suggested simplification. Explain how you will check that the feature still works.",
-    "Work through the remaining items one small change at a time after verifying the evidence. Keep working features, sign-in, consent, and safety checks intact, avoid unnecessary rewrites, run the existing checks after each change, and tell me what changed, what passed and what still needs a decision.",
+    `Work through the remaining items one small change at a time after verifying the evidence. ${preserveClause}, avoid unnecessary rewrites, run the existing checks after each change, and tell me what changed, what passed and what still needs a decision.`,
   ].join(" ");
 
   const imm = adjudicated?.immediateActions || [];
   const simps = backlog?.simplifications || [];
   const invs = adjudicated?.investigations || [];
+  const confirmedSignals = adjudicated?.counts?.confirmedSignals ?? imm.length;
+  const inferredSignals = adjudicated?.counts?.inferredSignals ?? invs.length;
+  const totalTickets = (backlog?.tickets || []).length;
 
   let judgement;
   if (imm.length > 0) {
-    judgement = `The review found ${imm.length} confirmed problem${imm.length === 1 ? "" : "s"} to fix first${simps.length ? ` and ${simps.length} way${simps.length === 1 ? "" : "s"} to simplify the product` : ""}. Keep the parts of the app people already rely on.`;
+    judgement = totalTickets > 0
+      ? `The review grouped ${confirmedSignals} confirmed finding${confirmedSignals === 1 ? "" : "s"}${inferredSignals > 0 ? ` and ${inferredSignals} item${inferredSignals === 1 ? "" : "s"} to check` : ""} into ${totalTickets} action ticket${totalTickets === 1 ? "" : "s"} (${imm.length} fix-first${invs.length ? `, ${invs.length} to check` : ""}${simps.length ? `, ${simps.length} to simplify` : ""}). Keep the parts of the app people already rely on.`
+      : `The review found ${imm.length} confirmed problem${imm.length === 1 ? "" : "s"} to fix first${simps.length ? ` and ${simps.length} way${simps.length === 1 ? "" : "s"} to simplify the product` : ""}. Keep the parts of the app people already rely on.`;
   } else if (invs.length > 0 || simps.length > 0) {
     judgement = `No urgent breakage stood out, though ${invs.length ? `${invs.length} question${invs.length === 1 ? "" : "s"} need checking` : "the app looks steady"}${simps.length ? ` and ${simps.length} area${simps.length === 1 ? "" : "s"} can be simplified` : ""}. Check what relies on each part before removing anything.`;
   } else {
