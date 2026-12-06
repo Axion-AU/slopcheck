@@ -73,17 +73,25 @@
       described, ask for a refund within 14 days of purchase and it will be paid to the original payment method.
     </p>
 
-    <h2>Your responsibilities</h2>
+    <h2>What you submit</h2>
     <p>
-      You must only submit a public repository you are entitled to have reviewed. Do not submit
-      repositories containing other people's confidential information.
+      You may submit up to four projects for one combined assessment, either as public GitHub
+      repository addresses or as a single ZIP file with one folder per project. A combined report
+      treats the projects as one assessment, keeps every observation attributed to the project and
+      file it came from, and compares the projects for duplicated files and competing versions of
+      the same file. It is automated triage, not the full discovery and remediation engagement.
     </p>
 
     <h2>Privacy and data</h2>
     <p>
-      The repository archive is fetched from GitHub, analysed in memory, and source code is not
-      retained. We store the generated PDF, the Markdown backlog, the order record, and the email
-      address used for delivery for support and accounting. Stripe processes card payment details.
+      A public repository archive is fetched from GitHub and analysed in memory. A ZIP you upload is
+      stored encrypted at rest only long enough for the assessment to start, deleted when the
+      assessment reads it, and deleted automatically within 30 minutes if it is never used. Raw source
+      files are read inside an isolated container that discards them when the report is generated; no
+      source snapshot is kept. We do store the generated PDF, the Markdown backlog, the machine-readable
+      evidence file, the order record, and the email address used for delivery for support and accounting.
+      Report download links are signed and expire seven days after the scheduled delivery time. Stripe
+      processes card payment details.
     </p>
 
     <h2>Liability</h2>

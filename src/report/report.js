@@ -15,6 +15,7 @@ import { analyseQuality } from "./quality.js";
 import { analyseSurfaces } from "./surfaces.js";
 import { buildExecutiveOverview } from "./executive.js";
 import { buildBacklog, renderBacklogMarkdown } from "./backlog.js";
+import { summariseCrossProject } from "../repo/sources.js";
 
 export const REPORT_VERSION = "2.0.0";
 
@@ -294,6 +295,9 @@ export function buildReport({
   generatedAt = new Date(),
   ref,
   assessment = null,
+  projects = null,
+  duplicates = null,
+  projectLabel = null,
 }) {
   if (!repo || !repo.owner || !repo.repo) throw new Error("buildReport requires repo {owner, repo}");
   if (!assessment && (!analysis || !Array.isArray(analysis.findings))) {
@@ -301,7 +305,7 @@ export function buildReport({
   }
 
   ref ??= assessment?.commitSha && assessment.commitSha !== "default-branch" ? assessment.commitSha : "default branch";
-  const repoName = `${repo.owner}/${repo.repo}`;
+  const repoName = projectLabel || `${repo.owner}/${repo.repo}`;
   const classification = (assessment && assessment.profile) || classifyRepository(tree);
 
   const inventory = (assessment && assessment.inventory) || buildInventory(tree);
@@ -426,7 +430,16 @@ export function buildReport({
       snapshot: tree?.snapshot || null,
       generatedAt: generatedAt.toISOString(),
       generatedAtLabel: formatDate(generatedAt),
+      projects: projects || null,
+      projectCount: projects ? projects.length : 1,
     },
+    projects: projects || null,
+    crossProject: projects
+      ? {
+          duplicates: duplicates || [],
+          summary: summariseCrossProject(projects, duplicates || [], tree),
+        }
+      : null,
     score: rawScore,
     grade,
     decisionPosture,
@@ -474,6 +487,8 @@ export function serialiseAssessment(report) {
     version: report.version,
     assessmentProfile: report.assessmentProfile,
     meta: report.meta,
+    projects: report.projects,
+    crossProject: report.crossProject,
     verdict: report.decisionPosture,
     executive: report.executive,
     adjudicated: report.adjudicated,

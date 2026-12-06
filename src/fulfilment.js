@@ -12,6 +12,8 @@
 
 import { analyse, parseRepo } from "./analysis.js";
 import { fetchRepository, extractTarGz, RepoError } from "./repo/tar.js";
+import { parseSourceRequest, composeProjectTree, splitZipProjects, sourceLabel, sanitiseProjectName } from "./repo/sources.js";
+import { extractZip } from "./repo/zip.js";
 import { buildReport, serialiseAssessment } from "./report/report.js";
 import { renderReportPdf } from "./report/render.js";
 import { buildDownloadUrl, signDownload } from "./report/link.js";
@@ -76,7 +78,7 @@ export function readSession(session) {
   for (const field of fields) {
     const key = String((field && field.key) || "").toLowerCase();
     const value = field && field.text && field.text.value;
-    if (value && (key.includes("repo") || key.includes("github"))) {
+    if (value && (key.includes("repo") || key.includes("github") || key.includes("project") || key.includes("zip") || key.includes("upload"))) {
       raw = value;
       break;
     }
@@ -399,32 +401,93 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
     return { ok: false, order, reason };
   }
 
+  async function loadSources(source) {
+    if (source.kind === "repositories" && source.repos.length === 1) {
+      const repo = source.repos[0];
+      const compressed = await fetchRepository(
+        { owner: repo.owner, repo: repo.repo, token: env.GITHUB_TOKEN, fetchImpl },
+        env.REPO_LIMITS || {}
+      );
+      const tree = await extractTarGz(compressed, env.REPO_LIMITS || {});
+      return {
+        repo,
+        tree,
+        ref: "default branch",
+        projects: null,
+        duplicates: null,
+        label: `${repo.owner}/${repo.repo}`,
+      };
+    }
+
+    let projects;
+    if (source.kind === "zip") {
+      const stored = typeof store.getUpload === "function" ? await store.getUpload(source.uploadId) : null;
+      if (!stored?.bytes?.length) {
+        throw new RepoError(
+          "upload_missing",
+          "The uploaded ZIP is no longer available. Upload the projects again before paying."
+        );
+      }
+      const flat = await extractZip(stored.bytes, env.REPO_LIMITS || {});
+      projects = splitZipProjects(flat);
+    } else {
+      projects = [];
+      for (const repo of source.repos) {
+        const compressed = await fetchRepository(
+          { owner: repo.owner, repo: repo.repo, token: env.GITHUB_TOKEN, fetchImpl },
+          env.REPO_LIMITS || {}
+        );
+        const tree = await extractTarGz(compressed, env.REPO_LIMITS || {});
+        projects.push({ name: sanitiseProjectName(`${repo.owner}-${repo.repo}`), tree });
+      }
+    }
+
+    if (!projects.length) {
+      throw new RepoError("empty_archive", "No project folders were found in the supplied source.");
+    }
+
+    const composed = composeProjectTree(projects);
+    if (composed.tree.paths.length === 0) {
+      throw new RepoError("empty_archive", "The supplied source contained no readable project files.");
+    }
+
+    const label = sourceLabel(source);
+    return {
+      repo: { owner: "combined", repo: sanitiseProjectName(label, "report") },
+      tree: composed.tree,
+      ref: projects.map((p) => p.tree.archiveSha256).filter(Boolean).slice(0, 1)[0] || "uploaded archive",
+      projects: composed.projects,
+      duplicates: composed.duplicates,
+      label,
+    };
+  }
+
   async function deliver(order) {
-    const repo = parseRepo(order.repository);
-    if (!repo) {
+    const source = parseSourceRequest(order.repository);
+    if (!source) {
       throw new RepoError(
         "bad_repository",
         `The repository address provided at checkout ("${order.repository || "empty"}") is not a valid public GitHub repository URL.`
       );
     }
+    if (source.kind === "invalid") throw new RepoError("bad_repository", source.reason);
 
-    const compressed = await fetchRepository(
-      { owner: repo.owner, repo: repo.repo, token: env.GITHUB_TOKEN, fetchImpl },
-      env.REPO_LIMITS || {}
-    );
-    const tree = await extractTarGz(compressed, env.REPO_LIMITS || {});
-    const analysis = analyse({ meta: { truncated: tree.truncated, fullTree: true }, paths: tree.paths, files: tree.files });
+    const loaded = await loadSources(source);
+    const analysis = analyse({ meta: { truncated: loaded.tree.truncated, fullTree: true }, paths: loaded.tree.paths, files: loaded.tree.files });
 
     const report = buildReport({
-      repo,
+      repo: loaded.repo,
       analysis,
-      tree,
+      tree: loaded.tree,
       orderId: order.id,
       generatedAt: now(),
-      ref: "default branch",
+      ref: loaded.ref,
+      projects: loaded.projects,
+      duplicates: loaded.duplicates,
+      projectLabel: loaded.label,
     });
 
-    return finaliseAndEmail(order, repo, report);
+    return finaliseAndEmail(order, loaded.repo, report);
   }
 
   async function completeOrderFromRunner({ orderId, workerId = null, payload }) {
@@ -437,8 +500,13 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
 
     const job = await getJob(store, orderId);
     if (!ownsJobLease(job, workerId, now)) return { ok: false, status: 409, reason: "lease_lost" };
-    const repo = parseRepo(order.repository);
-    if (!repo) return { ok: false, status: 400, reason: "bad_repository" };
+    const source = parseSourceRequest(order.repository);
+    if (!source || source.kind === "invalid") return { ok: false, status: 400, reason: "bad_repository" };
+    const repo =
+      source.kind === "repositories" && source.repos.length === 1
+        ? source.repos[0]
+        : { owner: "combined", repo: sanitiseProjectName(sourceLabel(source), "report") };
+    const projectLabel = source.kind === "repositories" && source.repos.length === 1 ? null : sourceLabel(source);
 
     const key = deliveryKey(orderId);
     let checkpoint = await store.getStoredJson(key);
@@ -451,7 +519,7 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       if (revision && assessment.commitSha !== revision) {
         return { ok: false, status: 409, reason: "revision_mismatch" };
       }
-      await store.createJson(key, { assessment, tree: payload.tree || null });
+      await store.createJson(key, { assessment, tree: payload.tree || null, projects: payload.projects || null, duplicates: payload.duplicates || null });
       checkpoint = await store.getStoredJson(key);
     }
     const { assessment } = checkpoint;
@@ -477,6 +545,9 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       generatedAt: new Date(order.createdAt),
       ref: (assessment && assessment.commitSha) || "default branch",
       assessment,
+      projects: checkpoint.projects || null,
+      duplicates: checkpoint.duplicates || null,
+      projectLabel,
     });
 
     try {
@@ -581,13 +652,18 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
     }
 
     if (isAsync) {
-      const repo = parseRepo(order.repository);
-      if (!repo) {
+      const source = parseSourceRequest(order.repository);
+      if (!source) {
         return failOrderAndRefund(order, {
           code: "bad_repository",
           reason: `The repository address provided at checkout ("${order.repository || "empty"}") is not a valid public GitHub repository URL.`,
         });
       }
+      if (source.kind === "invalid") {
+        return failOrderAndRefund(order, { code: "bad_repository", reason: source.reason });
+      }
+      order.source = source.kind === "zip" ? { kind: "zip", uploadId: source.uploadId } : { kind: "repositories", repos: source.repos };
+      await store.saveOrder(order);
       const job = await enqueueJob({ store, order, now });
       if (!order.confirmationEmailSent && order.email && env.RESEND_API_KEY) {
         const confirmMsg = buildOrderConfirmationEmail({

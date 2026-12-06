@@ -31,6 +31,7 @@ export async function enqueueJob({ store, order, now = () => new Date(), maxAtte
     id: order.id,
     orderId: order.id,
     repository: order.repository,
+    source: order.source || null,
     assessmentProfile: order.assessmentProfile || "standard-79",
     status: JOB_STATUS.QUEUED,
     attempt: 0,
