@@ -26,6 +26,8 @@ export default defineConfig(({ mode }) => {
           PUBLIC_BASE_URL: bindings.text("https://slopcheck-sandbox.finneh.workers.dev"),
           DELIVERY_DELAY_MIN_SECONDS: bindings.text("20"),
           DELIVERY_DELAY_MAX_SECONDS: bindings.text("40"),
+          CHECKOUT_LIVEMODE: bindings.text("false"),
+          // SLOPCHECK_PAYMENT_LINK_ID is added once the Stripe sandbox Payment Link exists.
         },
       }),
     };
@@ -46,6 +48,8 @@ export default defineConfig(({ mode }) => {
           PUBLIC_BASE_URL: bindings.text("https://slopcheck-hooks.finneh.workers.dev"),
           DELIVERY_DELAY_MIN_MINUTES: bindings.text("30"),
           DELIVERY_DELAY_MAX_MINUTES: bindings.text("90"),
+          CHECKOUT_LIVEMODE: bindings.text("true"),
+          SLOPCHECK_PAYMENT_LINK_ID: bindings.text("plink_1UjBewFT12KWgNTDGCfmmIBQ"),
         },
       }),
     };
@@ -71,6 +75,8 @@ export default defineConfig(({ mode }) => {
         PUBLIC_BASE_URL: bindings.text("https://slopcheck.axionventures.com.au"),
         DELIVERY_DELAY_MIN_MINUTES: bindings.text("30"),
         DELIVERY_DELAY_MAX_MINUTES: bindings.text("90"),
+        CHECKOUT_LIVEMODE: bindings.text("true"),
+        SLOPCHECK_PAYMENT_LINK_ID: bindings.text("plink_1UjBewFT12KWgNTDGCfmmIBQ"),
       },
     }),
   };
