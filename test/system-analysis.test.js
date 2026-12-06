@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { runDeepPatternsScanner } from "../src/engine/scanners/deep-patterns.js";
+import { runJsTsSemanticScanner } from "../src/engine/semantic/js-ts-ast.js";
 import { classifyRepository } from "../src/engine/classify.js";
 import { triageAssessment } from "../src/engine/triage.js";
 import { analyseProjectRelationships } from "../src/project/relationships.js";
@@ -9,7 +10,7 @@ import { runCombinedSystemAnalysis, consolidateMultiRepoAssessment } from "../sr
 import { buildReport } from "../src/report/report.js";
 import { renderReportPdf } from "../src/report/render.js";
 
-test("deep-patterns detector identifies generalisable command injection, fallback secrets, manifest traversal, cache ordering, and CLI bugs", () => {
+test("semantic AST + deep-patterns detector identifies generalisable command injection, fallback secrets, manifest traversal, cache ordering, and CLI bugs", () => {
   const tree = {
     paths: ["package.json", "README.md", "src/manager.ts", "src/index.ts", "src/handler.ts"],
     files: {
@@ -21,34 +22,51 @@ test("deep-patterns detector identifies generalisable command injection, fallbac
       }),
       "README.md": "## License\nISC License\nModular Discord bot platform.",
       "src/manager.ts": `
+        import { Client, GatewayIntentBits } from 'discord.js';
         import { execSync } from 'child_process';
         import fs from 'fs';
         import path from 'path';
-        export class RepoMgr {
+        export const bot = new Client({ intents: [GatewayIntentBits.Guilds] });
+        export class ExtensionManager {
           private tempDir = path.join(process.cwd(), 'temp_repo');
-          async install(repoUrl: string, branch: string) {
-            if (fs.existsSync(this.tempDir)) await rimraf(this.tempDir);
+          async loadAll(dir: string) {
+            for (const f of fs.readdirSync(dir)) await import(path.join(dir, f));
+          }
+          async install(repoUrl: string, branch: string): Promise<boolean> {
+            if (fs.existsSync(this.tempDir)) await fs.promises.rm(this.tempDir, { recursive: true });
             execSync(\`git clone --branch \${branch} \${repoUrl} \${this.tempDir}\`);
-            const info = JSON.parse(fs.readFileSync(path.join(this.tempDir, 'info.json'), 'utf8'));
+            const info = JSON.parse(fs.readFileSync(path.join(this.tempDir, 'manifest.json'), 'utf8'));
             for (const item of info.modules) {
               const src = path.join(this.tempDir, item.path);
               const dst = path.join(process.cwd(), 'installed', item.name);
-              await rimraf(dst);
+              await fs.promises.rm(dst, { recursive: true });
               fs.cpSync(src, dst, { recursive: true });
             }
+            if (!repoUrl) return false;
+            return true;
           }
         }
       `,
       "src/index.ts": `
+        import fs from 'fs';
         export const API_KEY = process.env.API_KEY || 'generate-a-secure-key-now';
-        export async function cli(mgr: any) {
-          await mgr.install('https://example.com', 'main').then(() => process.exit(0));
+        async function runInstall(flag: boolean): Promise<boolean> {
+          if (!flag) return false;
+          return fs.existsSync('ok');
+        }
+        export async function cli() {
+          await runInstall(false).then(() => process.exit(0));
         }
       `,
       "src/handler.ts": `
-        export async function loadCommands(rest: any, newCommands: Map<string, any>) {
-          newCommands.set('ping', { name: 'ping' });
-          saveCache();
+        import fs from 'fs';
+        function writeSyncHash(p: string) { fs.writeFileSync(p, 'hash'); }
+        export async function loadModules(rest: any, registry: Map<string, any>, entries: any[]) {
+          for (const entry of entries) {
+            const mod = await import('./mods/' + entry);
+            registry.set(entry, mod);
+          }
+          writeSyncHash('.sync-cache.json');
           await rest.put('/commands', { body: [] });
         }
       `,
@@ -57,8 +75,11 @@ test("deep-patterns detector identifies generalisable command injection, fallbac
 
   const profile = classifyRepository(tree);
   assert.equal(profile.applicationType, "modular-bot-platform");
-  const deep = runDeepPatternsScanner({ tree, profile });
-  const ruleIds = new Set(deep.evidence.map((e) => e.ruleId));
+  assert.ok(profile.characteristics.some((c) => c.id === "chat-bot-interface"));
+  assert.ok(profile.characteristics.some((c) => c.id === "dynamic-plugin-host"));
+  const ast = runJsTsSemanticScanner({ tree, profile });
+  const deep = runDeepPatternsScanner({ tree, profile, manifestOnly: true });
+  const ruleIds = new Set([...ast.evidence, ...deep.evidence].map((e) => e.ruleId));
 
   for (const id of [
     "shell-command-injection",
@@ -83,18 +104,22 @@ test("combined system analysis produces consolidated PDF & backlog preserving re
     id: "org/host",
     name: "org/host",
     sourceKind: "github",
-    paths: ["package.json", "tsconfig.json", "src/builders/EventBuilder.ts", "src/mgr.ts"],
+    paths: ["package.json", "tsconfig.json", "src/builders/EventBuilder.ts", "src/utils/Logger.ts", "src/mgr.ts"],
     files: {
       "package.json": JSON.stringify({ name: "host", dependencies: { "discord.js": "^14.25.0", "better-sqlite3": "^12.0.0" }, scripts: { test: 'echo "Error: no test specified" && exit 1' } }),
       "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, paths: { "@/*": ["src/*"] } } }),
       "src/builders/EventBuilder.ts": "export function createEvent(n: string) { return n; }",
+      "src/utils/Logger.ts": "export const Logger = { info: console.log };",
       "src/mgr.ts": `
+        import { Client, GatewayIntentBits } from 'discord.js';
+        import fs from 'fs';
+        export const bot = new Client({ intents: [GatewayIntentBits.Guilds] });
         export async function load(raw: string) {
           const info = JSON.parse(raw); // reads 'info.json'
-          for (const mod of info.modules) { console.log(mod.name, mod.path); }
+          for (const mod of info.modules) { console.log(mod.name, mod.modules, fs.readdirSync('.')); await import(mod.name); }
         }
         app.post('/api/orders/create', () => {});
-        const a = "bearer"; // Access-Control-Allow-Origin: *
+        // Access-Control-Allow-Origin: *
       `,
     },
   };
@@ -107,7 +132,7 @@ test("combined system analysis produces consolidated PDF & backlog preserving re
       "package.json": JSON.stringify({ name: "plugin", dependencies: { "discord.js": "^14.16.0", "better-sqlite3": "^11.3.0" }, scripts: { test: "vitest run" } }),
       "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, paths: { "@/*": ["host-stubs/*"] } } }),
       "info.json": JSON.stringify({ name: "plugin", modules: [{ name: "mod", path: "mod", description: "Mod plugin" }], commands: [{ name: "ping" }] }),
-      "mod/cmd.ts": `import { createEvent } from '@/builders/EventBuilder';\nimport { missingHelper } from '@/utils/missingHelper';\nfetch('/api/orders/create', { method: 'DELETE' });\nconsole.log(createEvent('a'), missingHelper);`,
+      "mod/cmd.ts": `import { createEvent } from '@/builders/EventBuilder';\nimport { Logger } from '@/utils/Logger';\nimport { missingHelper } from '@/services/missingHelper';\nfetch('/api/orders/create', { method: 'DELETE' });\nconsole.log(createEvent('a'), Logger, missingHelper);`,
       ".github/workflows/ci.yml": "on: pull_request\njobs:\n  t:\n    steps:\n      - run: npm test\n",
     },
   };
@@ -139,6 +164,16 @@ test("combined system analysis produces consolidated PDF & backlog preserving re
     perRepoAssessments: [assH, assP],
     systemAnalysis: sys,
   });
+  const consolidatedReversed = await consolidateMultiRepoAssessment({
+    submission: { repositories: [pluginRepo, hostRepo] },
+    relationships: analyseProjectRelationships([pluginRepo, hostRepo]),
+    perRepoAssessments: [assP, assH],
+    systemAnalysis: sys,
+  });
+  assert.equal(consolidated.profile.applicationType, consolidatedReversed.profile.applicationType);
+  assert.equal(consolidated.triaged.confirmedDefects.length, consolidatedReversed.triaged.confirmedDefects.length);
+  assert.equal(consolidated.triaged.inferredRisks.length, consolidatedReversed.triaged.inferredRisks.length);
+
   const report = buildReport({
     repo: { owner: "org", repo: "system" },
     tree: { paths: [...hostRepo.paths, ...pluginRepo.paths], files: hostRepo.files },

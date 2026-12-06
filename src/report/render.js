@@ -286,6 +286,7 @@ function renderAppendixClassificationAndCoverage(pdf, r) {
       ],
       [
         ["Application type", cls.applicationType],
+        ["Characteristics", (cls.characteristics || []).map((c) => c.id).join(", ") || "None inferred"],
         ["Interface purpose", cls.interfacePurpose || "unspecified"],
         ["Assessment profile", r.assessmentProfile || "standard-79"],
         ["Languages", cls.languages.join(", ") || "None detected"],
@@ -300,6 +301,13 @@ function renderAppendixClassificationAndCoverage(pdf, r) {
         ["Files in archive", `${r.coverage.treeFiles} (${r.coverage.analysedFiles} text files analysed, ${formatBytes(r.coverage.bytesRead)})`],
       ]
     );
+    if (cls.languageCoverage?.unsupportedNotice) {
+      pdf.panel({
+        label: "Language coverage limitation",
+        lines: [cls.languageCoverage.unsupportedNotice],
+        tone: "warn",
+      });
+    }
     if (cls.roleCounts) {
       pdf.table(
         [

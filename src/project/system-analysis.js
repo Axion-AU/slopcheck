@@ -7,6 +7,7 @@
  * preserving exact `<repo>/<path>:<line>` attribution.
  */
 
+import { computeLanguageCoverage } from "../engine/classify.js";
 import { runReasoningLayer } from "../engine/reasoning.js";
 import { CLASSIFICATIONS, DIMENSIONS, SCANNER_STATUS, makeEvidenceItem } from "../engine/schema.js";
 import { triageAssessment } from "../engine/triage.js";
@@ -14,6 +15,14 @@ import { analyseArchitecture } from "../report/architecture.js";
 import { buildInventory } from "../report/inventory.js";
 import { analyseQuality } from "../report/quality.js";
 import { analyseSurfaces } from "../report/surfaces.js";
+
+function compareRepoNames(a, b) {
+  const ka = String(a || "").toLowerCase();
+  const kb = String(b || "").toLowerCase();
+  if (ka < kb) return -1;
+  if (ka > kb) return 1;
+  return String(a || "").localeCompare(String(b || ""));
+}
 
 function parseMajorVersion(raw) {
   const m = String(raw || "").match(/(\d+)(?:\.\d+)?/);
@@ -42,7 +51,7 @@ export function runCombinedSystemAnalysis({
     return {
       scannerRun: {
         tool: "system-analysis",
-        version: "4.1.0",
+        version: "4.2.0",
         status: SCANNER_STATUS.NOT_APPLICABLE,
         durationMs: 0,
         findingsCount: 0,
@@ -52,116 +61,149 @@ export function runCombinedSystemAnalysis({
     };
   }
 
-  const profileByName = new Map(featureProfiles.map((p) => [p.name, p]));
-  const repoByName = new Map(repositories.map((r) => [r.name, r]));
+  const orderedRepos = [...repositories].sort((a, b) => compareRepoNames(a.name, b.name));
+  const orderedProfiles = [...featureProfiles].sort((a, b) => compareRepoNames(a.name, b.name));
+  const profileByName = new Map(orderedProfiles.map((p) => [p.name, p]));
+  const repoByName = new Map(orderedRepos.map((r) => [r.name, r]));
+  const edgeList = [...(relationships?.edges || [])].sort((a, b) => compareRepoNames(a.pairKey, b.pairKey));
 
-  // 1. Cross-repository dependency major-version drift across shared runtime deps
+  const sharedRuntimeBoundary = (e) =>
+    Array.isArray(e?.structuralKinds) &&
+    e.structuralKinds.some((k) => k === "host_stub_contract" || k === "manifest_contract" || k === "local_workspace_dependency");
+
+  // 1. Cross-repository dependency major-version drift
+  // Confirmed defect only across connected runtime/host-extension boundaries; informational observation across independent services.
   const depVersionsByPkg = new Map();
-  for (const prof of featureProfiles) {
-    for (const [dep, ver] of prof.externalDeps.entries()) {
+  for (const prof of orderedProfiles) {
+    for (const dep of [...prof.externalDeps.keys()].sort()) {
+      const ver = prof.externalDeps.get(dep);
       const major = parseMajorVersion(ver);
       if (major === null) continue;
       if (!depVersionsByPkg.has(dep)) depVersionsByPkg.set(dep, []);
       depVersionsByPkg.get(dep).push({ repo: prof.name, ver, major });
     }
   }
-  for (const [dep, entries] of depVersionsByPkg.entries()) {
+  for (const dep of [...depVersionsByPkg.keys()].sort()) {
+    const entries = depVersionsByPkg.get(dep).sort((a, b) => compareRepoNames(a.repo, b.repo));
     if (entries.length < 2) continue;
     const majors = [...new Set(entries.map((e) => e.major))];
     if (majors.length >= 2) {
+      const hasSharedRuntime = edgeList.some(
+        (e) =>
+          (e.status === "confirmed" || e.status === "probable") &&
+          sharedRuntimeBoundary(e) &&
+          entries.some((x) => x.repo === e.source) &&
+          entries.some((x) => x.repo === e.target)
+      );
       const first = entries[0];
       const summary = entries.map((e) => `${e.repo} (${e.ver})`).join(" vs ");
       items.push(
         makeEvidenceItem({
-          tool: { name: "system-analysis", version: "4.1.0" },
+          tool: { name: "system-analysis", version: "4.2.0" },
           ruleId: "system-cross-repo-dep-drift",
           dimension: DIMENSIONS.DEPENDENCIES_LICENCES,
           commitSha,
           path: `${first.repo}/package.json`,
           startLine: 1,
-          classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
-          severity: "medium",
-          confidence: "high",
-          title: `Shared dependency \`${dep}\` diverges by major version across the system`,
-          summary: `Repositories in the same system declare incompatible major versions of \`${dep}\`: ${summary}.`,
+          classification: hasSharedRuntime ? CLASSIFICATIONS.CONFIRMED_DEFECT : CLASSIFICATIONS.OBSERVATION,
+          severity: hasSharedRuntime ? "medium" : "low",
+          confidence: hasSharedRuntime ? "high" : "medium",
+          title: hasSharedRuntime
+            ? `Shared runtime dependency \`${dep}\` diverges by major version across host/extension boundary`
+            : `Connected services declare different major versions of \`${dep}\``,
+          summary: hasSharedRuntime
+            ? `Modules sharing an in-process/host runtime boundary declare incompatible major versions of \`${dep}\`: ${summary}.`
+            : `Connected repositories use different major versions of \`${dep}\` (${summary}); acceptable if deployed as independent processes/services.`,
           evidence: {
             related: entries.slice(1).map((e) => ({ path: `${e.repo}/package.json`, line: 1 })),
-            consequence: "Runtime extension loading or shared host modules can break at ABI or API boundaries when dependencies drift across major versions.",
-            recommendedAction: `Align \`${dep}\` onto a single compatible major version range across ${entries.map((e) => e.repo).join(" and ")}.`,
+            consequence: hasSharedRuntime
+              ? "In-process extension loading or shared host modules can break when native/ABI or runtime dependency versions diverge."
+              : "Usually benign across separate process boundaries, though shared helper behaviour may differ.",
+            recommendedAction: hasSharedRuntime
+              ? `Align \`${dep}\` onto one compatible major version range across ${entries.map((e) => e.repo).join(" and ")}.`
+              : `Confirm ${entries.map((e) => e.repo).join(" and ")} run in separate processes rather than loading shared modules in-process.`,
           },
         })
       );
     }
   }
 
-  // 2. Extension / manifest contract alignment & host-stub parity
-  for (const edge of relationships?.edges || []) {
+  // 2. Contract, auth/CORS, model drift, coupling, and logic checks strictly along verified relationships
+  for (const edge of edgeList) {
     if (edge.status !== "confirmed" && edge.status !== "probable") continue;
     const pa = profileByName.get(edge.source);
     const pb = profileByName.get(edge.target);
     if (!pa || !pb) continue;
 
-    // 2a. Verify API contract compatibility (method & endpoint path)
-    const checkContracts = (caller, server) => {
-      for (const call of caller.clientCalls) {
-        const pathMatches = server.serverRoutes.filter((r) => r.route === call.route);
-        if (pathMatches.length > 0 && pathMatches.every((r) => r.method !== "ANY" && r.method !== call.method)) {
+    const kinds = new Set(edge.structuralKinds || []);
+    const hasApiLink = kinds.has("api_contract");
+    const hasHostExtLink = kinds.has("host_stub_contract") || kinds.has("manifest_contract");
+
+    // 2a. API contract HTTP method verification (only where non-generic routes overlap)
+    if (hasApiLink) {
+      const checkContracts = (caller, server) => {
+        for (const call of caller.clientCalls) {
+          const pathMatches = server.serverRoutes.filter((r) => r.route === call.route);
+          if (pathMatches.length > 0 && pathMatches.every((r) => r.method !== "ANY" && r.method !== call.method)) {
+            items.push(
+              makeEvidenceItem({
+                tool: { name: "system-analysis", version: "4.2.0" },
+                ruleId: "system-api-contract-mismatch",
+                dimension: DIMENSIONS.ARCHITECTURE_COMPLEXITY,
+                commitSha,
+                path: `${caller.name}/${call.path}`,
+                startLine: call.line,
+                classification: CLASSIFICATIONS.INFERRED_RISK,
+                severity: "high",
+                confidence: "medium",
+                title: `Potential HTTP method mismatch on ${call.route} between ${caller.name} and ${server.name}`,
+                summary: `${caller.name}/${call.path}:${call.line} calls ${call.method} ${call.route}, whereas ${server.name} handles ${pathMatches[0].method} ${pathMatches[0].route} (verify base URL routing).`,
+                evidence: {
+                  related: [{ path: `${server.name}/${pathMatches[0].path}`, line: pathMatches[0].line }],
+                  consequence: "If client calls route to this server endpoint without a gateway rewrite, requests will fail with 404/405.",
+                  recommendedAction: `Verify gateway routing and align HTTP methods for \`${call.route}\` between ${caller.name} and ${server.name}.`,
+                },
+              })
+            );
+          }
+        }
+      };
+      checkContracts(pa, pb);
+      checkContracts(pb, pa);
+    }
+
+    // 2b. Extension alias resolution parity (only when host_stub_contract / manifest_contract exists)
+    if (hasHostExtLink) {
+      for (const [extProf, hostProf] of [[pa, pb], [pb, pa]]) {
+        const extRepo = repoByName.get(extProf.name);
+        if (!extRepo || extProf.aliasImports.length === 0 || hostProf.aliasExports.length === 0) continue;
+        const missingExports = extProf.aliasImports.filter((imp) => !hostProf.aliasExports.includes(imp));
+        if (missingExports.length > 0 && missingExports.length < extProf.aliasImports.length) {
           items.push(
             makeEvidenceItem({
-              tool: { name: "system-analysis", version: "4.1.0" },
-              ruleId: "system-api-contract-mismatch",
-              dimension: DIMENSIONS.ARCHITECTURE_COMPLEXITY,
+              tool: { name: "system-analysis", version: "4.2.0" },
+              ruleId: "system-extension-contract-drift",
+              dimension: DIMENSIONS.TYPE_CORRECTNESS,
               commitSha,
-              path: `${caller.name}/${call.path}`,
-              startLine: call.line,
-              classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
-              severity: "high",
-              confidence: "high",
-              title: `HTTP method mismatch calling ${call.route} across repositories`,
-              summary: `${caller.name}/${call.path}:${call.line} calls ${call.method} ${call.route}, whereas ${server.name} handles ${pathMatches[0].method} ${pathMatches[0].route}.`,
+              path: `${extProf.name}/tsconfig.json`,
+              startLine: 1,
+              classification: CLASSIFICATIONS.INFERRED_RISK,
+              severity: "medium",
+              confidence: "medium",
+              title: "Some extension alias imports did not match host tsconfig alias files",
+              summary: `${extProf.name} references alias path(s) (${missingExports.slice(0, 4).join(", ")}) not directly found in ${hostProf.name}'s tsconfig alias root; verify runtime loader mapping.`,
               evidence: {
-                related: [{ path: `${server.name}/${pathMatches[0].path}`, line: pathMatches[0].line }],
-                consequence: "Client requests fail at runtime with 404/405 responses across the frontend-backend boundary.",
-                recommendedAction: `Align the HTTP method and route definition for \`${call.route}\` between ${caller.name} and ${server.name}.`,
+                related: [{ path: `${hostProf.name}/tsconfig.json`, line: 1 }],
+                consequence: "Extensions may typecheck against stubs cleanly yet fail module resolution if runtime loader aliases differ.",
+                recommendedAction: `Verify runtime module resolution paths in ${hostProf.name} cover ${missingExports.slice(0, 3).join(", ")}.`,
               },
             })
           );
         }
       }
-    };
-    checkContracts(pa, pb);
-    checkContracts(pb, pa);
-
-    // 2b. Verify host-stub / extension manifest contract surface & broken alias references
-    for (const [extProf, hostProf] of [[pa, pb], [pb, pa]]) {
-      const extRepo = repoByName.get(extProf.name);
-      if (!extRepo || extProf.aliasImports.length === 0) continue;
-      const missingExports = extProf.aliasImports.filter((imp) => !hostProf.aliasExports.includes(imp));
-      if (missingExports.length > 0 && hostProf.aliasExports.length > 0) {
-        items.push(
-          makeEvidenceItem({
-            tool: { name: "system-analysis", version: "4.1.0" },
-            ruleId: "system-extension-contract-drift",
-            dimension: DIMENSIONS.TYPE_CORRECTNESS,
-            commitSha,
-            path: `${extProf.name}/tsconfig.json`,
-            startLine: 1,
-            classification: CLASSIFICATIONS.INFERRED_RISK,
-            severity: "medium",
-            confidence: "medium",
-            title: "Extension alias imports missing from host repository exports",
-            summary: `${extProf.name} imports host aliases (${missingExports.slice(0, 4).join(", ")}) that were not resolved in ${hostProf.name}'s tsconfig alias root.`,
-            evidence: {
-              related: [{ path: `${hostProf.name}/tsconfig.json`, line: 1 }],
-              consequence: "Extensions typecheck against local stubs cleanly but fail module resolution inside the live host runtime.",
-              recommendedAction: `Verify exported runtime module paths in ${hostProf.name} match ${extProf.name}'s stubbed \`tsconfig.json\` aliases.`,
-            },
-          })
-        );
-      }
     }
 
-    // 2c. Shared data model field drift across repositories
+    // 2c. Shared non-generic data model field drift across repositories
     for (const ma of pa.dataModels) {
       for (const mb of pb.dataModels) {
         if (ma.name !== mb.name) continue;
@@ -171,7 +213,7 @@ export function runCombinedSystemAnalysis({
         if (overlap.length >= 2 && (onlyA.length >= 2 || onlyB.length >= 2)) {
           items.push(
             makeEvidenceItem({
-              tool: { name: "system-analysis", version: "4.1.0" },
+              tool: { name: "system-analysis", version: "4.2.0" },
               ruleId: "system-data-model-drift",
               dimension: DIMENSIONS.TYPE_CORRECTNESS,
               commitSha,
@@ -184,8 +226,8 @@ export function runCombinedSystemAnalysis({
               summary: `${pa.name}/${ma.path} and ${pb.name}/${mb.path} share \`${ma.rawName}\` (${overlap.join(", ")}) but diverge on extra fields (${[...onlyA, ...onlyB].slice(0, 5).join(", ")}).`,
               evidence: {
                 related: [{ path: `${pb.name}/${mb.path}`, line: 1 }],
-                consequence: "Serialised payloads silently drop or misread fields across service boundaries.",
-                recommendedAction: `Consolidate the shared \`${ma.rawName}\` contract definition or validate boundary DTO mapping cleanly.`,
+                consequence: "Serialised payloads may silently drop or misread fields across repository boundaries.",
+                recommendedAction: `Check whether \`${ma.rawName}\` intentionally projects distinct DTO fields or should share a boundary schema.`,
               },
             })
           );
@@ -194,62 +236,99 @@ export function runCombinedSystemAnalysis({
       }
     }
 
-    // 2d. Auth / CORS posture inconsistency across connected repositories
+    // 2d. Auth / CORS posture across connected repositories
     if (pa.authMechanisms.length > 0 && pb.authMechanisms.length > 0) {
       const aSet = new Set(pa.authMechanisms);
       const bSet = new Set(pb.authMechanisms);
-      if (aSet.has("cookie-session") && !bSet.has("cookie-session") && bSet.has("bearer-header")) {
+      const hasCookieBearerSplit =
+        (aSet.has("cookie-session") && !bSet.has("cookie-session") && bSet.has("bearer-header")) ||
+        (bSet.has("cookie-session") && !aSet.has("cookie-session") && aSet.has("bearer-header"));
+      if (hasCookieBearerSplit) {
         items.push(
           makeEvidenceItem({
-            tool: { name: "system-analysis", version: "4.1.0" },
+            tool: { name: "system-analysis", version: "4.2.0" },
             ruleId: "system-auth-inconsistency",
             dimension: DIMENSIONS.SECRETS_SECURITY,
             commitSha,
             path: `${pa.name}/package.json`,
             startLine: 1,
-            classification: CLASSIFICATIONS.INFERRED_RISK,
-            severity: "high",
+            classification: hasApiLink ? CLASSIFICATIONS.INFERRED_RISK : CLASSIFICATIONS.OBSERVATION,
+            severity: hasApiLink ? "medium" : "low",
             confidence: "medium",
-            title: "Authentication transport mismatch across connected repositories (cookie vs bearer header)",
-            summary: `${pa.name} uses cookie-based session transport while connected service ${pb.name} expects Bearer header auth.`,
+            title: hasApiLink
+              ? "Cookie session and Bearer token auth mechanisms span linked API boundary"
+              : "Connected repositories use different auth mechanisms (cookie vs bearer)",
+            summary: hasApiLink
+              ? `${pa.name} and ${pb.name} appear linked by API calls while using different session/token transports; verify credential handoff.`
+              : `${pa.name} and ${pb.name} implement both cookie sessions and bearer tokens, which commonly coexist when serving web UI and machine API clients separately.`,
             evidence: {
               related: [{ path: `${pb.name}/package.json`, line: 1 }],
-              consequence: "Authenticated requests fail at integration boundaries or prompt insecure CORS workarounds.",
-              recommendedAction: "Standardise authentication token forwarding across the connected repositories.",
+              consequence: hasApiLink
+                ? "Misaligned auth headers or cookie forwarding across client/server boundaries can break requests or weaken CSRF posture."
+                : "Likely intentional dual-transport design; no boundary incompatibility proven.",
+              recommendedAction: "Confirm expected token forwarding / BFF boundary between client and API.",
             },
           })
         );
       }
     }
-    const corsLocs = [...pa.corsWildcardLocations.map((l) => `${pa.name}/${l}`), ...pb.corsWildcardLocations.map((l) => `${pb.name}/${l}`)];
-    if (corsLocs.length > 0 && (pa.authMechanisms.length > 0 || pb.authMechanisms.length > 0)) {
+
+    const credCorsLocs = [
+      ...(pa.corsCredentialedWildcardLocations || []).map((l) => `${pa.name}/${l}`),
+      ...(pb.corsCredentialedWildcardLocations || []).map((l) => `${pb.name}/${l}`),
+    ];
+    const plainCorsLocs = [
+      ...(pa.corsWildcardLocations || []).map((l) => `${pa.name}/${l}`),
+      ...(pb.corsWildcardLocations || []).map((l) => `${pb.name}/${l}`),
+    ];
+    if (credCorsLocs.length > 0) {
       items.push(
         makeEvidenceItem({
-          tool: { name: "system-analysis", version: "4.1.0" },
+          tool: { name: "system-analysis", version: "4.2.0" },
           ruleId: "system-auth-inconsistency",
           dimension: DIMENSIONS.SECRETS_SECURITY,
           commitSha,
-          path: corsLocs[0],
+          path: credCorsLocs[0],
           startLine: 1,
           classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
           severity: "high",
           confidence: "high",
-          title: "Wildcard CORS (`*`) enabled in an authenticated multi-repository system",
-          summary: `Found wildcard Access-Control-Allow-Origin configuration alongside authenticated routes (${corsLocs[0]}).`,
+          title: "Wildcard CORS (`*`) paired with credentialed requests",
+          summary: `Found wildcard Access-Control-Allow-Origin configuration alongside credential/cookie configuration (${credCorsLocs[0]}).`,
           evidence: {
-            consequence: "Permits arbitrary web origins to query API responses unless strictly token-gated and intentional.",
-            recommendedAction: "Restrict CORS allowed origins to explicit deployed frontend hostnames.",
+            consequence: "Allows arbitrary origins or violates browser credential CORS rules on authenticated endpoints.",
+            recommendedAction: "Restrict CORS allowed origins to explicit trusted hostnames.",
+          },
+        })
+      );
+    } else if (plainCorsLocs.length > 0 && (pa.authMechanisms.length > 0 || pb.authMechanisms.length > 0)) {
+      items.push(
+        makeEvidenceItem({
+          tool: { name: "system-analysis", version: "4.2.0" },
+          ruleId: "system-auth-inconsistency",
+          dimension: DIMENSIONS.SECRETS_SECURITY,
+          commitSha,
+          path: plainCorsLocs[0],
+          startLine: 1,
+          classification: CLASSIFICATIONS.INFERRED_RISK,
+          severity: "medium",
+          confidence: "medium",
+          title: "Wildcard CORS (`*`) configured in repository that also handles authentication",
+          summary: `Found \`Access-Control-Allow-Origin: *\` (${plainCorsLocs[0]}). Verify whether authenticated endpoints share this CORS middleware or only public assets do.`,
+          evidence: {
+            consequence: "Over-broad CORS on private endpoints allows untrusted sites to read non-credentialed or bearer-fetched responses.",
+            recommendedAction: "Scope wildcard CORS strictly to public routes and use an origin allowlist for authenticated routes.",
           },
         })
       );
     }
 
-    // 2e. Shared DB table writes across independent services (architectural coupling)
+    // 2e. Shared DB table writes across services
     const sharedWrites = pa.dbTablesWritten.filter((t) => pb.dbTablesWritten.includes(t));
     if (sharedWrites.length > 0) {
       items.push(
         makeEvidenceItem({
-          tool: { name: "system-analysis", version: "4.1.0" },
+          tool: { name: "system-analysis", version: "4.2.0" },
           ruleId: "system-architectural-coupling",
           dimension: DIMENSIONS.ARCHITECTURE_COMPLEXITY,
           commitSha,
@@ -275,7 +354,7 @@ export function runCombinedSystemAnalysis({
       if (blockOverlap >= 0.45 && pa.blockShingles.size >= 8 && pb.blockShingles.size >= 8) {
         items.push(
           makeEvidenceItem({
-            tool: { name: "system-analysis", version: "4.1.0" },
+            tool: { name: "system-analysis", version: "4.2.0" },
             ruleId: "system-duplicated-business-logic",
             dimension: DIMENSIONS.ARCHITECTURE_COMPLEXITY,
             commitSha,
@@ -297,8 +376,8 @@ export function runCombinedSystemAnalysis({
     }
   }
 
-  // 3. System-wide CI & verification parity (e.g., extension runs CI + Vitest while host fails `npm test`)
-  const ciStates = repositories.map((repo) => {
+  // 3. System-wide CI & verification parity
+  const ciStates = orderedRepos.map((repo) => {
     const q = analyseQuality({ paths: repo.paths || [], files: repo.files || {} });
     const pkg = (() => {
       try {
@@ -316,7 +395,7 @@ export function runCombinedSystemAnalysis({
   if (passingCi.length > 0 && weakCi.length > 0) {
     items.push(
       makeEvidenceItem({
-        tool: { name: "system-analysis", version: "4.1.0" },
+        tool: { name: "system-analysis", version: "4.2.0" },
         ruleId: "system-integration-env-gap",
         dimension: DIMENSIONS.TESTING_CI,
         commitSha,
@@ -339,7 +418,7 @@ export function runCombinedSystemAnalysis({
   return {
     scannerRun: {
       tool: "system-analysis",
-      version: "4.1.0",
+      version: "4.2.0",
       status: SCANNER_STATUS.OK,
       durationMs: Date.now() - start,
       findingsCount: items.length,
@@ -348,9 +427,107 @@ export function runCombinedSystemAnalysis({
   };
 }
 
+function buildOrderIndependentSystemProfile(orderedEntries) {
+  const mergedLanguages = new Set();
+  const mergedFrameworks = new Set();
+  const mergedPackageManagers = new Set();
+  const mergedFileRoles = {};
+  const mergedRoleCounts = {
+    production: 0,
+    test: 0,
+    fixture: 0,
+    "verification-script": 0,
+    "docs-template": 0,
+    "framework-entrypoint": 0,
+    "data-static": 0,
+    "generated-build": 0,
+  };
+  const charById = new Map();
+  const docFeaturesSet = new Set();
+  const mergedApplicable = {};
+  let workspaces = false;
+
+  for (const { repo, assessment, prefix } of orderedEntries) {
+    const prof = assessment?.profile || {};
+    for (const l of prof.languages || []) mergedLanguages.add(l);
+    for (const f of prof.frameworks || []) mergedFrameworks.add(f);
+    for (const pm of prof.packageManagers || []) mergedPackageManagers.add(pm);
+    if (prof.workspaces) workspaces = true;
+    for (const feat of prof.documentedFeatures || []) docFeaturesSet.add(feat);
+    for (const [role, cnt] of Object.entries(prof.roleCounts || {})) {
+      mergedRoleCounts[role] = (mergedRoleCounts[role] || 0) + Number(cnt || 0);
+    }
+    for (const [fp, role] of Object.entries(prof.fileRoles || {})) {
+      mergedFileRoles[`${prefix}${fp}`] = role;
+    }
+    for (const c of prof.characteristics || []) {
+      if (!charById.has(c.id)) {
+        charById.set(c.id, { ...c, evidence: `${repo.name}: ${c.evidence}` });
+      }
+    }
+    for (const [checkKey, checkVal] of Object.entries(prof.applicableChecks || {})) {
+      if (!mergedApplicable[checkKey] || checkVal?.applicable) {
+        mergedApplicable[checkKey] = checkVal;
+      }
+    }
+  }
+
+  const characteristics = [...charById.values()].sort((a, b) => compareRepoNames(a.id, b.id));
+  const hasChar = (id) => charById.has(id);
+  const memberTypes = new Set(orderedEntries.map((e) => e.assessment?.profile?.applicationType).filter(Boolean));
+
+  let applicationType = "web-app";
+  if (hasChar("chat-bot-interface") && (hasChar("dynamic-plugin-host") || memberTypes.has("modular-bot-platform") || memberTypes.has("extension-plugin-repo"))) {
+    applicationType = "modular-bot-platform";
+  } else if (hasChar("chat-bot-interface")) {
+    applicationType = "chat-bot-service";
+  } else if (memberTypes.has("civic-governance-app") && !hasChar("payment-integration")) {
+    applicationType = "civic-governance-app";
+  } else if (hasChar("payment-integration") && (hasChar("web-frontend") || hasChar("http-api-server"))) {
+    applicationType = "commercial-saas-web";
+  } else if (hasChar("web-frontend")) {
+    applicationType = "web-app";
+  } else if (hasChar("http-api-server")) {
+    applicationType = "api-service";
+  } else if (hasChar("extension-module-pack")) {
+    applicationType = "extension-plugin-repo";
+  } else if (hasChar("cli-entrypoint")) {
+    applicationType = "cli-application";
+  } else if (hasChar("reusable-library")) {
+    applicationType = "developer-library-cli";
+  }
+
+  const languages = [...mergedLanguages].sort();
+  const languageCoverage = computeLanguageCoverage(languages);
+
+  return {
+    languages,
+    languageCoverage,
+    frameworks: [...mergedFrameworks].sort(),
+    packageManagers: [...mergedPackageManagers].sort(),
+    workspaces,
+    applicationType,
+    characteristics,
+    interfacePurpose: orderedEntries.length > 1 && applicationType === "modular-bot-platform"
+      ? "bot-platform-with-extensions"
+      : orderedEntries[0]?.assessment?.profile?.interfacePurpose || "web-app-workspace",
+    documentedFeatures: [...docFeaturesSet].slice(0, 6),
+    tsconfig: orderedEntries.find((e) => e.assessment?.profile?.tsconfig?.present)?.assessment?.profile?.tsconfig || {
+      present: false,
+      effectiveStrict: null,
+      extendsChain: [],
+      pathsAliases: {},
+      baseUrl: null,
+    },
+    fileRoles: mergedFileRoles,
+    roleCounts: mergedRoleCounts,
+    applicableChecks: mergedApplicable,
+  };
+}
+
 /**
  * Consolidate N per-repo assessments + system-level findings + relationship graph
- * into ONE unified v4.0.0 assessment object consumed by buildReport / renderReportPdf.
+ * into ONE unified permutation-invariant v4.2.0 assessment object preserving `<repo>/<path>:<line>`.
  */
 export async function consolidateMultiRepoAssessment({
   submission,
@@ -358,13 +535,21 @@ export async function consolidateMultiRepoAssessment({
   perRepoAssessments = [],
   systemAnalysis = null,
 }) {
-  const repos = submission?.repositories || [];
+  const rawRepos = submission?.repositories || [];
+  const paired = rawRepos.map((repo, idx) => ({
+    repo,
+    assessment: perRepoAssessments[idx] || null,
+  }));
+  paired.sort((a, b) => compareRepoNames(a.repo?.name, b.repo?.name));
+
+  const orderedEntries = paired.map(({ repo, assessment }) => ({
+    repo,
+    assessment,
+    prefix: paired.length > 1 ? `${repo.name}/` : "",
+  }));
+
   const mergedPaths = [];
   const mergedFiles = {};
-  const mergedFileRoles = {};
-  const mergedLanguages = new Set();
-  const mergedFrameworks = new Set();
-  const mergedPackageManagers = new Set();
   const mergedScannerRuns = [];
   const mergedRawEvidence = [];
   let totalSourceFiles = 0;
@@ -372,31 +557,22 @@ export async function consolidateMultiRepoAssessment({
   let totalBytes = 0;
   let anyTruncated = false;
 
-  for (let idx = 0; idx < repos.length; idx++) {
-    const repo = repos[idx];
-    const prefix = repos.length > 1 ? `${repo.name}/` : "";
-    const ass = perRepoAssessments[idx];
-    for (const p of repo.paths || []) mergedPaths.push(`${prefix}${p}`);
-    for (const [k, v] of Object.entries(repo.files || {})) mergedFiles[`${prefix}${k}`] = v;
+  for (const { repo, assessment, prefix } of orderedEntries) {
+    for (const p of [...(repo.paths || [])].sort()) mergedPaths.push(`${prefix}${p}`);
+    for (const k of Object.keys(repo.files || {}).sort()) mergedFiles[`${prefix}${k}`] = repo.files[k];
     totalBytes += repo.bytesRead || 0;
     if (repo.truncated) anyTruncated = true;
 
-    if (ass) {
-      totalSourceFiles += ass.sourceFiles || 0;
-      totalTestFiles += ass.testFiles || 0;
-      for (const l of ass.profile?.languages || []) mergedLanguages.add(l);
-      for (const f of ass.profile?.frameworks || []) mergedFrameworks.add(f);
-      for (const pm of ass.profile?.packageManagers || []) mergedPackageManagers.add(pm);
-      for (const [fp, role] of Object.entries(ass.profile?.fileRoles || {})) {
-        mergedFileRoles[`${prefix}${fp}`] = role;
-      }
-      for (const run of ass.scannerRuns || []) {
+    if (assessment) {
+      totalSourceFiles += assessment.sourceFiles || 0;
+      totalTestFiles += assessment.testFiles || 0;
+      for (const run of assessment.scannerRuns || []) {
         mergedScannerRuns.push({
           ...run,
           repository: repo.name,
         });
       }
-      for (const item of ass.triaged?.items || []) {
+      for (const item of assessment.triaged?.items || []) {
         mergedRawEvidence.push({
           ...item,
           path: item.path ? `${prefix}${item.path}` : repo.name,
@@ -418,18 +594,25 @@ export async function consolidateMultiRepoAssessment({
     mergedRawEvidence.push(...(systemAnalysis.evidence || []));
   }
 
-  const primary = perRepoAssessments[0];
-  const mergedProfile = {
-    ...(primary?.profile || {}),
-    languages: [...mergedLanguages],
-    frameworks: [...mergedFrameworks],
-    packageManagers: [...mergedPackageManagers],
-    fileRoles: mergedFileRoles,
-    applicationType: primary?.profile?.applicationType || "web-app",
-  };
+  mergedRawEvidence.sort((a, b) =>
+    compareRepoNames(a.ruleId, b.ruleId) ||
+    compareRepoNames(a.path, b.path) ||
+    ((a.startLine || 0) - (b.startLine || 0))
+  );
+
+  const mergedProfile = buildOrderIndependentSystemProfile(orderedEntries);
+  const revisionSummary = orderedEntries.length === 1
+    ? orderedEntries[0]?.assessment?.commitSha || "default-branch"
+    : orderedEntries
+        .map((e) => `${e.repo.name}@${String(e.assessment?.commitSha || "default").slice(0, 7)}`)
+        .join(" + ");
 
   const mergedTree = { paths: mergedPaths, files: mergedFiles, bytesRead: totalBytes, truncated: anyTruncated };
   const quality = analyseQuality(mergedTree);
+  if (quality?.typeIntegrity && mergedProfile.tsconfig?.present) {
+    quality.typeIntegrity.strict = mergedProfile.tsconfig.effectiveStrict === true;
+    quality.typeIntegrity.effectiveStrict = mergedProfile.tsconfig.effectiveStrict;
+  }
   const architecture = analyseArchitecture(mergedTree);
   const surfaces = analyseSurfaces(mergedTree);
   const inventory = buildInventory(mergedTree);
@@ -444,40 +627,39 @@ export async function consolidateMultiRepoAssessment({
     architecture,
     surfaces,
     testsSummary: { testFiles: totalTestFiles, sourceFiles: totalSourceFiles, truncated: anyTruncated },
-    commitSha: primary?.commitSha || "default-branch",
+    commitSha: revisionSummary,
   });
 
-  // Preserve per-repo positive workingWell plus multi-repo relationship confirmation
-  if (repos.length > 1 && relationships?.systemCoherent) {
+  if (orderedEntries.length > 1 && relationships?.systemCoherent) {
     triaged.workingWell.unshift(
-      `Observable structural contracts link ${repos.map((r) => r.name).join(" and ")} cleanly into one software system.`
+      `Observable structural contracts link ${orderedEntries.map((e) => e.repo.name).join(" and ")} cleanly into one software system.`
     );
   }
 
   const reasoning = await runReasoningLayer({ profile: mergedProfile, triaged, allowExternalLlm: false });
 
-  // Build subsystem/repo-faithful diagram model for multi-repo systems
-  const systemNodes = repos.map((r, idx) => ({
-    id: r.name,
-    label: r.name,
-    detail: `${(r.paths || []).length} files (${perRepoAssessments[idx]?.profile?.applicationType || "component"})`,
-    fileCount: (r.paths || []).length,
+  const systemNodes = orderedEntries.map(({ repo, assessment }) => ({
+    id: repo.name,
+    label: repo.name,
+    detail: `${(repo.paths || []).length} files (${assessment?.profile?.applicationType || "component"})`,
+    fileCount: (repo.paths || []).length,
   }));
   const systemEdges = (relationships?.edges || [])
     .filter((e) => e.status === "confirmed" || e.status === "probable")
     .map((e) => [e.source, e.target]);
 
+  const firstWithResp = orderedEntries.find((e) => e.assessment?.productModel?.responsibilities)?.assessment?.productModel;
   const productModel = {
-    ...(primary?.productModel || {}),
-    responsibilities: repos.length > 1
+    ...(firstWithResp ? { ...orderedEntries.find((e) => e.assessment?.productModel)?.assessment?.productModel } : {}),
+    responsibilities: orderedEntries.length > 1
       ? { nodes: systemNodes, edges: systemEdges }
-      : primary?.productModel?.responsibilities,
+      : firstWithResp?.responsibilities,
   };
 
   return {
-    version: "4.1.0",
-    commitSha: primary?.commitSha || "default-branch",
-    assessmentProfile: primary?.assessmentProfile || "standard-79",
+    version: "4.2.0",
+    commitSha: revisionSummary,
+    assessmentProfile: orderedEntries[0]?.assessment?.assessmentProfile || "standard-79",
     profile: mergedProfile,
     scannerRuns: mergedScannerRuns,
     triaged,
@@ -488,20 +670,22 @@ export async function consolidateMultiRepoAssessment({
     surfaces,
     productModel,
     project: {
-      isMultiRepo: repos.length > 1,
-      repositoryCount: repos.length,
-      repositories: repos.map((r, i) => ({
-        name: r.name,
-        sourceKind: r.sourceKind,
-        commitSha: perRepoAssessments[i]?.commitSha || null,
-        filesRead: Object.keys(r.files || {}).length,
-        treeFiles: (r.paths || []).length,
+      isMultiRepo: orderedEntries.length > 1,
+      repositoryCount: orderedEntries.length,
+      repositories: orderedEntries.map(({ repo, assessment }) => ({
+        name: repo.name,
+        sourceKind: repo.sourceKind,
+        commitSha: assessment?.commitSha || null,
+        applicationType: assessment?.profile?.applicationType || null,
+        characteristics: (assessment?.profile?.characteristics || []).map((c) => c.id),
+        filesRead: Object.keys(repo.files || {}).length,
+        treeFiles: (repo.paths || []).length,
       })),
       relationships,
       systemFindingsCount: systemAnalysis?.evidence?.length || 0,
     },
     sourceFiles: totalSourceFiles,
     testFiles: totalTestFiles,
-    resourceMetrics: primary?.resourceMetrics || null,
+    resourceMetrics: orderedEntries[0]?.assessment?.resourceMetrics || null,
   };
 }

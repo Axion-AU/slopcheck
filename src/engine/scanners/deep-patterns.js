@@ -29,9 +29,12 @@ function pushItem(items, commitSha, role, spec) {
 }
 
 /**
- * Inspect repository files for generalisable deep engineering defects.
+ * Inspect repository files for pure-JS deep patterns & manifest checks.
+ * When `manifestOnly` is true (Node/container runner alongside `js-ts-semantic-ast`),
+ * JS/TS code analysis is delegated to the TypeScript Compiler API semantic layer
+ * so regex heuristics never duplicate or override AST findings.
  */
-export function runDeepPatternsScanner({ tree, profile, commitSha = "default-branch" }) {
+export function runDeepPatternsScanner({ tree, profile, commitSha = "default-branch", manifestOnly = false }) {
   const start = Date.now();
   const files = (tree && tree.files) || {};
   const fileRoles = (profile && profile.fileRoles) || {};
@@ -126,6 +129,19 @@ export function runDeepPatternsScanner({ tree, profile, commitSha = "default-bra
     }
   }
 
+  if (manifestOnly) {
+    return {
+      scannerRun: {
+        tool: "deep-patterns",
+        version: "4.1.0",
+        status: SCANNER_STATUS.OK,
+        durationMs: Date.now() - start,
+        findingsCount: items.length,
+      },
+      evidence: items,
+    };
+  }
+
   for (const [path, text] of Object.entries(files)) {
     if (!SOURCE_EXT_RE.test(path) || typeof text !== "string" || text.length === 0) continue;
     const role = fileRoles[path] || "production";
@@ -175,9 +191,9 @@ export function runDeepPatternsScanner({ tree, profile, commitSha = "default-bra
       });
     }
 
-    // 3. Unvalidated manifest module path (`path.join(..., item.path)` / `cpSync` without traversal guard)
-    if (/(?:info|plugin|manifest|module)\.json|JSON\.parse/i.test(text)) {
-      for (const m of text.matchAll(/\bpath\.(?:join|resolve)\s*\([^)\n]*\b(?:item|module|mod|entry|manifest|plugin)\.(?:path|dir|src|entry)\b[^)\n]*\)/g)) {
+    // 3. Unvalidated manifest path (`path.join(..., entry.path)` without containment guard — heuristic when AST unavailable)
+    if (/(?:manifest|module|plugin|extension)\.json|JSON\.parse/i.test(text)) {
+      for (const m of text.matchAll(/\bpath\.(?:join|resolve)\s*\([^)\n]*\b(?:item|module|mod|entry|manifest|plugin|ext)\.(?:path|dir|src|entry)\b[^)\n]*\)/g)) {
         const surrounding = text.slice(Math.max(0, m.index - 200), Math.min(text.length, m.index + 500));
         const hasTraversalCheck = /startsWith\s*\(|relative\s*\(|\.\./.test(surrounding);
         if (!hasTraversalCheck) {
@@ -187,15 +203,15 @@ export function runDeepPatternsScanner({ tree, profile, commitSha = "default-bra
             dimension: DIMENSIONS.SECRETS_SECURITY,
             path,
             startLine: ln,
-            classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+            classification: CLASSIFICATIONS.INFERRED_RISK,
             severity: "high",
-            confidence: "high",
-            title: "Remotely or externally supplied manifest path joined without containment check",
-            summary: `${path}:${ln} joins \`${m[0].slice(0, 70)}\` from a parsed manifest without verifying the resolved path remains inside the source or destination root.`,
+            confidence: "medium",
+            title: "External manifest path joined without visible local containment check",
+            summary: `${path}:${ln} joins \`${m[0].slice(0, 70)}\` without an adjacent root-containment check (heuristic scan; verify upstream validation).`,
             evidence: {
               snippet: m[0].slice(0, 160),
-              consequence: "A malicious manifest entry using `..` or absolute segments can copy files out of unintended host directories or overwrite sibling destinations.",
-              recommendedAction: "Resolve both root and target paths and assert `path.relative(root, target)` does not traverse outside (`!rel.startsWith('..') && !path.isAbsolute(rel)`), rejecting symlinks.",
+              consequence: "If manifest entries are not validated upstream, `..` or absolute segments can access unintended host paths.",
+              recommendedAction: "Resolve both root and target paths and assert `!path.relative(root, target).startsWith('..') && !path.isAbsolute(rel)`.",
             },
           });
         }
@@ -212,7 +228,7 @@ export function runDeepPatternsScanner({ tree, profile, commitSha = "default-bra
         startLine: ln,
         classification: CLASSIFICATIONS.INFERRED_RISK,
         severity: "medium",
-        confidence: "high",
+        confidence: "medium",
         title: `Synchronous \`${m[1]}\` called inside an async service operation`,
         summary: `${path}:${ln} blocks the Node.js event loop using \`${m[1]}\` inside an asynchronous method.`,
         evidence: {
@@ -236,7 +252,7 @@ export function runDeepPatternsScanner({ tree, profile, commitSha = "default-bra
           startLine: ln,
           classification: CLASSIFICATIONS.INFERRED_RISK,
           severity: "medium",
-          confidence: "high",
+          confidence: "medium",
           title: "Shared fixed temporary directory modified without concurrency isolation",
           summary: `${path}:${ln} assigns a single shared directory (\`${fixedTempMatch[0].slice(0, 70)}\`) deleted via \`rimraf\`/\`rmSync\` rather than per-operation \`mkdtemp\` directories.`,
           evidence: {
@@ -267,7 +283,7 @@ export function runDeepPatternsScanner({ tree, profile, commitSha = "default-bra
       });
     }
 
-    // 7. CLI promises calling `.then(() => process.exit(0))` without inspecting return boolean/status
+    // 7. CLI promises calling `.then(() => process.exit(0))` without inspecting resolved result (heuristic in browser mode)
     for (const m of text.matchAll(/\.\s*then\s*\(\s*\(\s*\)\s*=>\s*process\.exit\s*\(\s*0\s*\)\s*\)/g)) {
       const ln = lineOf(text, m.index);
       record(`cli-unconditional-zero-exit:${path}:${ln}`, role, {
@@ -275,64 +291,47 @@ export function runDeepPatternsScanner({ tree, profile, commitSha = "default-bra
         dimension: DIMENSIONS.TYPE_CORRECTNESS,
         path,
         startLine: ln,
-        classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
-        severity: "medium",
-        confidence: "high",
-        title: "CLI entrypoint exits with status 0 regardless of operation boolean result",
-        summary: `${path}:${ln} discards the resolved result (\`.then(() => process.exit(0))\`), so failed installs or operations still exit cleanly as success.`,
-        evidence: {
-          snippet: m[0],
-          consequence: "Automation, CI scripts, and operators treat failed CLI invocations as successful (`exit 0`).",
-          recommendedAction: "Check the returned success boolean or throw on failure: `.then((ok) => process.exit(ok ? 0 : 1))`.",
-        },
-      });
-    }
-
-    // 8. Cache persisted before remote registration/sync succeeds (`saveCache()` prior to `await rest.put` / `fetch`)
-    for (const m of text.matchAll(/\b(saveCache|writeCache|persistCache)\s*\(\s*\)[\s\S]{1,1200}?\bawait\s+(?:rest\.(?:put|post)|fetch)\s*\(/g)) {
-      const ln = lineOf(text, m.index);
-      record(`cache-persisted-before-remote-sync:${path}`, role, {
-        ruleId: "cache-persisted-before-remote-sync",
-        dimension: DIMENSIONS.TYPE_CORRECTNESS,
-        path,
-        startLine: ln,
         classification: CLASSIFICATIONS.INFERRED_RISK,
         severity: "medium",
-        confidence: "high",
-        title: "Local command/sync cache saved before external API registration succeeds",
-        summary: `${path}:${ln} persists local state via \`${m[1]}()\` before awaiting remote API registration.`,
+        confidence: "medium",
+        title: "CLI promise chain exits 0 without checking resolved status",
+        summary: `${path}:${ln} discards the resolved result (\`.then(() => process.exit(0))\`); verify whether failed runs reject cleanly rather than resolving falsy.`,
         evidence: {
-          consequence: "If remote registration fails or the client is not ready yet, later restarts skip re-registration because the local cache claims everything is already up to date.",
-          recommendedAction: "Persist the local cache hash only after remote registration succeeds (or separate file-parse cache from remote-sync state).",
+          snippet: m[0],
+          consequence: "Automation scripts may treat failed operations that resolve `false` as successful (`exit 0`).",
+          recommendedAction: "Check the returned success boolean or reject on failure: `.then((ok) => process.exit(ok === false ? 1 : 0))`.",
         },
       });
     }
 
-    // 9. Silent map/collection `.set(name, ...)` collisions in loaders without `.has(...)` guard
-    for (const m of text.matchAll(/\b(?:newCommands|commands|handlers|subCommands)\.set\s*\(\s*([^,\n]+),/g)) {
-      const collMatch = m[0].match(/^([A-Za-z0-9_]+)\.set/)[1];
-      const windowSlice = text.slice(Math.max(0, m.index - 220), m.index);
-      if (!new RegExp(`\\b${collMatch}\\.has\\s*\\(`).test(windowSlice)) {
-        const ln = lineOf(text, m.index);
-        record(`silent-registry-collision:${path}:${collMatch}`, role, {
-          ruleId: "silent-registry-collision",
-          dimension: DIMENSIONS.TYPE_CORRECTNESS,
-          path,
-          startLine: ln,
-          classification: CLASSIFICATIONS.INFERRED_RISK,
-          severity: "medium",
-          confidence: "medium",
-          title: `Registry collection \`${collMatch}.set(...)\` overwrites duplicate keys silently`,
-          summary: `${path}:${ln} registers items into \`${collMatch}\` without checking \`.has(...)\` for duplicate names.`,
-          evidence: {
-            consequence: "Two modules defining the same command or handler name silently overwrite each other depending on filesystem scan order.",
-            recommendedAction: "Check `if (collection.has(key))` before `.set(...)` and log a warning or reject duplicate registrations deterministically.",
-          },
-        });
+    // 8. Generic dynamic collection `.set(k, v)` inside readdir/import loader without `.has()` (identifier-agnostic heuristic)
+    if (/\b(?:readdir|readdirSync|import\s*\(|require\s*\()/i.test(text)) {
+      for (const m of text.matchAll(/\b([A-Za-z_]\w*)\.set\s*\(\s*([^,\n]+),/g)) {
+        const collName = m[1];
+        if (/^(?:headers|searchParams|env|cookies)$/i.test(collName)) continue;
+        const windowSlice = text.slice(Math.max(0, m.index - 220), m.index);
+        if (!new RegExp(`\\b${collName}\\.has\\s*\\(`).test(windowSlice)) {
+          const ln = lineOf(text, m.index);
+          record(`silent-registry-collision:${path}:${collName}`, role, {
+            ruleId: "silent-registry-collision",
+            dimension: DIMENSIONS.TYPE_CORRECTNESS,
+            path,
+            startLine: ln,
+            classification: CLASSIFICATIONS.INFERRED_RISK,
+            severity: "medium",
+            confidence: "medium",
+            title: `Dynamic loader \`${collName}.set(...)\` overwrites duplicate keys silently`,
+            summary: `${path}:${ln} inserts items into \`${collName}\` during dynamic loading without checking \`.has(...)\` for duplicate names.`,
+            evidence: {
+              consequence: "Two dynamically discovered modules registering the same key overwrite one another depending on scan order.",
+              recommendedAction: "Check `if (collection.has(key))` before `.set(...)` and warn or fail explicitly on duplicate keys.",
+            },
+          });
+        }
       }
     }
 
-    // 10. Event listener attached inside reloadable handler (`rest.on` / `client.on` without `once`/cleanup inside async reload fn)
+    // 9. Event listener attached inside reloadable handler without observed cleanup
     for (const m of text.matchAll(/\basync\s+function\s+\w*(?:load|reload)\w*[\s\S]{1,1500}?\b(?:rest|client|emitter)\.on\s*\(/gi)) {
       const ln = lineOf(text, m.index + m[0].length - 10);
       record(`listener-accumulation-on-reload:${path}`, role, {

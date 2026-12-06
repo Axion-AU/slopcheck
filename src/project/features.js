@@ -9,6 +9,8 @@
  * assessment, and future SlopCheck Lite / Care capabilities.
  */
 
+import { safeJSONC } from "../analysis.js";
+
 const STOPLIST = new Set([
   // Generic JS/TS/Rust/Python/Go keywords & identifiers
   "const", "let", "var", "function", "return", "async", "await", "export", "import", "from",
@@ -40,7 +42,22 @@ const STOPLIST = new Set([
   "partials", "reply", "ephemeral", "deferreply", "editreply", "gateway", "webhook", "prefix",
 ]);
 
-const GENERIC_ROUTES = new Set(["/", "/health", "/healthz", "/ready", "/ping", "/metrics", "/login", "/logout", "/favicon.ico"]);
+const GENERIC_ROUTES = new Set([
+  "/", "/health", "/healthz", "/ready", "/ping", "/metrics", "/login", "/logout", "/favicon.ico",
+  "/api/health", "/api/status", "/api/users", "/api/items", "/api/config", "/auth/login", "/auth/logout",
+]);
+
+const GENERIC_MODEL_NAMES = new Set([
+  "user", "config", "options", "option", "response", "request", "error", "result",
+  "item", "entry", "state", "context", "metadata", "settings", "session", "token", "props",
+]);
+
+const GENERIC_MANIFEST_KEYS = new Set([
+  "name", "version", "description", "author", "license", "licence", "main", "module",
+  "scripts", "type", "private", "homepage", "repository", "keywords", "files", "path",
+]);
+
+const GENERIC_ALIAS_EXPORTS = new Set(["@/index", "@/utils", "@/types", "@/config", "@/constants", "@/helpers", "~/index", "~/utils", "~/types"]);
 
 const GENERIC_ENV_VARS = new Set([
   "PORT", "HOST", "NODE_ENV", "PATH", "HOME", "PWD", "DEBUG", "LOG_LEVEL", "TZ", "CI",
@@ -160,7 +177,7 @@ function extractModelsFromContent(path, text) {
       .filter((f) => !["primary", "foreign", "constraint", "unique", "index", "key"].includes(f));
     if (fields.length >= 2) models.push({ name: rawName, rawName: m[1], fields, path });
   }
-  return models;
+  return models.filter((mod) => !GENERIC_MODEL_NAMES.has(mod.name));
 }
 
 function lineOf(text, index) {
@@ -184,9 +201,11 @@ export function extractRepoFeatures(repo) {
   const serviceRefs = new Set();
   const packageNames = [];
   const externalDeps = new Map();
+  const localInternalDeps = new Set();
   const declaredInternalDeps = new Set();
   const authMechanisms = new Set();
   const corsWildcardLocations = [];
+  const corsCredentialedWildcardLocations = [];
   const dbTablesWritten = new Set();
   const aliasMappings = [];
   const aliasImports = new Set();
@@ -194,14 +213,10 @@ export function extractRepoFeatures(repo) {
   const manifestsProvided = [];
   const manifestsConsumed = [];
 
-  // 0. Parse tsconfig paths aliases (extension host <-> plugin stub contract)
+  // 0. Parse tsconfig paths aliases safely (JSONC without corrupting `"@/*": ["src/*"]`)
   const tsconfigRaw = files["tsconfig.json"];
   if (tsconfigRaw) {
-    const cleanJsonc = tsconfigRaw
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/^\s*\/\/.*$/gm, "")
-      .replace(/,(\s*[}\]])/g, "$1");
-    const tsc = safeJson(cleanJsonc);
+    const tsc = safeJSONC(tsconfigRaw);
     const pathsMap = tsc?.compilerOptions?.paths;
     if (pathsMap && typeof pathsMap === "object") {
       for (const [pattern, targets] of Object.entries(pathsMap)) {
@@ -221,8 +236,9 @@ export function extractRepoFeatures(repo) {
     if (mapping.isStubDir) continue;
     for (const p of paths) {
       if (p.startsWith(mapping.dir)) {
-        const rel = p.slice(mapping.dir.length).replace(/\.(?:[cm]?[jt]sx?|d\.ts)$/i, "");
-        if (rel) aliasExports.add(`${mapping.prefix}${rel}`);
+        const rel = p.slice(mapping.dir.length).replace(/\.(?:[cm]?[jt]sx?|d\.ts)$/i, "").replace(/\/index$/i, "");
+        const expPath = `${mapping.prefix}${rel}`;
+        if (rel && !GENERIC_ALIAS_EXPORTS.has(expPath.toLowerCase())) aliasExports.add(expPath);
       }
     }
   }
@@ -258,7 +274,10 @@ export function extractRepoFeatures(repo) {
         if (!pkg[field] || typeof pkg[field] !== "object") continue;
         for (const [dep, ver] of Object.entries(pkg[field])) {
           externalDeps.set(dep, String(ver));
-          if (/^(?:workspace:|file:|link:|git\+|github:)/i.test(String(ver)) || dep.startsWith("@")) {
+          if (/^(?:workspace:|file:|link:|git\+|github:)/i.test(String(ver))) {
+            localInternalDeps.add(dep.toLowerCase());
+            declaredInternalDeps.add(dep.toLowerCase());
+          } else if (dep.startsWith("@")) {
             declaredInternalDeps.add(dep.toLowerCase());
           }
         }
@@ -277,7 +296,10 @@ export function extractRepoFeatures(repo) {
       const dep = m[1];
       if (!["name", "version", "edition", "authors", "description", "license"].includes(dep)) {
         externalDeps.set(dep, m[2] || m[3] || "*");
-        if (m[3] && /(?:path|git)\s*=/.test(m[3])) declaredInternalDeps.add(dep.toLowerCase());
+        if (m[3] && /(?:path|git)\s*=/.test(m[3])) {
+          localInternalDeps.add(dep.toLowerCase());
+          declaredInternalDeps.add(dep.toLowerCase());
+        }
       }
     }
   }
@@ -309,20 +331,21 @@ export function extractRepoFeatures(repo) {
     // Aliased imports & manifest consumption cues
     if (/\.(?:[cm]?[jt]sx?|astro|vue|svelte)$/i.test(path) && !/stub/i.test(path)) {
       for (const m of text.matchAll(/\b(?:import|from|require)\s*(?:\(\s*)?['"`]([^'"`\n]+)['"`]/g)) {
-        const spec = m[1];
+        const spec = m[1].replace(/\.(?:[cm]?[jt]sx?)$/i, "").replace(/\/index$/i, "");
         for (const mapping of aliasMappings) {
-          if (spec.startsWith(mapping.prefix)) {
-            aliasImports.add(spec.replace(/\.(?:[cm]?[jt]sx?)$/i, ""));
+          if (spec.startsWith(mapping.prefix) && !GENERIC_ALIAS_EXPORTS.has(spec.toLowerCase())) {
+            aliasImports.add(spec);
           }
         }
       }
       for (const m of text.matchAll(/['"`]((?:info|plugin|manifest|module|extension|addon)\.json)['"`]/gi)) {
         const mf = m[1].toLowerCase();
         const keyRefs = new Set();
-        for (const km of text.matchAll(/\b[A-Za-z_][A-Za-z0-9_]*\.(modules|commands|events|version|name|path|description|requiredEnv|dockerService)\b/g)) {
-          keyRefs.add(km[1]);
+        for (const km of text.matchAll(/\b[A-Za-z_][A-Za-z0-9_]*\.([A-Za-z_][A-Za-z0-9_]{2,})\b/g)) {
+          const k = km[1];
+          if (!GENERIC_MANIFEST_KEYS.has(k.toLowerCase())) keyRefs.add(k);
         }
-        manifestsConsumed.push({ filename: mf, path, keyRefs: [...keyRefs] });
+        if (keyRefs.size > 0) manifestsConsumed.push({ filename: mf, path, keyRefs: [...keyRefs] });
       }
     }
 
@@ -431,7 +454,12 @@ export function extractRepoFeatures(repo) {
     if (/\bauthorization\b.*bearer|\bx-api-key\b/i.test(text)) authMechanisms.add("bearer-header");
     if (/\bcookie\b.*(?:session|jwt|auth)|credentials\s*:\s*["']include["']|httpOnly\s*:\s*true/i.test(text)) authMechanisms.add("cookie-session");
     for (const m of text.matchAll(/Access-Control-Allow-Origin['":\s]+\*/gi)) {
-      corsWildcardLocations.push(`${path}:${lineOf(text, m.index)}`);
+      const loc = `${path}:${lineOf(text, m.index)}`;
+      corsWildcardLocations.push(loc);
+      const win = text.slice(Math.max(0, m.index - 250), Math.min(text.length, m.index + 300));
+      if (/Access-Control-Allow-Credentials['":\s]+true|credentials\s*:\s*true/i.test(win)) {
+        corsCredentialedWildcardLocations.push(loc);
+      }
     }
 
     // Shared DB table writes
@@ -456,9 +484,11 @@ export function extractRepoFeatures(repo) {
     customEnvLocations,
     serviceRefs,
     externalDeps,
+    localInternalDeps,
     declaredInternalDeps,
     authMechanisms: [...authMechanisms],
     corsWildcardLocations,
+    corsCredentialedWildcardLocations,
     dbTablesWritten: [...dbTablesWritten],
     aliasImports: [...aliasImports],
     aliasExports: [...aliasExports],

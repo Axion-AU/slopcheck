@@ -27,7 +27,7 @@ import { parseRepo } from "../src/analysis.js";
 import { detectArchiveRepositories, buildRepoTreeFromEntries } from "../src/ingestion/source.js";
 import { parseZipArchive } from "../src/ingestion/zip.js";
 import { getEntitlement } from "../src/products/entitlements.js";
-import { analyseProjectRelationships } from "../src/project/relationships.js";
+import { analyseProjectRelationships, evaluateCommercialEligibility } from "../src/project/relationships.js";
 import { consolidateMultiRepoAssessment, runCombinedSystemAnalysis } from "../src/project/system-analysis.js";
 import { fetchRepository, resolveRepositoryRevision, RepoError } from "../src/repo/tar.js";
 import { checkCapabilities } from "./capabilities.mjs";
@@ -218,10 +218,23 @@ export async function processSingleJob({
     }
 
     const clarifications = clarificationNote ? { [loadedRepos.map((r) => r.name).join("<->")]: clarificationNote } : {};
+    // Also populate canonical per-pair clarification keys if the buyer provided a single note
+    if (clarificationNote && loadedRepos.length >= 2) {
+      for (let i = 0; i < loadedRepos.length; i++) {
+        for (let j = i + 1; j < loadedRepos.length; j++) {
+          const pk = [loadedRepos[i].name, loadedRepos[j].name].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())).join("<->");
+          clarifications[pk] = clarificationNote;
+        }
+      }
+    }
     const relationships = analyseProjectRelationships(
       loadedRepos.map((r) => ({ id: r.id, name: r.name, paths: r.tree.paths, files: r.tree.files })),
       { clarifications }
     );
+    const eligibility = evaluateCommercialEligibility(relationships, { clarificationNote });
+    if (!eligibility.eligible) {
+      throw new RepoError(eligibility.code, eligibility.reason);
+    }
 
     const perRepoAssessments = [];
     for (const entry of loadedRepos) {
@@ -289,7 +302,7 @@ export async function processSingleJob({
     const code = error instanceof RepoError ? error.code : "runner_error";
     const retryable = !(
       error instanceof RepoError &&
-      ["lease_exhausted", "not_found", "forbidden", "too_large", "bad_repository", "corrupt_archive"].includes(error.code)
+      ["lease_exhausted", "not_found", "forbidden", "too_large", "bad_repository", "corrupt_archive", "unrelated_repositories", "clarification_required"].includes(error.code)
     );
 
     await fetchImpl(`${baseUrl}/internal/jobs/${encodeURIComponent(job.id)}/fail`, {

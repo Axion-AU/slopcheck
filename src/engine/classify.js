@@ -185,6 +185,8 @@ export function classifyFileRole(rawPath, text = "") {
   return "production";
 }
 
+const STRONG_COVERAGE_LANGUAGES = new Set(["TypeScript", "JavaScript", "Astro", "Python", "CSS"]);
+
 function detectLanguages(paths, fileRoles) {
   const langs = new Set();
   for (const p of paths) {
@@ -196,11 +198,26 @@ function detectLanguages(paths, fileRoles) {
     else if (/\.py$/i.test(p)) langs.add("Python");
     else if (/\.go$/i.test(p)) langs.add("Go");
     else if (/\.rs$/i.test(p)) langs.add("Rust");
+    else if (/\.c$|\.h$/i.test(p)) langs.add("C");
+    else if (/\.(?:cpp|cc|cxx|hpp|hh|hxx)$/i.test(p)) langs.add("C++");
+    else if (/\.cs$/i.test(p)) langs.add("C#");
+    else if (/\.java$/i.test(p)) langs.add("Java");
     else if (/\.rb$/i.test(p)) langs.add("Ruby");
     else if (/\.php$/i.test(p)) langs.add("PHP");
+    else if (/\.(?:sh|bash|zsh)$/i.test(p)) langs.add("Shell");
     else if (/\.(?:css|scss)$/i.test(p)) langs.add("CSS");
   }
   return [...langs].sort();
+}
+
+export function computeLanguageCoverage(languages = []) {
+  const strong = languages.filter((l) => STRONG_COVERAGE_LANGUAGES.has(l));
+  const partial = languages.filter((l) => !STRONG_COVERAGE_LANGUAGES.has(l));
+  const unsupportedNotice =
+    partial.length > 0
+      ? `Partial static coverage for ${partial.join(", ")}: SlopCheck currently provides deep AST/SAST checks for JavaScript/TypeScript, Python, and container/CI configs; ${partial.join(", ")} files receive regex, complexity, and structural heuristics only rather than full compiler taint/dataflow tracing.`
+      : null;
+  return { strong, partial, unsupportedNotice };
 }
 
 function detectFrameworks(pkg, paths, files) {
@@ -230,51 +247,174 @@ function detectFrameworks(pkg, paths, files) {
   return [...frameworks].sort();
 }
 
-function detectApplicationType({ pkg, paths, files, frameworks }) {
+const EXTENSION_MANIFEST_RE = /(?:^|\/)(?:info|plugin|manifest|module|extension|addon)\.json$/i;
+const EXTENSION_MANIFEST_KEYS = new Set(["modules", "commands", "events", "plugins", "hooks", "entrypoint", "capabilities", "permissions"]);
+
+export function detectCharacteristics({ pkg, paths, files, frameworks, languages, fileRoles, tsconfig }) {
+  const prodPaths = paths.filter((p) => {
+    const role = fileRoles[p] || "production";
+    return role === "production" || role === "framework-entrypoint";
+  });
+  const codePaths = prodPaths.filter((p) => /\.(?:[cm]?[jt]sx?|py|go|rs|c|cpp|h|hpp|cs|java|rb|php|astro|vue|svelte)$/i.test(p));
+  const codeEntries = codePaths.map((p) => [p, String(files[p] || "")]);
   const readme = String(files["README.md"] || files["readme.md"] || "");
   const pkgDesc = pkg && typeof pkg.description === "string" ? pkg.description : "";
   const signalText = `${readme}\n${pkgDesc}`.slice(0, 8000).toLowerCase();
-  const deps = { ...(pkg && pkg.dependencies), ...(pkg && pkg.devDependencies) };
 
-  const hasGovernanceSignals =
-    /\b(?:political party|ballot|quorum|referendum|membership verification|deliberation|constitution|amendment|rfc)\b/.test(signalText) ||
-    paths.some((p) => /(?:^|\/)(?:ballots?|proposals?|amendments?|branches)\b/i.test(p));
-
-  const hasCommerceSignals =
-    Boolean(deps.stripe || deps["@stripe/stripe-js"]) ||
-    /\b(?:pricing|checkout|subscription|payment link|a\$\d+|\$\d+\/mo)\b/.test(signalText) ||
-    paths.some((p) => /(?:^|\/)pricing\.md$/i.test(p));
-
-  if (hasGovernanceSignals && !hasCommerceSignals) return "civic-governance-app";
-  if (hasCommerceSignals) return "commercial-saas-web";
-
-  if (
-    deps["discord.js"] ||
-    deps["telegraf"] ||
-    deps["grammy"] ||
-    deps["@slack/bolt"] ||
-    /\bdiscord\s+bot(?:\s+platform)?\b/i.test(signalText)
-  ) {
-    if (
-      files["info.json"] &&
-      paths.some((p) => /host-stubs\//i.test(p)) &&
-      !paths.some((p) => /(?:^|\/)(?:index|bot|main)\.[jt]s$/i.test(p))
-    ) {
-      return "extension-plugin-repo";
+  const characteristics = [];
+  const addChar = (id, label, evidence) => {
+    if (!characteristics.some((c) => c.id === id)) {
+      characteristics.push({ id, label, evidence });
     }
-    return "modular-bot-platform";
+  };
+
+  // 1. Chat/bot client runtime usage (observed in source imports/instantiation, not package.json alone)
+  const botEvidence = codeEntries.find(([, text]) =>
+    /(?:from|require\()\s*['"](?:discord\.js|telegraf|grammy|@slack\/bolt|discord\.py)['"]|\b(?:new\s+(?:Discord\.)?Client\s*\(|GatewayIntentBits)\b/.test(text)
+  );
+  if (botEvidence) {
+    addChar("chat-bot-interface", "Chat / bot platform interface", `Observed bot client integration in ${botEvidence[0]}`);
+  }
+
+  // 2. Dynamic plugin / extension module host (filesystem enumeration + dynamic loading / module registry)
+  const loaderEvidence = codeEntries.find(([, text]) =>
+    /\b(?:readdir|readdirSync|glob)\b/.test(text) &&
+    (/\b(?:import\s*\(|require\s*\()/.test(text) || /\b(?:new\s+(?:Collection|Map)|load(?:Modules|Plugins|Extensions)|register(?:Command|Module|Plugin))\b/i.test(text))
+  );
+  if (loaderEvidence) {
+    addChar("dynamic-plugin-host", "Dynamic runtime module / plugin loader", `Observed runtime directory loading in ${loaderEvidence[0]}`);
+  }
+
+  // 3. Extension / plugin pack repository (observable extension manifest schema or stubbed host aliases without standalone entrypoint)
+  const hasStandaloneBotEntry = codePaths.some((p) => /(?:^|\/)(?:src\/)?(?:index|bot|main|server|app)\.[jt]s$/i.test(p) && /(?:Client|listen|createServer|GatewayIntentBits|app\.(?:get|post)|FastAPI)/.test(String(files[p] || "")));
+  const extManifest = prodPaths.find((p) => {
+    if (!EXTENSION_MANIFEST_RE.test(p)) return false;
+    const obj = safeJson(String(files[p] || ""));
+    return obj && typeof obj === "object" && Object.keys(obj).some((k) => EXTENSION_MANIFEST_KEYS.has(k.toLowerCase()));
+  });
+  const hasStubAliases = Object.values(tsconfig?.pathsAliases || {}).some((arr) =>
+    Array.isArray(arr) && arr.some((t) => /stub|host/i.test(String(t)))
+  );
+  if ((extManifest || hasStubAliases) && !hasStandaloneBotEntry && !loaderEvidence) {
+    addChar(
+      "extension-module-pack",
+      "Loadable extension / plugin pack",
+      extManifest ? `Observed extension descriptor manifest (${extManifest})` : "Observed host-stub tsconfig aliases without standalone server/bot entrypoint"
+    );
+  }
+
+  // 4. HTTP / API server handlers in source files
+  const apiEvidence = codeEntries.find(([p, text]) =>
+    fileRoles[p] === "framework-entrypoint" ||
+    /\b(?:express|Fastify|Hono)\s*\(|\bcreateServer\s*\(|\bapp\.(?:get|post|put|delete|use)\s*\(|@app\.(?:route|get|post)|FastAPI\s*\(|export\s+(?:default\s+)?\{[\s\S]{0,120}\basync\s+fetch\s*\(/.test(text)
+  );
+  if (apiEvidence) {
+    addChar("http-api-server", "HTTP API / server endpoints", `Observed HTTP server or route handler in ${apiEvidence[0]}`);
+  }
+
+  // 5. Web UI / frontend views
+  const webUiEvidence = prodPaths.find((p) =>
+    /\.(?:html?|astro|vue|svelte|tsx|jsx)$/i.test(p) ||
+    frameworks.some((f) => ["Astro", "Next.js", "SvelteKit", "Svelte", "React", "Vue", "Nuxt"].includes(f))
+  );
+  if (webUiEvidence) {
+    addChar(
+      "web-frontend",
+      "Web frontend / browser UI",
+      frameworks.length > 0 ? `Observed ${frameworks.join(", ")} frontend assets` : `Observed browser markup in ${webUiEvidence}`
+    );
+  }
+
+  // 6. Database persistence
+  const dbEvidence = codeEntries.find(([, text]) =>
+    /\b(?:better-sqlite3|sqlite3|prisma|drizzle|mongoose|sqlalchemy|psycopg2|pg\b|mysql2?)\b|\bCREATE\s+TABLE\b/i.test(text)
+  );
+  if (dbEvidence) {
+    addChar("database-persistence", "Database / persistent state layer", `Observed database driver or SQL schema in ${dbEvidence[0]}`);
+  }
+
+  // 7. Payment / checkout integration (observable checkout/payment API usage, not lone package.json dep)
+  const payEvidence = codeEntries.find(([p, text]) =>
+    /\b(?:checkout\.sessions|paymentIntents|payment_link|stripe\.refunds|stripeWebhook|createCheckoutSession)\b/i.test(text) ||
+    /(?:checkout|billing|payment|pricing)\.[^/]+$/i.test(p)
+  );
+  if (payEvidence || prodPaths.some((p) => /(?:^|\/)pricing\.md$/i.test(p))) {
+    addChar(
+      "payment-integration",
+      "Payment / checkout integration",
+      payEvidence ? `Observed payment flow logic in ${payEvidence[0]}` : "Observed billing/pricing configuration"
+    );
+  }
+
+  // 8. CLI entrypoint
+  const cliEvidence = codeEntries.find(([p, text]) =>
+    text.startsWith("#!") ||
+    /(?:^|\/)(?:cli\.[^/]+|__main__\.py)$/i.test(p) ||
+    /\b(?:argparse|click|typer|commander|yargs)\b|\bprocess\.argv\b|\binput\s*\(/.test(text)
+  );
+  if (Boolean(pkg?.bin) || cliEvidence) {
+    addChar(
+      "cli-entrypoint",
+      "Command-line interface (CLI)",
+      pkg?.bin ? "Declared bin entrypoint in package.json" : `Observed CLI argument/prompt handling in ${cliEvidence[0]}`
+    );
+  }
+
+  // 9. Containerised deployment
+  const dockerPath = paths.find((p) => /(?:^|\/)(?:Dockerfile(?:\.[^/]+)?|docker-compose(?:\.[^/]+)?\.ya?ml)$/i.test(p));
+  if (dockerPath) {
+    addChar("containerised-deployment", "Containerised runtime configuration", `Observed container definition (${dockerPath})`);
+  }
+
+  // 10. Reusable library candidate
+  if (
+    ((pkg && (pkg.exports || (pkg.main && !pkg.private))) || (files["pyproject.toml"] && /\b(?:library|toolkit|framework) for\b/.test(signalText))) &&
+    !botEvidence &&
+    !apiEvidence &&
+    !webUiEvidence
+  ) {
+    addChar("reusable-library", "Reusable package / library interface", "Exports package interface without standalone server/UI entrypoint");
+  }
+
+  return characteristics;
+}
+
+function detectApplicationType({ pkg, paths, files, frameworks, characteristics }) {
+  const readme = String(files["README.md"] || files["readme.md"] || "");
+  const pkgDesc = pkg && typeof pkg.description === "string" ? pkg.description : "";
+  const signalText = `${readme}\n${pkgDesc}`.slice(0, 8000).toLowerCase();
+  const hasChar = (id) => characteristics.some((c) => c.id === id);
+
+  // Only treat as modular-bot-platform when BOTH bot interface AND observable dynamic loading exist.
+  if (hasChar("extension-module-pack")) return "extension-plugin-repo";
+  if (hasChar("chat-bot-interface")) {
+    return hasChar("dynamic-plugin-host") ? "modular-bot-platform" : "chat-bot-service";
+  }
+
+  const hasGovernanceRoutesOrCode = paths.some((p) => /(?:^|\/)src\/.*(?:ballot|proposal|quorum|referendum|amendment|rbac|member)/i.test(p));
+  const hasGovernanceSignals =
+    hasGovernanceRoutesOrCode &&
+    /\b(?:political party|ballot|quorum|referendum|membership verification|deliberation|constitution|amendment)\b/.test(signalText);
+
+  if (hasGovernanceSignals && !hasChar("payment-integration")) return "civic-governance-app";
+  if (hasChar("payment-integration") && (hasChar("web-frontend") || hasChar("http-api-server"))) {
+    return "commercial-saas-web";
   }
 
   const hasWebMarkup =
     frameworks.some((f) => ["Astro", "Next.js", "SvelteKit", "Svelte", "React", "Vue", "Nuxt"].includes(f)) ||
     paths.some((p) => /(?:^|\/)(?:public|app|pages|src\/pages)\/.*\.html?$/i.test(p));
-
   if (hasWebMarkup) return "web-app";
 
   if (
+    hasChar("http-api-server") ||
     frameworks.some((f) => ["FastAPI", "Django", "Flask", "Express", "Fastify", "Hono", "Cloudflare Workers"].includes(f))
   ) {
     return "api-service";
+  }
+
+  if (hasChar("cli-entrypoint") && /\b(?:terminal|command[- ]line|cli\b)\b/.test(signalText)) {
+    return "cli-application";
   }
 
   if (files["pyproject.toml"] && /\b(?:package|library|toolkit|framework) for (?:creating|building|writing|making|developing)\b/.test(signalText)) {
@@ -282,18 +422,18 @@ function detectApplicationType({ pkg, paths, files, frameworks }) {
   }
 
   const looksCli =
-    /\b(?:terminal application|command[- ]line|cli\b|sqlite3?|argparse|click|typer)\b/.test(signalText) ||
+    hasChar("cli-entrypoint") ||
     paths.some((p) => /(?:^|\/)(?:main\.py|cli\.py|run\.(?:sh|bat)|__main__\.py)$/i.test(p));
   if (looksCli) return "cli-application";
 
-  if (pkg && (pkg.exports || pkg.bin || (pkg.main && !pkg.private))) {
+  if (hasChar("reusable-library")) {
     return "developer-library-cli";
   }
 
   return "web-app";
 }
 
-function detectInterfacePurpose({ applicationType, paths, files, frameworks }) {
+function detectInterfacePurpose({ applicationType, paths, files, frameworks, characteristics = [] }) {
   const prodPaths = paths.filter((p) => !/node_modules|dist|build|\.next|fixtures?|__tests__/i.test(p));
   const pathHay = prodPaths.join("\n").toLowerCase();
   const textSample = prodPaths
@@ -302,6 +442,7 @@ function detectInterfacePurpose({ applicationType, paths, files, frameworks }) {
     .map((p) => String(files[p] || "").slice(0, 600))
     .join("\n")
     .toLowerCase();
+  const hasHttpOrWeb = characteristics.some((c) => c.id === "http-api-server" || c.id === "web-frontend");
 
   if (applicationType === "cli-application" || applicationType === "developer-library-cli") {
     return "cli-or-library";
@@ -309,10 +450,8 @@ function detectInterfacePurpose({ applicationType, paths, files, frameworks }) {
   if (applicationType === "extension-plugin-repo") {
     return "extension-plugin";
   }
-  if (applicationType === "modular-bot-platform") {
-    return prodPaths.some((p) => /\.(?:html?|jsx|tsx|astro|vue|svelte)$/i.test(p) || /web\/setupServer/i.test(p))
-      ? "bot-platform-with-admin"
-      : "cli-or-library";
+  if (applicationType === "modular-bot-platform" || applicationType === "chat-bot-service") {
+    return hasHttpOrWeb ? "bot-platform-with-admin" : "cli-or-library";
   }
   if (applicationType === "api-service" && !prodPaths.some((p) => /\.(?:html?|jsx|tsx|astro|vue|svelte)$/i.test(p))) {
     return "api-only";
@@ -392,10 +531,12 @@ export function classifyRepository(tree) {
   }
 
   const languages = detectLanguages(paths, fileRoles);
+  const languageCoverage = computeLanguageCoverage(languages);
   const frameworks = detectFrameworks(pkg, paths, files);
   const packageManagers = detectPackageManagers(paths, files, fileRoles);
   const tsconfig = resolveTsConfig(files);
-  const applicationType = detectApplicationType({ pkg, paths, files, frameworks });
+  const characteristics = detectCharacteristics({ pkg, paths, files, frameworks, languages, fileRoles, tsconfig });
+  const applicationType = detectApplicationType({ pkg, paths, files, frameworks, characteristics });
   const readme = String(files["README.md"] || files["readme.md"] || "");
   const documentedFeatures = (readme.match(/^## What (?:it|this) does[ \t]*\r?\n([\s\S]*?)(?=^## |$(?![\s\S]))/im)?.[1] || "")
     .split("\n")
@@ -425,7 +566,7 @@ export function classifyRepository(tree) {
     hasWebUi ||
     paths.some((p) => fileRoles[p] === "production" && /(?:src\/pages\/|app\/.*page\.|pages\/|src\/routes\/.*?\+page\.|public\/.*\.html?$)/i.test(p)) ||
     applicationType === "cli-application";
-  const interfacePurpose = detectInterfacePurpose({ applicationType, paths, files, frameworks });
+  const interfacePurpose = detectInterfacePurpose({ applicationType, paths, files, frameworks, characteristics });
 
   const workspaces = Boolean(
     (pkg && pkg.workspaces) || paths.includes("pnpm-workspace.yaml") || paths.includes("pnpm-workspace.yml")
@@ -433,10 +574,12 @@ export function classifyRepository(tree) {
 
   return {
     languages,
+    languageCoverage,
     frameworks,
     packageManagers,
     workspaces,
     applicationType,
+    characteristics,
     interfacePurpose,
     documentedFeatures,
     tsconfig,

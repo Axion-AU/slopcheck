@@ -5,6 +5,7 @@ const APPLICATION_PURPOSE = {
   "cli-application": "People open this app from a command window to carry out tasks.",
   "developer-library-cli": "Other projects can use this software for common tasks.",
   "api-service": "This software receives requests and sends results to other apps.",
+  "chat-bot-service": "This bot listens for messages or slash commands and replies inside a chat platform.",
   "modular-bot-platform": "This bot platform runs commands, handles events, and loads extension modules at runtime.",
   "extension-plugin-repo": "This extension repository provides plugin commands and events loaded by a host bot platform.",
   "static-content-site": "People visit this site to find and read information.",
@@ -25,6 +26,19 @@ function cleanPlain(text) {
     });
 }
 
+const CHAR_SUMMARY_CLAUSE = {
+  "chat-bot-interface": "handles chat commands and events",
+  "dynamic-plugin-host": "loads external plugin modules at runtime",
+  "extension-module-pack": "provides pluggable extension modules for a host platform",
+  "http-api-server": "runs a web server or API endpoint",
+  "web-frontend": "serves browser screens",
+  "database-persistence": "stores data in a database",
+  "payment-integration": "takes payments or subscriptions",
+  "cli-entrypoint": "runs tasks from the command line",
+  "containerised-deployment": "packages the app in containers",
+  "reusable-library": "exports shared code for other projects",
+};
+
 function purposeOf(classification, productModel) {
   const features = classification?.documentedFeatures || [];
   if (classification?.applicationType === "civic-governance-app") {
@@ -38,6 +52,12 @@ function purposeOf(classification, productModel) {
       return `People can ${actions.slice(0, -1).join(", ")} and ${actions.at(-1)}.`;
     }
     return "This app helps a group take part in decisions and share their outcomes.";
+  }
+  const charClauses = Array.isArray(classification?.characteristics)
+    ? classification.characteristics.map((c) => CHAR_SUMMARY_CLAUSE[c.id]).filter(Boolean).slice(0, 4)
+    : [];
+  if (charClauses.length >= 2) {
+    return `This software ${charClauses.slice(0, -1).join(", ")}, and ${charClauses.at(-1)}.`;
   }
   if (productModel?.candidatePurpose?.summary) {
     return cleanPlain(productModel.candidatePurpose.summary);

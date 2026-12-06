@@ -1,12 +1,13 @@
 {
-  "generatedAt": "2026-12-06T11:40:28.675Z",
-  "mode": "smoke",
-  "engineVersion": "4.1.0",
+  "generatedAt": "2026-12-06T12:15:12.923Z",
+  "mode": "external",
+  "engineVersion": "4.2.0",
   "disclaimer": "Calibration dataset covering offline smoke fixtures and pinned public reference repositories. OWASP Benchmark and ASVS references measure deterministic detector behaviour and never imply OWASP endorsement or certification.",
-  "smokeMetrics": {
-    "durationMs": 22,
-    "heapUsedMb": 6.44,
-    "owaspCalibration": {
+  "syntheticPairedSmokeCheck": {
+    "notFullOwaspBenchmark": true,
+    "scope": "4 synthetic vulnerable/remediated JavaScript/TypeScript test pairs (CWE-78, CWE-798, CWE-22, CWE-79). Does NOT constitute full OWASP Benchmark calibration.",
+    "durationMs": 473,
+    "metrics": {
       "tp": 4,
       "fp": 0,
       "fn": 0,
@@ -18,8 +19,31 @@
       "youdenIndex": 1
     },
     "pairedRemediationsPassed": "4/4",
-    "classificationAccuracy": "3/3",
+    "localFixtureClassificationAccuracy": "3/3",
     "relationshipSanity": "2/2"
+  },
+  "externalEvaluation": {
+    "evaluated": true,
+    "repositories": [
+      {
+        "repository": "expressjs/express",
+        "revision": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+        "applicationType": "web-app",
+        "characteristics": [
+          "dynamic-plugin-host",
+          "http-api-server",
+          "web-frontend",
+          "cli-entrypoint"
+        ],
+        "filesAnalysed": 213,
+        "astConfirmedDefects": 0,
+        "astInferredRisks": 2
+      }
+    ],
+    "limitations": [
+      "Offline JS/TS AST evaluation without native OSV/Opengrep binaries in local smoke script.",
+      "C, C++, C#, Go, and Rust external corpus repositories (git/git, sqlite/sqlite, tokio-rs/tokio, jellyfin/jellyfin) remain release-tier partial coverage."
+    ]
   },
   "corpusSummary": {
     "totalCataloguedEntries": 14,
@@ -33,10 +57,34 @@
         "licence": "Research dataset"
       }
     ],
+    "strongCoverageLanguages": [
+      "TypeScript",
+      "JavaScript",
+      "Astro",
+      "Python",
+      "CSS"
+    ],
     "partialCoverageLanguages": [
       "C",
+      "C++",
       "C#",
-      "Rust (non-AST static rules)"
+      "Go",
+      "Rust",
+      "Java",
+      "Ruby",
+      "PHP",
+      "Shell"
+    ],
+    "supportedCwes": [
+      "CWE-22",
+      "CWE-78",
+      "CWE-79",
+      "CWE-798",
+      "CWE-1395"
+    ],
+    "exclusions": [
+      "Java OWASP BenchmarkJava requires Java taint analysis outside the current JS/TS + Python scanner scope.",
+      "Runtime exploitability, authentication bypass across deployed infrastructure, and native memory safety in C/C++ are not verified."
     ]
   }
 }

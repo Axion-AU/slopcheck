@@ -3,6 +3,7 @@
  * Supported providers:
  *   - "direct": Static zero-cookie sponsor cards served directly from SlopCheck
  *   - "house": Non-intrusive SlopCheck A$79 / sponsor-slot placement cards
+ *   - "perch": Privacy-first low-traffic developer network hook (skips when DNT/GPC set)
  *   - "ethicalads": Contextual cookieless EthicalAds unit (skips when DNT/GPC set)
  *   - "consent-gated": Requires explicit opt-in consent and no DNT/GPC before
  *     invoking any third-party script hook

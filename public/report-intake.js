@@ -90,13 +90,17 @@ function renderPrecheckResult(submission, relResult) {
     outputBox.append(list);
   }
 
+  const hasClarification = Boolean(clarifyInput?.value?.trim());
+  const needsClarification = relResult.ambiguousPairs.length > 0 && !hasClarification;
   if (clarifyWrap) {
-    clarifyWrap.hidden = relResult.ambiguousPairs.length === 0 && !clarifyInput?.value?.trim();
+    clarifyWrap.hidden = relResult.ambiguousPairs.length === 0 && !hasClarification;
   }
 
   const hasPrivateZips = submission.privateSource;
   if (prepareIntakeBtn) {
-    prepareIntakeBtn.hidden = !relResult.systemCoherent || (!hasPrivateZips && relResult.profiles.length <= 1);
+    const eligible = relResult.systemCoherent && !needsClarification;
+    prepareIntakeBtn.hidden = !eligible || (!hasPrivateZips && relResult.profiles.length <= 1);
+    prepareIntakeBtn.disabled = !eligible;
   }
 
   if (stripeCheckoutLink && stripeCheckoutLink.dataset.baseHref) {

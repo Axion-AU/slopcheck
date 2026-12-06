@@ -175,25 +175,45 @@ function buildResponsibilities(tree, profile) {
   const buckets = [];
   const repoPathsOnly = (p) => profile.fileRoles[p] !== "test" && profile.fileRoles[p] !== "fixture";
 
-  // Dedicated subsystem detection for modular bot / plugin / runtime architectures before falling back to generic UI/API/Data buckets
-  const handlerFiles = paths.filter((p) => repoPathsOnly(p) && /(?:^|\/)(?:src\/)?(?:handler|events|commands|structures\/Bot)[^/]*(?:\/|$)/i.test(p));
-  const extMgrFiles = paths.filter((p) => repoPathsOnly(p) && /(?:RepositoryManager|RuntimeModuleManager|info\.json$|host-stubs\/)/i.test(p));
-  const setupWebFiles = paths.filter((p) => repoPathsOnly(p) && /(?:^|\/)(?:src\/)?web\/(?:server|setup)/i.test(p));
+  // Subsystem detection built from composable characteristics & generic structural roles
+  const hasChar = (id) => Array.isArray(profile?.characteristics) && profile.characteristics.some((c) => c.id === id);
+  const handlerFiles = paths.filter((p) => repoPathsOnly(p) && /(?:^|\/)(?:src\/)?(?:handlers?|events|commands|listeners|bot)[^/]*(?:\/|$)/i.test(p));
+  const extLoaderFiles = paths.filter((p) => {
+    if (!repoPathsOnly(p)) return false;
+    if (/(?:^|\/)(?:info|plugin|manifest|module|extension|addon)\.json$/i.test(p)) return true;
+    const text = String(tree?.files?.[p] || "");
+    return /\b(?:readdir|readdirSync)\b/.test(text) && /\b(?:import\s*\(|require\s*\()/.test(text);
+  });
+  const serverApiFiles = paths.filter(
+    (p) =>
+      repoPathsOnly(p) &&
+      (profile.fileRoles[p] === "framework-entrypoint" || /(?:^|\/)(?:api|routes|controllers|server|web)\//i.test(p))
+  );
 
-  if (profile.applicationType === "modular-bot-platform" || profile.applicationType === "extension-plugin-repo" || extMgrFiles.length > 0) {
+  if (
+    hasChar("chat-bot-interface") ||
+    hasChar("dynamic-plugin-host") ||
+    hasChar("extension-module-pack") ||
+    profile.applicationType === "modular-bot-platform" ||
+    profile.applicationType === "chat-bot-service" ||
+    profile.applicationType === "extension-plugin-repo"
+  ) {
     const countLabel = (n, singular, plural = `${singular}s`) => `${n} ${n === 1 ? singular : plural}`;
-    if (handlerFiles.length > 0) {
-      buckets.push({ id: "bot-core", label: "Bot & Command Registry", detail: countLabel(handlerFiles.length, "handler module"), fileCount: handlerFiles.length });
+    if (handlerFiles.length > 0 || hasChar("chat-bot-interface")) {
+      const cnt = Math.max(1, handlerFiles.length);
+      buckets.push({ id: "bot-core", label: "Bot & Command Interface", detail: countLabel(cnt, "handler module"), fileCount: cnt });
     }
-    if (extMgrFiles.length > 0) {
-      buckets.push({ id: "extensions", label: "Extensions & Repo Loader", detail: countLabel(extMgrFiles.length, "module loader file"), fileCount: extMgrFiles.length });
+    if (extLoaderFiles.length > 0 || hasChar("dynamic-plugin-host") || hasChar("extension-module-pack")) {
+      const cnt = Math.max(1, extLoaderFiles.length);
+      buckets.push({ id: "extensions", label: "Module & Extension Layer", detail: countLabel(cnt, "module/manifest file"), fileCount: cnt });
     }
-    if (setupWebFiles.length > 0) {
-      buckets.push({ id: "web-admin", label: "Web Setup & API Control", detail: countLabel(setupWebFiles.length, "HTTP server file"), fileCount: setupWebFiles.length });
+    if (serverApiFiles.length > 0 || hasChar("http-api-server")) {
+      const cnt = Math.max(1, serverApiFiles.length);
+      buckets.push({ id: "web-admin", label: "HTTP Server & Routes", detail: countLabel(cnt, "server/route file"), fileCount: cnt });
     }
-    const dbFiles = paths.filter((p) => repoPathsOnly(p) && /(?:db|database|sqlite|mongoose|DatabaseManager)/i.test(p));
-    if (dbFiles.length > 0 || /sqlite|mongoose/i.test(Object.keys(allDeps).join(" "))) {
-      buckets.push({ id: "data", label: "State & Database", detail: countLabel(Math.max(1, dbFiles.length), "storage module"), fileCount: Math.max(1, dbFiles.length) });
+    const dbFiles = paths.filter((p) => repoPathsOnly(p) && /(?:db|database|sqlite|prisma|drizzle|mongoose|store|models?)/i.test(p));
+    if (dbFiles.length > 0 || hasChar("database-persistence") || /sqlite|prisma|drizzle|mongoose/i.test(Object.keys(allDeps).join(" "))) {
+      buckets.push({ id: "data", label: "State & Persistence", detail: countLabel(Math.max(1, dbFiles.length), "storage module"), fileCount: Math.max(1, dbFiles.length) });
     }
     const testFiles = paths.filter((p) => profile.fileRoles[p] === "test");
     if (testFiles.length > 0) {
@@ -204,6 +224,7 @@ function buildResponsibilities(tree, profile) {
     if (has("bot-core") && has("extensions")) edges.push(["bot-core", "extensions"]);
     if (has("web-admin") && has("extensions")) edges.push(["web-admin", "extensions"]);
     if (has("bot-core") && has("data")) edges.push(["bot-core", "data"]);
+    if (has("web-admin") && has("data")) edges.push(["web-admin", "data"]);
     if (has("extensions") && has("data")) edges.push(["extensions", "data"]);
     if (buckets.length >= 2) return { nodes: buckets.slice(0, 6), edges };
   }

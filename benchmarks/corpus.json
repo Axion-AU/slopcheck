@@ -59,7 +59,10 @@
       "id": "aometry-plus-extension-system",
       "category": "multi-repo-system",
       "sourceType": "github-multi",
-      "repositories": ["Aometry/Aometry@4fe2422c1b3c1b516dc37ada241421f5947cea4a", "Fusion-Party-Aus/aometry-repo"],
+      "repositories": [
+        "Aometry/Aometry@4fe2422c1b3c1b516dc37ada241421f5947cea4a",
+        "Fusion-Party-Aus/aometry-repo@f4fe2920e27d8f57ced191b9869b34ef10c1994b"
+      ],
       "expectedRelationship": "confirmed",
       "expectedSystemRules": ["system-cross-repo-dep-drift", "system-integration-env-gap"]
     },
@@ -68,8 +71,9 @@
       "category": "mature-oss",
       "sourceType": "github-reference",
       "repository": "expressjs/express",
+      "revision": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
       "licence": "MIT",
-      "releaseTierOnly": true,
+      "releaseTierOnly": false,
       "notes": "Mature Node HTTP library benchmark (verifies low false-positive rate on idiomatic CJS middleware)"
     },
     {

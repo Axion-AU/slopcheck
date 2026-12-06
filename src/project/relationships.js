@@ -71,11 +71,24 @@ function minHashSimilarity(sigA, sigB) {
   return eq / n;
 }
 
+const GENERIC_MANIFEST_CONTRACT_KEYS = new Set([
+  "name", "version", "description", "author", "license", "licence", "main", "scripts", "path",
+]);
+
+function compareNames(a, b) {
+  const ka = String(a || "").toLowerCase();
+  const kb = String(b || "").toLowerCase();
+  if (ka < kb) return -1;
+  if (ka > kb) return 1;
+  return String(a || "").localeCompare(String(b || ""));
+}
+
 function findStructuralEdges(a, b) {
   const structural = [];
-  let points = 0;
+  let integrationPoints = 0;
+  let reusableDepPoints = 0;
 
-  // 1. Direct client API calls matching server routes in the peer
+  // 1. Direct client API calls matching non-generic server routes in the peer
   const matchedRoutes = [];
   const checkCallAgainstServer = (caller, server) => {
     const serverPaths = new Set(server.serverRoutes.map((r) => r.route));
@@ -90,14 +103,14 @@ function findStructuralEdges(a, b) {
   if (matchedRoutes.length > 0) {
     const uniqueRoutes = [...new Set(matchedRoutes)];
     structural.push({ kind: "api_contract", detail: uniqueRoutes.slice(0, 4).join("; ") });
-    points += Math.min(0.65, 0.35 + uniqueRoutes.length * 0.12);
+    integrationPoints += Math.min(0.65, 0.35 + uniqueRoutes.length * 0.12);
   }
 
   // 2. Shared non-generic data models with overlapping fields (>= 2 fields in common)
   const modelMatches = [];
   for (const ma of a.dataModels) {
     for (const mb of b.dataModels) {
-      if (ma.name === mb.name || ma.name.includes(mb.name) || mb.name.includes(ma.name)) {
+      if (ma.name === mb.name || (ma.name.length >= 6 && mb.name.length >= 6 && (ma.name.includes(mb.name) || mb.name.includes(ma.name)))) {
         const overlap = ma.fields.filter((f) => mb.fields.includes(f));
         if (overlap.length >= 2) {
           modelMatches.push(`Shared domain model "${ma.rawName}" / "${mb.rawName}" (${overlap.slice(0, 4).join(", ")})`);
@@ -108,7 +121,7 @@ function findStructuralEdges(a, b) {
   if (modelMatches.length > 0) {
     const uniqueModels = [...new Set(modelMatches)];
     structural.push({ kind: "shared_data_model", detail: uniqueModels.slice(0, 3).join("; ") });
-    points += Math.min(0.55, 0.30 + uniqueModels.length * 0.12);
+    integrationPoints += Math.min(0.55, 0.28 + uniqueModels.length * 0.12);
   }
 
   // 3. Custom non-generic environment variables / bucket or service names
@@ -119,23 +132,32 @@ function findStructuralEdges(a, b) {
       kind: "shared_config",
       detail: `Shared custom config/service bindings: ${[...sharedEnv, ...sharedSvc].slice(0, 4).join(", ")}`,
     });
-    points += Math.min(0.45, 0.25 + (sharedEnv.length + sharedSvc.length) * 0.1);
+    integrationPoints += Math.min(0.45, 0.25 + (sharedEnv.length + sharedSvc.length) * 0.1);
   }
 
-  // 4. Direct internal package dependency (library -> consumer, distinguished from unrelated peer-consumers)
+  // 4. Direct workspace/local dependency vs published reusable library dependency
   const aPkgLower = new Set(a.packageNames.map((n) => n.toLowerCase()));
   const bPkgLower = new Set(b.packageNames.map((n) => n.toLowerCase()));
-  const bDependsOnA = [...aPkgLower].filter((n) => b.externalDeps.has(n) || b.declaredInternalDeps.has(n));
-  const aDependsOnB = [...bPkgLower].filter((n) => a.externalDeps.has(n) || a.declaredInternalDeps.has(n));
-  if (bDependsOnA.length > 0 || aDependsOnB.length > 0) {
+  const bLocalDepA = [...aPkgLower].filter((n) => b.localInternalDeps?.has(n));
+  const aLocalDepB = [...bPkgLower].filter((n) => a.localInternalDeps?.has(n));
+  const bReusableDepA = [...aPkgLower].filter((n) => !b.localInternalDeps?.has(n) && (b.externalDeps.has(n) || b.declaredInternalDeps.has(n)));
+  const aReusableDepB = [...bPkgLower].filter((n) => !a.localInternalDeps?.has(n) && (a.externalDeps.has(n) || a.declaredInternalDeps.has(n)));
+
+  if (bLocalDepA.length > 0 || aLocalDepB.length > 0) {
     structural.push({
-      kind: "internal_dependency",
-      detail: `Direct package dependency (${[...bDependsOnA, ...aDependsOnB].join(", ")})`,
+      kind: "local_workspace_dependency",
+      detail: `Direct workspace/local dependency (${[...bLocalDepA, ...aLocalDepB].join(", ")})`,
     });
-    points += 0.45;
+    integrationPoints += 0.48;
+  } else if (bReusableDepA.length > 0 || aReusableDepB.length > 0) {
+    structural.push({
+      kind: "reusable_package_dependency",
+      detail: `Declared dependency on reusable package (${[...bReusableDepA, ...aReusableDepB].join(", ")}) without other integration links`,
+    });
+    reusableDepPoints += 0.20;
   }
 
-  // 5. Extension <-> Host aliased stub/runtime module contract (e.g. plugin imports `@/builders/EventBuilder` exposed by host `@/*`)
+  // 5. Extension <-> Host aliased stub/runtime module contract (excluding generic `@/utils`, `@/types`, etc.)
   const aExp = new Set(a.aliasExports || []);
   const bExp = new Set(b.aliasExports || []);
   const matchedAliasImports = [];
@@ -151,23 +173,37 @@ function findStructuralEdges(a, b) {
       kind: "host_stub_contract",
       detail: `Extension host-module contract (${uniqMatches.length} matched alias exports: ${uniqMatches.slice(0, 3).join("; ")})`,
     });
-    points += Math.min(0.7, 0.45 + uniqMatches.length * 0.08);
+    integrationPoints += Math.min(0.7, 0.45 + uniqMatches.length * 0.08);
   }
 
-  // 6. Manifest contract matching (`info.json` / `plugin.json` schema provided by extension & consumed by host loader)
+  // 6. Domain-specific manifest contract matching (generic keys excluded, aggregated per manifest filename)
   const matchManifestContract = (provider, consumer) => {
     const hits = [];
+    const provByFile = new Map();
     for (const prov of provider.manifestsProvided || []) {
-      for (const cons of consumer.manifestsConsumed || []) {
-        if (prov.filename !== cons.filename) continue;
-        const provAllKeys = new Set([
-          ...prov.topKeys,
-          ...prov.nestedKeys.map((k) => k.split(".").pop()),
-        ]);
-        const sharedKeys = cons.keyRefs.filter((k) => provAllKeys.has(k));
-        if (sharedKeys.length >= 2) {
-          hits.push(`${provider.name}/${prov.path} matches ${consumer.name}/${cons.path} manifest contract (${sharedKeys.slice(0, 5).join(", ")})`);
-        }
+      const entry = provByFile.get(prov.filename) || { paths: [], keys: new Set() };
+      entry.paths.push(prov.path);
+      for (const k of prov.topKeys) entry.keys.add(k);
+      for (const nk of prov.nestedKeys) entry.keys.add(nk.split(".").pop());
+      provByFile.set(prov.filename, entry);
+    }
+    const consByFile = new Map();
+    for (const cons of consumer.manifestsConsumed || []) {
+      const entry = consByFile.get(cons.filename) || { paths: [], keys: new Set() };
+      entry.paths.push(cons.path);
+      for (const k of cons.keyRefs) entry.keys.add(k);
+      consByFile.set(cons.filename, entry);
+    }
+    for (const [filename, prov] of provByFile.entries()) {
+      const cons = consByFile.get(filename);
+      if (!cons) continue;
+      const sharedKeys = [...cons.keys].filter(
+        (k) => !GENERIC_MANIFEST_CONTRACT_KEYS.has(k.toLowerCase()) && prov.keys.has(k)
+      );
+      if (sharedKeys.length >= 2) {
+        hits.push(
+          `${provider.name}/${prov.paths[0]} matches ${consumer.name}/${cons.paths[0]} manifest contract (${sharedKeys.slice(0, 5).join(", ")})`
+        );
       }
     }
     return hits;
@@ -182,10 +218,12 @@ function findStructuralEdges(a, b) {
       kind: "manifest_contract",
       detail: uniqManifests.slice(0, 2).join("; "),
     });
-    points += Math.min(0.55, 0.38 + uniqManifests.length * 0.12);
+    integrationPoints += Math.min(0.55, 0.38 + uniqManifests.length * 0.12);
   }
 
-  return { structural, structuralScore: Math.min(1, points) };
+  const integrationScore = Math.min(1, integrationPoints);
+  const structuralScore = Math.min(1, integrationPoints + reusableDepPoints);
+  return { structural, structuralScore, integrationScore, reusableDepPoints };
 }
 
 /**
@@ -193,7 +231,10 @@ function findStructuralEdges(a, b) {
  * and cluster them into coherent software systems vs unrelated submissions.
  */
 export function analyseProjectRelationships(repositories = [], { clarifications = {} } = {}) {
-  const profiles = repositories.map((repo) => extractRepoFeatures(repo));
+  const orderedRepos = [...repositories].sort((x, y) =>
+    compareNames(x?.name || x?.id, y?.name || y?.id)
+  );
+  const profiles = orderedRepos.map((repo) => extractRepoFeatures(repo));
   if (profiles.length <= 1) {
     return {
       profiles,
@@ -219,23 +260,32 @@ export function analyseProjectRelationships(repositories = [], { clarifications 
       const minhash = Number(minHashSimilarity(a.minHash, b.minHash).toFixed(3));
       const statisticalScore = Number((0.55 * cosine + 0.35 * idJaccard + 0.1 * minhash).toFixed(3));
 
-      const { structural, structuralScore } = findStructuralEdges(a, b);
+      const { structural, structuralScore, integrationScore, reusableDepPoints } = findStructuralEdges(a, b);
+      const integrationKinds = structural.filter((s) => s.kind !== "reusable_package_dependency");
+      const hasReusableDepOnly = integrationKinds.length === 0 && reusableDepPoints > 0;
       const combinedScore = Number(Math.min(1, 0.42 * statisticalScore + 0.68 * structuralScore).toFixed(3));
 
-      const pairKey = [a.name, b.name].sort().join("<->");
-      const userClarification = clarifications[pairKey] || clarifications[a.name] || clarifications[b.name] || null;
+      const pairKey = [a.name, b.name].sort(compareNames).join("<->");
+      const userClarification =
+        clarifications[pairKey] ||
+        clarifications[`${a.name}<->${b.name}`] ||
+        clarifications[`${b.name}<->${a.name}`] ||
+        clarifications["*"] ||
+        null;
 
-      // Classification rules calibrated against cross-stack, same-stack, shared-lib, and unrelated benchmarks:
-      // 1. Structural evidence >= 0.45 OR (structural >= 0.25 and statistical >= 0.22) => confirmed
-      // 2. Structural >= 0.22 OR combinedScore >= 0.30 OR user-clarified ambiguous => probable
-      // 3. Moderate statistical domain overlap without concrete structural proof (combined >= 0.14) => ambiguous
-      // 4. Otherwise => unrelated
+      // Calibration rules:
+      // - Statistical similarity NEVER independently confirms system membership (max AMBIGUOUS).
+      // - A single published/reusable dependency without workspace linking or shared contracts stays AMBIGUOUS until clarified.
       let status = RELATIONSHIP_STATUS.UNRELATED;
-      if (structuralScore >= 0.45 || (structuralScore >= 0.25 && statisticalScore >= 0.22)) {
+      if (
+        integrationScore >= 0.48 ||
+        (integrationKinds.length >= 2 && integrationScore >= 0.35) ||
+        (integrationScore >= 0.30 && statisticalScore >= 0.25)
+      ) {
         status = RELATIONSHIP_STATUS.CONFIRMED;
-      } else if (structuralScore >= 0.22 || combinedScore >= 0.30) {
+      } else if (integrationScore >= 0.25) {
         status = RELATIONSHIP_STATUS.PROBABLE;
-      } else if (combinedScore >= 0.14 || statisticalScore >= 0.20) {
+      } else if (hasReusableDepOnly || integrationScore >= 0.15 || statisticalScore >= 0.22) {
         status = userClarification ? RELATIONSHIP_STATUS.PROBABLE : RELATIONSHIP_STATUS.AMBIGUOUS;
       }
 
@@ -243,7 +293,7 @@ export function analyseProjectRelationships(repositories = [], { clarifications 
       if (evidence.length === 0 && (status === RELATIONSHIP_STATUS.PROBABLE || status === RELATIONSHIP_STATUS.AMBIGUOUS)) {
         const sharedTop = a.topTerms.filter((t) => b.topTerms.includes(t)).slice(0, 5);
         if (sharedTop.length > 0) {
-          evidence.push(`Shared domain terminology (${sharedTop.join(", ")}) without verified cross-repo API or config links`);
+          evidence.push(`Shared domain terminology (${sharedTop.join(", ")}) without verified cross-repo integration contracts`);
         }
       }
       if (userClarification) {
@@ -258,43 +308,44 @@ export function analyseProjectRelationships(repositories = [], { clarifications 
         score: combinedScore,
         statistical: { cosine, identifierJaccard: idJaccard, minhash, score: statisticalScore },
         structuralScore,
+        integrationScore,
         structuralKinds: structural.map((s) => s.kind),
         evidence,
         clarificationPrompt:
           status === RELATIONSHIP_STATUS.AMBIGUOUS
-            ? `Explain how "${a.name}" and "${b.name}" interact in production (for example API calls, shared database, or shared workspace) if they belong to the same application.`
+            ? hasReusableDepOnly
+              ? `Explain whether "${a.name}" and "${b.name}" are co-developed modules of the same system rather than an independent third-party library.`
+              : `Explain how "${a.name}" and "${b.name}" interact in production (API calls, shared database, or runtime loading) if they belong to one system.`
             : null,
         userClarification,
       });
     }
   }
 
-  // Cluster construction: do NOT transitively glue two independent non-library apps solely because
-  // both consume a passive reusable utility library (isLibraryCandidate === true).
+  // Cluster construction: do NOT transitively merge two independent apps solely via a shared reusable library.
   const byName = new Map(profiles.map((p) => [p.name, p]));
   const parent = new Map(profiles.map((p) => [p.name, p.name]));
   const find = (x) => (parent.get(x) === x ? x : parent.set(x, find(parent.get(x))).get(x));
   const union = (x, y) => {
     const rx = find(x);
     const ry = find(y);
-    if (rx !== ry) parent.set(ry, rx);
+    if (rx !== ry) {
+      if (compareNames(rx, ry) <= 0) parent.set(ry, rx);
+      else parent.set(rx, ry);
+    }
   };
 
   for (const edge of edges) {
     if (edge.status !== RELATIONSHIP_STATUS.CONFIRMED && edge.status !== RELATIONSHIP_STATUS.PROBABLE) continue;
     const srcProfile = byName.get(edge.source);
     const dstProfile = byName.get(edge.target);
-    const onlyLibLink = edge.structuralKinds.length === 1 && edge.structuralKinds[0] === "internal_dependency";
-    // Shared reusable libraries stay attached to their first/direct context or flagged separately rather than
-    // silently merging two unrelated consumer apps into a single system cluster.
+    const onlyLibLink = edge.structuralKinds.length === 1 && edge.structuralKinds[0] === "reusable_package_dependency";
     if (onlyLibLink && (srcProfile?.isLibraryCandidate || dstProfile?.isLibraryCandidate)) {
       continue;
     }
     union(edge.source, edge.target);
   }
 
-  // Attach any library repository that has a direct consumer to the largest consumer cluster (for reporting clarity),
-  // while keeping independent consumer apps in distinct clusters!
   const clusterMap = new Map();
   for (const p of profiles) {
     const root = find(p.name);
@@ -302,17 +353,30 @@ export function analyseProjectRelationships(repositories = [], { clarifications 
     clusterMap.get(root).push(p.name);
   }
 
-  const clusters = [...clusterMap.values()].map((members, idx) => ({
-    id: `cluster-${idx + 1}`,
-    members,
-    coherence: members.length > 1 ? "connected" : "isolated",
-  }));
+  const clusters = [...clusterMap.values()]
+    .map((members) => members.sort(compareNames))
+    .sort((a, b) => compareNames(a[0], b[0]))
+    .map((members, idx) => ({
+      id: `cluster-${idx + 1}`,
+      members,
+      coherence: members.length > 1 ? "connected" : "isolated",
+    }));
 
-  const largestCluster = clusters.slice().sort((a, b) => b.members.length - a.members.length)[0];
-  const isolatedNonLib = clusters.filter((c) => c !== largestCluster && !byName.get(c.members[0])?.isLibraryCandidate);
+  const largestCluster = clusters.slice().sort((a, b) => b.members.length - a.members.length || compareNames(a.members[0], b.members[0]))[0];
+  const nonLibClusters = clusters.filter((c) => c !== largestCluster && !byName.get(c.members[0])?.isLibraryCandidate);
+  const completelyUnrelatedLibs = clusters.filter(
+    (c) =>
+      c !== largestCluster &&
+      c.members.length === 1 &&
+      byName.get(c.members[0])?.isLibraryCandidate &&
+      edges
+        .filter((e) => e.source === c.members[0] || e.target === c.members[0])
+        .every((e) => e.status === RELATIONSHIP_STATUS.UNRELATED)
+  );
+  const isolatedNonLib = [...nonLibClusters, ...completelyUnrelatedLibs];
   const unrelatedRepos = isolatedNonLib.flatMap((c) => c.members);
   const ambiguousPairs = edges.filter((e) => e.status === RELATIONSHIP_STATUS.AMBIGUOUS);
-  const systemCoherent = unrelatedRepos.length === 0 && clusters.filter((c) => !byName.get(c.members[0])?.isLibraryCandidate).length <= 1;
+  const systemCoherent = unrelatedRepos.length === 0 && nonLibClusters.length === 0;
 
   let summary;
   if (!systemCoherent) {
@@ -332,4 +396,33 @@ export function analyseProjectRelationships(repositories = [], { clarifications 
     systemCoherent,
     summary,
   };
+}
+
+/**
+ * Determine whether a submitted multi-repository relationship graph is commercially
+ * eligible for one paid SlopCheck assessment.
+ */
+export function evaluateCommercialEligibility(relationships, { clarificationNote = "" } = {}) {
+  if (!relationships || (relationships.profiles || []).length <= 1) {
+    return { eligible: true, code: "ok", reason: "Single repository assessment." };
+  }
+  if (!relationships.systemCoherent) {
+    return {
+      eligible: false,
+      code: "unrelated_repositories",
+      reason: relationships.summary || "Submitted repositories belong to disconnected software projects and cannot be assessed under one single-system checkout.",
+      unrelatedRepos: relationships.unrelatedRepos || [],
+      clusters: relationships.clusters || [],
+    };
+  }
+  const unresolvedAmbiguous = (relationships.ambiguousPairs || []).filter((p) => !p.userClarification);
+  if (unresolvedAmbiguous.length > 0 && !String(clarificationNote || "").trim()) {
+    return {
+      eligible: false,
+      code: "clarification_required",
+      reason: `Ambiguous relationship requires brief clarification before multi-repository assessment (${unresolvedAmbiguous.map((p) => p.pairKey).join(", ")}).`,
+      ambiguousPairs: unresolvedAmbiguous,
+    };
+  }
+  return { eligible: true, code: "ok", reason: relationships.summary };
 }

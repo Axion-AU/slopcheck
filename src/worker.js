@@ -12,6 +12,9 @@
  *   everything else                  Static site via ASSETS binding
  */
 
+import { analyseProjectRelationships, evaluateCommercialEligibility } from "./project/relationships.js";
+import { detectArchiveRepositories, buildRepoTreeFromEntries } from "./ingestion/source.js";
+import { parseZipArchive, ZipSecurityError } from "./ingestion/zip.js";
 import { createOrderStore } from "./orders/store.js";
 import { createFulfilment, resolveDeliveryWindow } from "./fulfilment.js";
 import { claimNextJob, heartbeatJob, pinJobRevision } from "./jobs/queue.js";
@@ -371,6 +374,53 @@ async function handleApiIntake(request, { store, now }) {
   }
   if (urls.length > 10) {
     return json({ error: "A single SlopCheck assessment supports up to 10 repository URLs." }, 400);
+  }
+
+  // Server-side ZIP validation & multi-repo commercial eligibility guard
+  if (archiveBytes) {
+    try {
+      const parsedZip = await parseZipArchive(archiveBytes, { maxCompressedBytes: MAX_INTAKE_BYTES });
+      const detected = detectArchiveRepositories(parsedZip, "uploaded-archive");
+      if (detected.groups.length > 1) {
+        const repoSummaries = detected.groups.map((grp) => {
+          const built = buildRepoTreeFromEntries({
+            name: grp.name,
+            paths: grp.paths,
+            entries: grp.entries,
+            limits: { maxFiles: 250, maxTotalBytes: 2 * 1024 * 1024 },
+          });
+          return { id: grp.id, name: grp.name, paths: built.paths, files: built.files };
+        });
+        const clarifications = {};
+        if (clarification) {
+          for (let i = 0; i < repoSummaries.length; i++) {
+            for (let j = i + 1; j < repoSummaries.length; j++) {
+              const pairKey = [repoSummaries[i].name, repoSummaries[j].name].sort().join("<->");
+              clarifications[pairKey] = clarification;
+            }
+          }
+        }
+        const rel = analyseProjectRelationships(repoSummaries, { clarifications });
+        const eligibility = evaluateCommercialEligibility(rel, { clarificationNote: clarification });
+        if (!eligibility.eligible) {
+          return json(
+            {
+              ok: false,
+              code: eligibility.code,
+              error: eligibility.reason,
+              clusters: eligibility.clusters || rel.clusters,
+              unrelatedRepos: eligibility.unrelatedRepos || rel.unrelatedRepos,
+            },
+            422
+          );
+        }
+      }
+    } catch (err) {
+      if (err instanceof ZipSecurityError || /zip|archive|deflate|traversal|symlink/i.test(err?.message || "")) {
+        return json({ ok: false, code: "invalid_zip", error: err.message }, 400);
+      }
+      return json({ ok: false, code: "invalid_zip", error: "Uploaded ZIP archive could not be parsed cleanly." }, 400);
+    }
   }
 
   const intakeId = crypto.randomUUID().replace(/-/g, "").slice(0, 20);

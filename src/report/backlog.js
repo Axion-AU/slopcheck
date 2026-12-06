@@ -174,6 +174,7 @@ export function buildBacklog({
         e.tool.name !== "trivy-config" &&
         e.tool.name !== "ruff" &&
         e.tool.name !== "deep-patterns" &&
+        e.tool.name !== "js-ts-semantic-ast" &&
         e.tool.name !== "system-analysis"
     );
     if (sastConfirmed.length > 0) {
@@ -205,6 +206,7 @@ export function buildBacklog({
         e.tool.name !== "gitleaks" &&
         e.tool.name !== "trivy-config" &&
         e.tool.name !== "deep-patterns" &&
+        e.tool.name !== "js-ts-semantic-ast" &&
         e.tool.name !== "system-analysis"
     );
     if (sastInvestigate.length > 0) {
@@ -633,7 +635,7 @@ export function buildBacklog({
 
     // Specific tickets for deep-patterns and cross-repository system-analysis findings (no generic fallback copy)
     const specialisedItems = allActionable.filter(
-      (e) => e.tool.name === "deep-patterns" || e.tool.name === "system-analysis"
+      (e) => e.tool.name === "deep-patterns" || e.tool.name === "js-ts-semantic-ast" || e.tool.name === "system-analysis"
     );
     const mutatingBuildItems = recommendedSimplifications.filter((e) => e.ruleId === "mutating-build-script");
     if (specialisedItems.length > 0 || mutatingBuildItems.length > 0) {
@@ -1025,13 +1027,19 @@ export function renderBacklogMarkdown(report) {
     lines.push(`- **Assessment profile:** ${report.assessmentProfile}`);
   }
   if (classification) {
+    const charLabels = Array.isArray(classification.characteristics) && classification.characteristics.length > 0
+      ? classification.characteristics.map((c) => c.label).join(", ")
+      : classification.applicationType;
     lines.push(
-      `- **Classification:** ${classification.applicationType} | Languages: ${classification.languages.join(", ") || "Mixed"} | Frameworks: ${classification.frameworks.join(", ") || "None detected"} | TypeScript strict: ${
+      `- **Classification:** ${classification.applicationType} | Characteristics: ${charLabels} | Languages: ${classification.languages.join(", ") || "Mixed"} | Frameworks: ${classification.frameworks.join(", ") || "None detected"} | TypeScript strict: ${
         classification.tsconfig && classification.tsconfig.present
           ? String(classification.tsconfig.effectiveStrict)
           : "N/A"
       }`
     );
+    if (classification.languageCoverage?.unsupportedNotice) {
+      lines.push(`- **Language coverage notice:** ${classification.languageCoverage.unsupportedNotice}`);
+    }
   }
   if (adjudicated) {
     lines.push(`- **Verdict:** ${adjudicated.verdictLabel}: ${adjudicated.verdictSummary}`);
