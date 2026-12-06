@@ -175,6 +175,7 @@ export function runDeepPatternsScanner({ tree, profile, commitSha = "default-bra
       if (/^(?:test|mock|example)/i.test(literal)) continue;
       const ln = lineOf(text, m.index);
       const guardRe = new RegExp(`\\bif\\s*\\([^)\\n;]{0,240}\\b(?:process\\.env|import\\.meta\\.env)\\.${envKey}\\b`);
+      const varAssignRe = new RegExp(`\\b(?:const|let|var)\\s+([A-Za-z_]\\w*)\\s*=\\s*([^;\\n]{1,300}\\b(?:process\\.env|import\\.meta\\.env)\\.${envKey}\\b[^;\\n]*)`, "g");
       let guard = null;
       for (const [gp, gsrc] of Object.entries(files)) {
         if (gp === path || !SOURCE_EXT_RE.test(gp) || typeof gsrc !== "string") continue;
@@ -183,6 +184,18 @@ export function runDeepPatternsScanner({ tree, profile, commitSha = "default-bra
         if (gm) {
           guard = { path: gp, line: lineOf(gsrc, gm.index) };
           break;
+        }
+        const flagNames = [];
+        for (const vm of gsrc.matchAll(varAssignRe)) {
+          if (!/(?:\|\||\?\?)\s*['"]/.test(vm[2])) flagNames.push(vm[1]);
+        }
+        if (flagNames.length > 0) {
+          const flagIfRe = new RegExp(`\\bif\\s*\\([^)\\n;]{0,200}\\b(?:${flagNames.join("|")})\\b`);
+          const fm = gsrc.match(flagIfRe);
+          if (fm) {
+            guard = { path: gp, line: lineOf(gsrc, fm.index) };
+            break;
+          }
         }
       }
       record(`hardcoded-fallback-credential:${path}:${ln}`, role, guard ? {

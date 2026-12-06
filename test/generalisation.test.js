@@ -417,6 +417,51 @@ test("credential reachability calibrates guarded fallback env literals to inferr
     assert.equal(cred.severity, "medium");
     assert.ok(cred.evidence.related?.some((r) => r.path === "src/index.ts"), "expected guard reference");
   }
+
+  const indirectGuardedTree = {
+    paths: ["package.json", "src/index.ts", "src/config.ts"],
+    files: {
+      "package.json": JSON.stringify({ name: "indirect-guarded-svc" }),
+      "src/index.ts": `
+        export function boot() {
+          const hasRequiredEnv = Boolean(process.env.BOT_TOKEN && process.env.API_KEY);
+          if (!hasRequiredEnv) return startSetupServer();
+          return startAdminServer();
+        }
+        function startAdminServer() {}
+        function startSetupServer() {}
+      `,
+      "src/config.ts": `export const CONFIG = { API_KEY: process.env.API_KEY || "generate-a-secure-key-now" };`,
+    },
+  };
+  const indProf = classifyRepository(indirectGuardedTree);
+  for (const out of [
+    runJsTsSemanticScanner({ tree: indirectGuardedTree, profile: indProf, commitSha: "deadbee" }),
+    runDeepPatternsScanner({ tree: indirectGuardedTree, profile: indProf, commitSha: "deadbee", manifestOnly: false }),
+  ]) {
+    const cred = out.evidence.find((e) => e.ruleId === "hardcoded-fallback-credential");
+    assert.ok(cred, "expected indirect guarded hardcoded-fallback-credential");
+    assert.equal(cred.classification, "inferred_risk");
+    assert.equal(cred.severity, "medium");
+    assert.ok(cred.evidence.related?.some((r) => r.path === "src/index.ts"), "expected indirect guard ref");
+  }
+});
+
+test("executive simplifications preserve distinct duplicate-implementation titles without duplicates", () => {
+  const overview = buildExecutiveOverview({
+    classification: { applicationType: "modular-bot-platform", characteristics: [{ id: "chat-bot-interface" }] },
+    adjudicated: { immediateActions: [], investigations: [], workingWell: [] },
+    backlog: {
+      tickets: [],
+      simplifications: [
+        { ruleId: "duplicate-implementation", area: "engineering", title: "calculateDynamicTimer has matching implementations", why: "Both copies behave the same." },
+        { ruleId: "duplicate-implementation", area: "engineering", title: "checkInstantResolution has matching implementations", why: "Both copies behave the same." },
+      ],
+    },
+  });
+  assert.equal(overview.simplifications.length, 2);
+  assert.equal(overview.simplifications[0].title, "calculateDynamicTimer has matching implementations");
+  assert.equal(overview.simplifications[1].title, "checkInstantResolution has matching implementations");
 });
 
 test("deduplication removes duplicate mutating-build-script tickets, non-web prompts omit sign-in/consent, and snapshot digests are valid 64-hex", async () => {

@@ -170,11 +170,11 @@ function plainSimplification(group) {
   if (
     group.ruleId === "duplicate-implementation" ||
     group.ruleId === "system-duplicated-business-logic" ||
-    /\b(?:duplicate|copies|copy|overlap)\b/i.test(title)
+    /\b(?:duplicate|copies|copy|overlap|matching implementations)\b/i.test(title)
   ) {
     return {
-      title: "Check whether two copies can share one set of rules",
-      why: "Updating just one copy can make two parts of the app behave differently.",
+      title: title ? cleanPlain(title) : "Check whether two copies can share one set of rules",
+      why: cleanPlain(group.why || "Updating just one copy can make two parts of the app behave differently."),
       keep: "Keep the copies separate if the two parts are meant to work differently.",
     };
   }
@@ -256,9 +256,17 @@ export function buildExecutiveOverview({ classification, adjudicated, backlog, p
     judgement,
     keep: [...new Set(keep)],
     first: plainAction(first),
-    simplifications: [...simps]
-      .sort((a, b) => Number(b.title === "Searches repeat the same field list") - Number(a.title === "Searches repeat the same field list"))
-      .map(plainSimplification),
+    simplifications: (() => {
+      const seenTitles = new Set();
+      return [...simps]
+        .sort((a, b) => Number(b.title === "Searches repeat the same field list") - Number(a.title === "Searches repeat the same field list"))
+        .map(plainSimplification)
+        .filter((s) => {
+          if (seenTitles.has(s.title)) return false;
+          seenTitles.add(s.title);
+          return true;
+        });
+    })(),
     highlights: buildAreaHighlights(backlog),
     startingPrompt,
   };

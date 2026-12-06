@@ -121,12 +121,32 @@ function findEnvStartupGuard(files, fileRoles, envKey, excludePath, guardCache) 
     const role = fileRoles[p] || "production";
     if (!isProductionRole(role)) continue;
     const otherSf = ts.createSourceFile(p, src, ts.ScriptTarget.Latest, true, scriptKindFor(p));
+    const envFlagVars = new Set();
+    const collectFlagVars = (n) => {
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && envRefRe.test(n.initializer.getText(otherSf))) {
+        const init = unwrapParens(n.initializer);
+        const isLiteralFallback =
+          ts.isBinaryExpression(init) &&
+          (init.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+            init.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) &&
+          isStringLiteralLike(init.right);
+        if (!isLiteralFallback) envFlagVars.add(n.name.text);
+      }
+      ts.forEachChild(n, collectFlagVars);
+    };
+    collectFlagVars(otherSf);
+    const varGuardRe = envFlagVars.size > 0
+      ? new RegExp(`\\b(?:${[...envFlagVars].map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`)
+      : null;
     const walkGuard = (n) => {
       if (found) return;
       const cond = ts.isIfStatement(n) ? n.expression : ts.isConditionalExpression(n) ? n.condition : null;
-      if (cond && envRefRe.test(cond.getText(otherSf))) {
-        found = { path: p, line: getLine(otherSf, cond) };
-        return;
+      if (cond) {
+        const condText = cond.getText(otherSf);
+        if (envRefRe.test(condText) || (varGuardRe && varGuardRe.test(condText))) {
+          found = { path: p, line: getLine(otherSf, cond) };
+          return;
+        }
       }
       ts.forEachChild(n, walkGuard);
     };
