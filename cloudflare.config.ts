@@ -3,7 +3,6 @@ import { defineConfig, defineWorker, bindings, triggers } from "cf/config";
 export default defineConfig(({ mode }) => {
   const sharedVars = {
     ANALYSIS_MODE: bindings.text("async"),
-    OPS_EMAIL: bindings.text("mail@finneh.xyz"),
   };
 
   if (mode === "sandbox") {
@@ -69,7 +68,7 @@ export default defineConfig(({ mode }) => {
         env: {
           ...sharedVars,
           REPORT_BUCKET: bindings.r2({ name: "slopcheck-reports" }),
-          PUBLIC_BASE_URL: bindings.text("https://slopcheck-hooks.finneh.workers.dev"),
+          PUBLIC_BASE_URL: bindings.text("https://slopcheck.axionventures.com.au"),
           DELIVERY_DELAY_MIN_MINUTES: bindings.text("30"),
           DELIVERY_DELAY_MAX_MINUTES: bindings.text("90"),
           CHECKOUT_LIVEMODE: bindings.text("true"),

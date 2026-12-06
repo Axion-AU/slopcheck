@@ -15,7 +15,7 @@ import { fetchRepository, extractTarGz, RepoError } from "./repo/tar.js";
 import { buildReport, serialiseAssessment } from "./report/report.js";
 import { renderReportPdf } from "./report/render.js";
 import { buildDownloadUrl, signDownload } from "./report/link.js";
-import { buildFailureEmail, buildOrderConfirmationEmail, buildReportEmail, sendEmail } from "./email/resend.js";
+import { buildFailureEmail, buildReportEmail, formatMoney, sendEmail } from "./email/resend.js";
 import { enqueueJob, completeJob, failJobAttempt, getJob, getJobRevision, ownsJobLease, deliveryKey } from "./jobs/queue.js";
 
 export const LINK_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -272,15 +272,15 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       fetchImpl,
     });
 
-    if (env.OPS_EMAIL) {
-      sendEmail({
-        apiKey: env.RESEND_API_KEY,
-        to: env.OPS_EMAIL,
-        subject: `Paid report delivered: ${report.meta.repository} (${order.id})`,
-        text: `Repository: ${report.meta.repository}\nFindings: ${prepared.summary.findings}\nTickets: ${prepared.summary.tickets}\nAmount: ${order.amount || "unknown"} ${order.currency || ""}\nBuyer: ${order.email}\nOrder: ${order.id}`,
-        fetchImpl,
-      }).catch((error) => logger.warn && logger.warn("ops copy failed", error.message));
-    }
+    logger.info && logger.info("report_delivered", {
+      event: "report_delivered",
+      orderId: order.id,
+      repository: report.meta.repository,
+      findings: prepared.summary.findings,
+      tickets: prepared.summary.tickets,
+      amountFormatted: formatMoney(order.amount, order.currency),
+      mode: "inline",
+    });
 
     return prepared.summary;
   }
@@ -345,16 +345,6 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
         fetchImpl,
       });
 
-      if (env.OPS_EMAIL) {
-        sendEmail({
-          apiKey: env.RESEND_API_KEY,
-          to: env.OPS_EMAIL,
-          subject: `Paid report delivered: ${rec.repository} (${orderId})`,
-          text: `Repository: ${rec.repository}\nFindings: ${rec.opsSummary?.findings ?? 0}\nTickets: ${rec.opsSummary?.tickets ?? 0}\nAmount: ${order.amount || "unknown"} ${order.currency || ""}\nBuyer: ${order.email}\nOrder: ${orderId}\nScheduled: ${rec.scheduledDeliveryAt}`,
-          fetchImpl,
-        }).catch((error) => logger.warn && logger.warn("ops copy failed", error.message));
-      }
-
       Object.assign(order, {
         status: "delivered",
         deliveredAt: now().toISOString(),
@@ -363,7 +353,16 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       });
       await store.saveOrder(order);
       await store.deleteStored(key);
-      logger.info && logger.info("scheduled delivery dispatched", { orderId, scheduledDeliveryAt: rec.scheduledDeliveryAt });
+      logger.info && logger.info("report_delivered", {
+        event: "report_delivered",
+        orderId,
+        repository: rec.repository,
+        findings: rec.opsSummary?.findings ?? 0,
+        tickets: rec.opsSummary?.tickets ?? 0,
+        amountFormatted: formatMoney(order.amount, order.currency),
+        scheduledDeliveryAt: rec.scheduledDeliveryAt,
+        mode: "scheduled",
+      });
       return { ok: true, status: "delivered", order };
     } catch (deliveryError) {
       const reason = deliveryError && deliveryError.message ? deliveryError.message : "delivery_failed";
@@ -442,10 +441,11 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
     if (order.email) {
       const message = buildFailureEmail({
         repository: order.repository || "your repository",
-        orderId: order.id,
         reason,
         refunded,
         refundNote: note,
+        amount: order.amount,
+        currency: order.currency,
       });
       try {
         await sendEmail({
@@ -463,6 +463,16 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
         logger.error && logger.error("failure email failed", { orderId: order.id, error: emailError.message });
       }
     }
+
+    logger.error && logger.error("order_failed", {
+      event: "order_failed",
+      orderId: order.id,
+      code,
+      refunded,
+      refundId: order.refundId,
+      amountFormatted: formatMoney(order.amount, order.currency),
+      failureEmailSent: Boolean(order.failureEmailSent),
+    });
 
     await store.saveOrder(order);
     return { ok: false, order, reason };
@@ -698,35 +708,16 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
         });
       }
       const job = await enqueueJob({ store, order, now });
-      if (!order.confirmationEmailSent && order.email && env.RESEND_API_KEY) {
-        const displayTarget = order.repositories?.length > 1
-          ? `${order.repositories.length} repositories (${order.repositories.join(", ")})`
-          : (order.repositories?.[0] || `Private system intake (${order.intakeId})`);
-        const confirmMsg = buildOrderConfirmationEmail({
-          repository: displayTarget,
-          orderId: order.id,
-          deliveryWindowLabel: order.deliveryWindow || "30 to 90 minutes",
-        });
-        try {
-          await sendEmail({
-            apiKey: env.RESEND_API_KEY,
-            idempotencyKey: `order-confirmation/${order.id}`,
-            to: order.email,
-            subject: confirmMsg.subject,
-            text: confirmMsg.text,
-            html: confirmMsg.html,
-            fetchImpl,
-          });
-          order.confirmationEmailSent = true;
-          order.confirmationEmailAt = now().toISOString();
-        } catch (confirmErr) {
-          order.confirmationEmailSent = false;
-          order.confirmationEmailError = confirmErr && confirmErr.message ? confirmErr.message : "confirmation_failed";
-          logger.warn && logger.warn("confirmation email failed", { orderId: order.id, error: order.confirmationEmailError });
-        }
-        await store.saveOrder(order);
-      }
-      logger.info && logger.info("job enqueued", { orderId: order.id, jobId: job.id, scheduledDeliveryAt: order.scheduledDeliveryAt });
+      logger.info && logger.info("order_queued", {
+        event: "order_queued",
+        orderId: order.id,
+        jobId: job.id,
+        repository: order.repository,
+        repositories: order.repositories,
+        amountFormatted: formatMoney(order.amount, order.currency),
+        scheduledDeliveryAt: order.scheduledDeliveryAt,
+        deliveryWindow: order.deliveryWindow,
+      });
       return { ok: true, queued: true, order, job };
     }
 

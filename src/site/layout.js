@@ -110,7 +110,7 @@ export function renderPage({
   mainHtml,
   scripts = [],
 }) {
-  const canonicalUrl = `${SITE_URL}${canonicalPath}`;
+  const canonicalUrl = canonicalPath ? `${SITE_URL}${canonicalPath}` : SITE_URL;
   const schemas = Array.isArray(jsonLd) ? jsonLd : [jsonLd];
   const jsonLdTags = schemas
     .filter(Boolean)

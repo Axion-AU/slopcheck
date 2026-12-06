@@ -24,7 +24,7 @@ export function renderTermsPage() {
 
     <h2>Delivery and refunds</h2>
     <p>
-      After payment is confirmed, you receive an immediate order confirmation email, the automated static assessment runs immediately, and your deliverables are emailed to your checkout address within 30 to 90 minutes. If submitted repositories or intake archives cannot be read, are invalid, or fail assessment, you receive an immediate explanation and automatic full refund of the paid amount. Otherwise, request a refund within 14 days if deliverables are missing or materially fail this specification.
+      Stripe sends your payment receipt right away, the automated static assessment runs immediately, and your deliverables are emailed to your checkout address within 30 to 90 minutes. If submitted repositories or intake archives cannot be read, are invalid, or fail assessment, you receive an explanation email and an automatic full refund of the paid amount (with refund confirmation sent by Stripe). Otherwise, request a refund within 14 days if deliverables are missing or materially fail this specification.
     </p>
 
     <h2>Your responsibilities</h2>
@@ -67,13 +67,13 @@ export function renderThanksPage() {
     <h1>Your order is confirmed</h1>
     <p class="lede">Thank you for ordering a Slopcheck assessment.</p>
     <p>
-      Your payment has been received, and your assessment is queued for processing. You'll typically receive your PDF report and actionable Markdown backlog by email within 30–90 minutes.
+      Stripe will send your payment receipt immediately, and your assessment is queued for processing now. You will receive one SlopCheck email containing your PDF report, Wave 1 to 3 Markdown backlog, and secure download links within 30 to 90 minutes.
     </p>
     <p>
-      If we're unable to access or assess your repository, we'll notify you and automatically issue a full refund.
+      If we are unable to access or assess your submission, we will send you an explanation by email and automatically issue a full refund via Stripe.
     </p>
     <p>
-      If your report hasn't arrived within two hours, please check your spam folder before contacting <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a> with your Stripe order reference.
+      If your report has not arrived within two hours, check your spam folder before contacting <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a> from your checkout email address.
     </p>
     <p class="cta-row">
       <a class="btn" href="/">Run another scan</a>
@@ -84,7 +84,7 @@ export function renderThanksPage() {
   return renderPage({
     title: "Your order is confirmed | Slopcheck",
     description:
-      "Your Slopcheck PDF report and Markdown backlog are queued and typically arrive by email within 30–90 minutes.",
+      "Your SlopCheck payment succeeded. Stripe sends your receipt immediately and your PDF report and Markdown backlog arrive within 30 to 90 minutes.",
     canonicalPath: null,
     activeNav: "/report/",
     robots: "noindex,follow",

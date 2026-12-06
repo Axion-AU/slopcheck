@@ -160,7 +160,7 @@ test("an unreadable repository emails the buyer, refunds, and stores no report",
   assert.match(String(refund.body), /payment_intent=pi_test_1/);
 
   const email = calls.find((call) => call.url.startsWith("https://api.resend.com/emails"));
-  assert.match(email.json.subject, /could not build/i);
+  assert.match(email.json.subject, /could not (?:complete|build)/i);
   assert.match(email.json.text, /refunded in full/i);
 
   assert.equal(

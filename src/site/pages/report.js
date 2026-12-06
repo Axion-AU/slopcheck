@@ -65,7 +65,7 @@ export function renderReportPage() {
 
       <section id="purchase" class="block wrap">
         <h2>SlopCheck A$79 Comprehensive Assessment</h2>
-        <p>One-off A$79.00 AUD (inc GST; Stripe promotion codes accepted at checkout). You receive an immediate confirmation email, the containerised assessment runs immediately on isolated infrastructure, and your consolidated PDF, Wave 1–3 Markdown backlog, and JSON evidence arrive within 30 to 90 minutes.</p>
+        <p>One-off A$79.00 AUD (inc GST; Stripe promotion codes accepted at checkout). Stripe sends your payment receipt immediately while the containerised assessment runs on isolated infrastructure, and one SlopCheck email with your consolidated PDF, Wave 1 to 3 Markdown backlog, and JSON evidence arrives within 30 to 90 minutes.</p>
         ${checkout}
         <p class="fine" style="margin-top:0.75rem;"><a href="/terms/">Terms of sale, privacy &amp; automatic refund policy</a></p>
       </section>

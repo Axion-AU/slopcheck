@@ -23,7 +23,7 @@ Maintained by: Axion Ventures (ABN 31 279 957 127), Melbourne, Australia
 - **What is included:**
   - Inference-free project relationship detection and cross-repository analysis (dependency drift, extension/host contract mismatches, API route/method mismatches, shared model drift, auth/CORS inconsistencies, and uneven CI test gates).
   - Isolated Docker scanners (Gitleaks, Opengrep, OSV-Scanner CVEs, TypeScript Compiler AST, Oxlint, dependency-cruiser, Lizard, Impeccable CLI, Vale, Trivy Config, and Ruff).
-  - Immediate order confirmation email, followed within 30 to 90 minutes by three deliverables (plus 7-day signed download links):
+  - Immediate Stripe payment receipt, followed within 30 to 90 minutes by one SlopCheck delivery email containing three deliverables (and 7-day signed download links):
     1. Consolidated plain-English PDF report with executive verdict, subsystem diagrams, and technical evidence.
     2. Wave 1 to 3 Markdown engineering backlog (`SLOP-01`, `SLOP-02`, ...) with `Blocked by` dependencies, exact repo:file:line links, verification steps, and coding-agent prompts.
     3. Structured JSON evidence bundle.

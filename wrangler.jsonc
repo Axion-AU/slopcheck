@@ -23,7 +23,6 @@
   "vars": {
     "ANALYSIS_MODE": "async",
     "PUBLIC_BASE_URL": "https://slopcheck.axionventures.com.au",
-    "OPS_EMAIL": "mail@finneh.xyz",
     "DELIVERY_DELAY_MIN_MINUTES": "30",
     "DELIVERY_DELAY_MAX_MINUTES": "90",
     "CHECKOUT_LIVEMODE": "true",

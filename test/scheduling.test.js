@@ -100,24 +100,20 @@ test("scheduled delivery persists across duplicate webhooks, releases worker imm
   const evPayload = JSON.stringify(checkoutEvent());
   const sig = await stripeHeader(evPayload, env.STRIPE_WEBHOOK_SECRET, ts);
 
-  // 1. Payment confirmed -> immediate order confirmation email & persisted scheduledDeliveryAt in [30m, 90m]
+  // 1. Payment confirmed -> 0 SlopCheck emails (Stripe sends receipt) & persisted scheduledDeliveryAt in [30m, 90m]
   const wh1 = await app(webhookRequest(evPayload, sig), env);
   assert.equal(wh1.status, 200);
   const order1 = JSON.parse(await (await bucket.get("orders/cs_test_1.json")).text());
   assert.equal(order1.status, "queued");
-  assert.equal(order1.confirmationEmailSent, true);
   assert.ok(order1.scheduledDeliveryAt);
   const schedMs = Date.parse(order1.scheduledDeliveryAt);
   assert.ok(schedMs >= now.getTime() + 30 * 60_000 && schedMs <= now.getTime() + 90 * 60_000);
-  const confirmCalls = calls.filter((c) => c.url === "https://api.resend.com/emails");
-  assert.equal(confirmCalls.length, 1);
-  assert.match(confirmCalls[0].json.subject, /Order confirmed/);
-  assert.match(confirmCalls[0].json.text, /30 to 90 minutes/);
+  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails").length, 0);
 
-  // 2. Duplicate Stripe webhook -> identical scheduledDeliveryAt, no extra confirmation email
+  // 2. Duplicate Stripe webhook -> identical scheduledDeliveryAt, still 0 emails
   const wh2 = await app(webhookRequest(evPayload, sig), env);
   assert.equal((await wh2.json()).duplicate, true);
-  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails").length, 1);
+  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails").length, 0);
 
   // 3. Runner executes assessment immediately -> stores validated PDF/MD/JSON & releases worker job
   const authHeaders = {
@@ -164,23 +160,24 @@ test("scheduled delivery persists across duplicate webhooks, releases worker imm
   const readyOrder = JSON.parse(await (await bucket.get("orders/cs_test_1.json")).text());
   assert.equal(readyOrder.status, "ready_for_delivery");
   assert.equal(readyOrder.scheduledDeliveryAt, order1.scheduledDeliveryAt, "scheduledDeliveryAt must never mutate");
-  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails").length, 1);
+  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails").length, 0);
 
   // 4. Cron trigger BEFORE scheduledDeliveryAt does NOT deliver
   now = new Date(schedMs - 60_000);
   const earlyTick = await cron({}, env);
   assert.equal(earlyTick.dispatched, 0);
   assert.equal(earlyTick.skipped, 1);
-  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails").length, 1);
+  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails").length, 0);
 
-  // 5. Cron trigger AT/AFTER scheduledDeliveryAt delivers PDF+MD email once & removes pending schedule item
+  // 5. Cron trigger AT/AFTER scheduledDeliveryAt delivers PDF+MD email once (no ops copy) & removes pending schedule item
   now = new Date(schedMs + 1_000);
-  const dueTick = await cron({}, env);
+  const dueTick = await cron({ ...env, OPS_EMAIL: "ops@example.com" }, { ...env, OPS_EMAIL: "ops@example.com" });
   assert.equal(dueTick.dispatched, 1);
   assert.equal(await bucket.get("scheduled-deliveries/cs_test_1.json"), null);
   const deliveredOrder = JSON.parse(await (await bucket.get("orders/cs_test_1.json")).text());
   assert.equal(deliveredOrder.status, "delivered");
   const allEmails = calls.filter((c) => c.url === "https://api.resend.com/emails");
+  assert.equal(allEmails.length, 1, "normal customer journey sends exactly 1 SlopCheck delivery email total");
   const buyerDelivery = allEmails.filter((c) => /Your SlopCheck assessment/.test(c.json.subject));
   assert.equal(buyerDelivery.length, 1);
   assert.equal(buyerDelivery[0].json.attachments.length, 2);
@@ -214,7 +211,7 @@ test("scheduled delivery recovers after transient Resend outage and sends immedi
   const badOrder = JSON.parse(await (await bucket.get("orders/cs_test_bad_1.json")).text());
   assert.equal(badOrder.status, "refunded");
   assert.ok(badFetch.calls.some((c) => c.url === "https://api.stripe.com/v1/refunds"));
-  assert.ok(badFetch.calls.some((c) => c.url === "https://api.resend.com/emails" && /could not build/i.test(c.json.subject)));
+  assert.ok(badFetch.calls.some((c) => c.url === "https://api.resend.com/emails" && /could not (?:complete|build)/i.test(c.json.subject)));
 
   // Transient Resend outage at delivery time -> keeps scheduled item pending, then recovers on next cron tick
   const okFetch = makeFetch();
