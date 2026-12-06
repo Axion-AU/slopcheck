@@ -11,6 +11,7 @@ import { lstatSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import ts from "typescript";
 
 import { classifyRepository } from "../classify.js";
 import { selectScanners } from "../profiles.js";
@@ -199,6 +200,7 @@ export async function runEngineAssessment({
       surfaces,
       testsSummary: { testFiles, sourceFiles, truncated: Boolean(tree && tree.truncated) },
       commitSha,
+      ts,
     });
 
     const evidenceIds = new Map();

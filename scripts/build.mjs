@@ -1,5 +1,6 @@
 import { mkdir, copyFile, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { build } from "esbuild";
 
 import { generateSampleReportHtml } from "./build-sample.mjs";
 import { SITE_URL } from "../src/site/layout.js";
@@ -13,6 +14,17 @@ import { renderGuidePages } from "../src/site/pages/guides.js";
 
 await mkdir("public", { recursive: true });
 await copyFile("src/analysis.js", "public/analysis.js");
+
+await build({
+  entryPoints: ["src/engine/browser-assessment.js"],
+  outfile: "public/assessment-engine.js",
+  bundle: true,
+  format: "esm",
+  platform: "browser",
+  target: ["es2020"],
+  legalComments: "none",
+  logLevel: "warning",
+});
 
 const appPath = "public/app.js";
 const app = await readFile(appPath, "utf8");
@@ -62,4 +74,4 @@ ${sitemapRoutes
 `;
 await writeFile("public/sitemap.xml", sitemapXml, "utf8");
 
-console.log(`built: ${pages.length} static pages, ${sample.out}, sitemap.xml, and public/analysis.js`);
+console.log(`built: ${pages.length} static pages, ${sample.out}, sitemap.xml, public/analysis.js, and public/assessment-engine.js`);

@@ -2,9 +2,10 @@
 
 const API_ROOT = 'https://api.github.com';
 const RAW_ROOT = 'https://raw.githubusercontent.com';
-const MAX_FILE_BYTES = 80 * 1024;
-const MAX_TOTAL_BYTES = 600 * 1024;
-const BATCH_SIZE = 4;
+export const MAX_FILE_BYTES = 80 * 1024;
+export const MAX_TOTAL_BYTES = 1.5 * 1024 * 1024;
+export const MAX_FILES = 120;
+export const BATCH_SIZE = 6;
 
 export class ScanError extends Error {
   constructor(title, detail) {
@@ -110,9 +111,10 @@ export async function sampleFiles(owner, repo, branch, chosen) {
   const files = {};
   let bytesRead = 0;
   let exceededBudget = false;
+  const prioritised = Array.isArray(chosen) ? chosen.slice(0, MAX_FILES) : [];
 
-  for (let index = 0; index < chosen.length; index += BATCH_SIZE) {
-    const batch = chosen.slice(index, index + BATCH_SIZE);
+  for (let index = 0; index < prioritised.length; index += BATCH_SIZE) {
+    const batch = prioritised.slice(index, index + BATCH_SIZE);
     const fetched = await Promise.all(batch.map((path) => fetchRawFile(owner, repo, branch, path)));
     for (const item of fetched) {
       if (!item) continue;
