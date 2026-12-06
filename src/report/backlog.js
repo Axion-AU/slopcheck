@@ -42,23 +42,38 @@ function effortSum(tickets) {
   );
 }
 
-function formatGitHubUrl(loc, repoName, ref = "HEAD") {
-  if (ref?.startsWith("snapshot-") || !repoName || repoName.startsWith("local/") || !repoName.includes("/")) return null;
+function formatGitHubUrl(loc, repoName, ref = "HEAD", projectRepositories = null) {
   const str = String(loc || "").trim();
   if (!str || str.startsWith("(")) return null;
   const m = str.match(/^([^:\s]+)(?::(\d+))?$/);
   if (!m) return null;
-  const cleanPath = m[1].replace(/^\/+/, "");
+  let targetRepo = repoName;
+  let targetRef = ref;
+  let cleanPath = m[1].replace(/^\/+/, "");
+  if (Array.isArray(projectRepositories) && projectRepositories.length > 0) {
+    const matched = projectRepositories.find((r) => cleanPath.startsWith(`${r.name}/`));
+    if (matched) {
+      if (matched.sourceKind === "zip" || !matched.name.includes("/")) return null;
+      targetRepo = matched.name;
+      targetRef = matched.commitSha || "HEAD";
+      cleanPath = cleanPath.slice(matched.name.length + 1);
+    } else if (repoName.startsWith("system/")) {
+      return null;
+    }
+  }
+  if (!targetRef || targetRef.startsWith("snapshot-") || targetRef.startsWith("zip-") || !targetRepo || targetRepo.startsWith("local/") || targetRepo.startsWith("system/") || !targetRepo.includes("/")) {
+    return null;
+  }
   const encodedPath = cleanPath.split("/").map(encodeURIComponent).join("/");
-  const cleanRef = !ref || ref === "default branch" || ref === "default-branch" ? "HEAD" : encodeURIComponent(ref);
-  return `https://github.com/${repoName}/blob/${cleanRef}/${encodedPath}${m[2] ? `#L${m[2]}` : ""}`;
+  const cleanRef = targetRef === "default branch" || targetRef === "default-branch" ? "HEAD" : encodeURIComponent(targetRef);
+  return `https://github.com/${targetRepo}/blob/${cleanRef}/${encodedPath}${m[2] ? `#L${m[2]}` : ""}`;
 }
 
-function makeTicket(draft, repoName, ref) {
+function makeTicket(draft, repoName, ref, projectRepositories = null) {
   const evidenceList = Array.isArray(draft.evidence) ? draft.evidence.slice(0, 8) : [];
   const locations = evidenceList.map((loc) => ({
     label: loc,
-    githubUrl: formatGitHubUrl(loc, repoName, ref),
+    githubUrl: formatGitHubUrl(loc, repoName, ref, projectRepositories),
   }));
   const issue = cleanDashes(draft.issue || draft.whatToChange || draft.title);
   const consequence = cleanDashes(draft.consequence || "Increases maintenance effort or introduces user-facing risk.");
@@ -962,11 +977,12 @@ export function buildBacklog({
     item.id = id;
   });
 
+  const projectRepos = assessment?.project?.repositories || null;
   const tickets = raw.map((item) => {
     const blockedBy = (item.blockedByKeys || [])
       .map((k) => keyToId.get(k))
       .filter((id) => id && id !== item.id);
-    return makeTicket({ ...item, blockedBy }, repoName, ref);
+    return makeTicket({ ...item, blockedBy }, repoName, ref, projectRepos);
   });
 
   const simplifications = raw

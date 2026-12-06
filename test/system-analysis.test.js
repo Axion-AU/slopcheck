@@ -175,7 +175,7 @@ test("combined system analysis produces consolidated PDF & backlog preserving re
   assert.equal(consolidated.triaged.inferredRisks.length, consolidatedReversed.triaged.inferredRisks.length);
 
   const report = buildReport({
-    repo: { owner: "org", repo: "system" },
+    repo: { owner: "system", repo: "2-repos" },
     tree: { paths: [...hostRepo.paths, ...pluginRepo.paths], files: hostRepo.files },
     orderId: "ord_sys_1",
     assessment: consolidated,
@@ -184,4 +184,7 @@ test("combined system analysis produces consolidated PDF & backlog preserving re
   const pdf = renderReportPdf(report);
   assert.equal(new TextDecoder("latin1").decode(pdf.subarray(0, 8)), "%PDF-1.4");
   assert.ok(report.backlogMarkdown.includes("org/plugin/tsconfig.json") || report.backlogMarkdown.includes("org/host/package.json"));
+  assert.ok(report.backlogMarkdown.includes("https://github.com/org/host/blob/"), "Expected resolved GitHub URL for org/host");
+  assert.ok(!report.backlogMarkdown.includes("https://github.com/system/"), "Multi-repo links must not use synthetic system/ URL");
+  assert.ok(!report.backlogMarkdown.includes("https://github.com/org/plugin/"), "ZIP repo source must not fabricate GitHub links");
 });
