@@ -1,0 +1,42 @@
+{
+  "generatedAt": "2026-12-06T11:40:28.675Z",
+  "mode": "smoke",
+  "engineVersion": "4.1.0",
+  "disclaimer": "Calibration dataset covering offline smoke fixtures and pinned public reference repositories. OWASP Benchmark and ASVS references measure deterministic detector behaviour and never imply OWASP endorsement or certification.",
+  "smokeMetrics": {
+    "durationMs": 22,
+    "heapUsedMb": 6.44,
+    "owaspCalibration": {
+      "tp": 4,
+      "fp": 0,
+      "fn": 0,
+      "tn": 4,
+      "tpr": 1,
+      "fpr": 0,
+      "precision": 1,
+      "recall": 1,
+      "youdenIndex": 1
+    },
+    "pairedRemediationsPassed": "4/4",
+    "classificationAccuracy": "3/3",
+    "relationshipSanity": "2/2"
+  },
+  "corpusSummary": {
+    "totalCataloguedEntries": 14,
+    "sourceDatasets": [
+      {
+        "id": "qualityclouds/state-of-ai-code-2026",
+        "licence": "CC-BY-4.0"
+      },
+      {
+        "id": "yueyueL/tech-debt-ai-coding",
+        "licence": "Research dataset"
+      }
+    ],
+    "partialCoverageLanguages": [
+      "C",
+      "C#",
+      "Rust (non-AST static rules)"
+    ]
+  }
+}

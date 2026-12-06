@@ -76,6 +76,16 @@ test("resolveDeliveryWindow defaults to 30-90 minutes uniform random and support
   assert.equal(short.minMs, 15_000);
   assert.equal(short.maxMs, 45_000);
   assert.equal(short.label, "15 to 45 seconds");
+
+  // Production livemode guard: sandbox seconds variables cannot leak into production
+  const liveGuarded = resolveDeliveryWindow({
+    CHECKOUT_LIVEMODE: "true",
+    DELIVERY_DELAY_MIN_SECONDS: "20",
+    DELIVERY_DELAY_MAX_SECONDS: "40",
+  });
+  assert.equal(liveGuarded.minMs, 30 * 60_000);
+  assert.equal(liveGuarded.maxMs, 90 * 60_000);
+  assert.equal(liveGuarded.label, "30 to 90 minutes");
 });
 
 test("scheduled delivery persists across duplicate webhooks, releases worker immediately, waits until scheduledDeliveryAt, and sends once", async () => {

@@ -2,33 +2,111 @@ import { renderPage, STRIPE_URL, CHECKOUT_ENABLED } from "../layout.js";
 
 export function renderReportPage() {
   const checkout = CHECKOUT_ENABLED
-    ? `<a class="btn" href="${STRIPE_URL}">Buy the assessment (A$79)</a>`
-    : "<p>Checkout is paused while we verify delivery.</p>";
+    ? `<a id="precheck-checkout-link" data-base-href="${STRIPE_URL}" class="btn" href="${STRIPE_URL}">Proceed to A$79 checkout (supports promo codes)</a>`
+    : `<p id="precheck-checkout-link">Checkout is paused while we verify delivery.</p>`;
+
   return renderPage({
-    title: "A$79 engineering assessment | SlopCheck",
-    description: "Find code you can simplify, see what needs attention, and give your engineer a backlog with source links.",
+    title: "SlopCheck A$79 system assessment and product tiers | SlopCheck",
+    description:
+      "Assess one repository or a connected multi-repository software system (GitHub URLs and/or private ZIPs) with containerised scanners and consolidated PDF + Markdown backlog.",
     canonicalPath: "/report/",
     activeNav: "/report/",
     mainHtml: `
       <section class="page-hero wrap">
-        <h1>Find what you can simplify in your codebase</h1>
-        <p class="lede">Get a plain-English assessment of a public GitHub repository covering engineering quality, interface design, copywriting, and product simplicity. See what works, what is unnecessary, and what to leave alone.</p>
-        <div class="cta-row"><a class="btn ghost" href="/sample-report/">See a sample</a></div>
+        <h1>One comprehensive assessment for your whole software system</h1>
+        <p class="lede">
+          Modern applications often span a frontend repo, backend API, extension plugins, or private ZIP archives. SlopCheck assesses single repositories and connected multi-repository systems together, delivering one consolidated PDF report and Wave 1–3 coding-agent backlog.
+        </p>
+        <div class="cta-row">
+          <a class="btn" href="#precheck">Check your repo(s) before checkout</a>
+          <a class="btn ghost" href="/sample-report/">Inspect sample PDF &amp; backlog</a>
+        </div>
       </section>
-      <section class="block wrap">
-        <h2>What you receive</h2>
-        <ul>
-          <li>A PDF with the main findings, what to do first, and what to keep.</li>
-          <li>A Markdown backlog with source links, suggested changes and ways to verify them.</li>
-          <li>A JSON file with the evidence, source revision and coverage.</li>
-        </ul>
-        <p>The review records the commit it read. It reads up to 1,500 text files and 8 MB of text and explains what it left out. It looks for supported source patterns and checks configuration. It does not run your application.</p>
+
+      <section id="precheck" class="block wrap">
+        <h2>Multi-repository &amp; private ZIP pre-check</h2>
+        <p class="section-lede">
+          Paste one or more public GitHub repository URLs and/or attach a local ZIP archive to confirm your repositories form one coherent software system before paying. Analysis of relationships runs locally in your browser first.
+        </p>
+        <form id="precheck-form" class="precheck-box" novalidate>
+          <div class="precheck-grid">
+            <div>
+              <label for="precheck-urls"><strong>Public GitHub repositories</strong> (one URL per line or comma-separated, optional if uploading a ZIP)</label>
+              <textarea id="precheck-urls" rows="3" placeholder="https://github.com/org/frontend-app&#10;https://github.com/org/backend-api"></textarea>
+            </div>
+            <div>
+              <label for="precheck-zips"><strong>Local or private ZIP archive</strong> (optional, up to 30 MB, supports single repo, monorepo, or multi-repo bundles)</label>
+              <input id="precheck-zips" type="file" accept=".zip,application/zip">
+              <p class="hint" style="margin-top:0.45rem;">Pre-check relationship inspection runs in your browser. Private archives are only uploaded encrypted over HTTPS if you click Prepare Checkout Reference for paid processing, and deleted automatically once assessed.</p>
+            </div>
+          </div>
+
+          <div id="precheck-clarify-wrap" hidden style="margin-top:1rem;">
+            <label for="precheck-clarification"><strong>Clarify how these repositories interact</strong> (optional context for ambiguous edges)</label>
+            <input id="precheck-clarification" type="text" placeholder="e.g. Worker consumes SQS events and info.json schemas exported by core host">
+          </div>
+
+          <div class="cta-row" style="margin-top:1rem;">
+            <button type="submit" id="precheck-btn" class="btn-secondary">Check repositories &amp; relationships</button>
+            <button type="button" id="prepare-intake-btn" class="btn" hidden>Prepare checkout reference for private/multi-repo system</button>
+          </div>
+        </form>
+
+        <div id="precheck-output" hidden style="margin-top:1rem;"></div>
+
+        <div id="intake-token-box" class="intake-token-box" hidden style="margin-top:1rem;">
+          <p><strong>Checkout reference ready.</strong> Paste this token into the repository field on the Stripe checkout page (or follow the updated button below):</p>
+          <div class="share-row">
+            <input id="intake-token-value" type="text" readonly>
+            <button type="button" id="copy-intake-token-btn" class="btn-secondary">Copy checkout reference</button>
+          </div>
+        </div>
       </section>
+
       <section id="purchase" class="block wrap">
-        <h2>A$79 per assessment</h2>
-        <p>One payment, including GST. You receive an immediate order confirmation email; the automated assessment runs right away and emails your files within 30 to 90 minutes. Use a public GitHub repository.</p>
+        <h2>SlopCheck A$79 Comprehensive Assessment</h2>
+        <p>One-off A$79.00 AUD (inc GST; Stripe promotion codes accepted at checkout). You receive an immediate confirmation email, the containerised assessment runs immediately on isolated infrastructure, and your consolidated PDF, Wave 1–3 Markdown backlog, and JSON evidence arrive within 30 to 90 minutes.</p>
         ${checkout}
-        <p><a href="/terms/">Read the terms of sale</a></p>
+        <p class="fine" style="margin-top:0.75rem;"><a href="/terms/">Terms of sale, privacy &amp; automatic refund policy</a></p>
+      </section>
+
+      <section class="block wrap">
+        <h2>How SlopCheck tiers fit together</h2>
+        <p class="section-lede">Every capability builds on one shared source ingestion, relationship graph, and static engine.</p>
+        <div class="table-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Scope &amp; Price</th>
+                <th>What it adds</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>SlopCheck Free</th>
+                <td>1 repository (or monorepo) · A$0 (ad-supported)</td>
+                <td>Browser 4-area assessment up to 250 GitHub files or 500 local ZIP files, unblurred findings, copyable coding-agent prompts, What Works Well.</td>
+              </tr>
+              <tr>
+                <th>SlopCheck Lite <em>(architecture ready)</em></th>
+                <td>Connected multi-repo browser scan · Ad-free</td>
+                <td>Planned low-cost tier extending SlopCheck Free's pure-JS engine and system relationship checks across multiple repositories without containerised PDF deliverables. Pricing pending review.</td>
+              </tr>
+              <tr>
+                <th><strong>SlopCheck</strong> <em>(active)</em></th>
+                <td class="highlight">Single repo or multi-repo system · A$79 inc GST</td>
+                <td class="highlight">Hardened Docker scanners (Gitleaks, OSV-Scanner CVEs, Opengrep, TS AST, dependency-cruiser, Lizard, Impeccable CLI, Vale), cross-repo system analysis, consolidated PDF report, Wave 1–3 Markdown backlog, JSON evidence.</td>
+              </tr>
+              <tr>
+                <th>Care / Care Pro / Remediate / Deep</th>
+                <td>Planned roadmap</td>
+                <td>Ongoing repository monitoring, dependency watch, guided patch verification, and deep architectural audits sharing the same feature index and evidence schema.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>`,
+    scripts: ["/report-intake.js"],
   });
 }

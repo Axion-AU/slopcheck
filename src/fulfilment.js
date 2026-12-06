@@ -22,11 +22,15 @@ export const LINK_TTL_SECONDS = 7 * 24 * 60 * 60;
 const SCHEDULED_PREFIX = "scheduled-deliveries/";
 const scheduledKey = (id) => `${SCHEDULED_PREFIX}${id}.json`;
 
-/** Resolve configured delivery delay bounds (defaults to 30-90 minutes). */
+/** Resolve configured delivery delay bounds (defaults to 30-90 minutes).
+ *  When CHECKOUT_LIVEMODE === "true", shortened test-second windows are ignored
+ *  so sandbox delivery timings can never leak into production.
+ */
 export function resolveDeliveryWindow(env = {}) {
+  const isLive = env.CHECKOUT_LIVEMODE === "true";
   const minSecRaw = env.DELIVERY_DELAY_MIN_SECONDS;
   const maxSecRaw = env.DELIVERY_DELAY_MAX_SECONDS;
-  if (minSecRaw !== undefined && minSecRaw !== "" || maxSecRaw !== undefined && maxSecRaw !== "") {
+  if (!isLive && ((minSecRaw !== undefined && minSecRaw !== "") || (maxSecRaw !== undefined && maxSecRaw !== ""))) {
     const minSec = Math.max(0, Number.parseFloat(minSecRaw ?? "0") || 0);
     const maxSec = Math.max(minSec, Number.parseFloat(maxSecRaw ?? String(minSec)) || 0);
     const label =
@@ -40,7 +44,8 @@ export function resolveDeliveryWindow(env = {}) {
 
   const minMinRaw = env.DELIVERY_DELAY_MIN_MINUTES;
   const maxMinRaw = env.DELIVERY_DELAY_MAX_MINUTES;
-  const minMin = minMinRaw !== undefined && minMinRaw !== "" ? Math.max(0, Number.parseFloat(minMinRaw) || 0) : 30;
+  const parsedMin = minMinRaw !== undefined && minMinRaw !== "" ? Math.max(0, Number.parseFloat(minMinRaw) || 0) : 30;
+  const minMin = isLive ? Math.max(30, parsedMin) : parsedMin;
   const maxMin = maxMinRaw !== undefined && maxMinRaw !== "" ? Math.max(minMin, Number.parseFloat(maxMinRaw) || 0) : Math.max(minMin, 90);
   const label =
     maxMin === 0
@@ -67,20 +72,66 @@ export function computeScheduledDeliveryAt(confirmedAt, env = {}, randomFn = nul
   };
 }
 
-/** Pull the repository URL and buyer email out of a Stripe checkout session. */
+/** Parse submitted sources (single URL, multi-URL list, or intake:<id> token). */
+export function parseSubmittedSources(rawInput) {
+  const raw = typeof rawInput === "string" ? rawInput.trim() : "";
+  if (!raw) return { raw: "", repositories: [], intakeId: null, invalidEntries: [] };
+
+  const tokens = raw
+    .split(/[\s,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  let intakeId = null;
+  const repositories = [];
+  const invalidEntries = [];
+  const seen = new Set();
+
+  for (const tok of tokens) {
+    const intakeMatch = tok.match(/^intake:([A-Za-z0-9_-]{8,64})$/i);
+    if (intakeMatch) {
+      intakeId = intakeMatch[1];
+      continue;
+    }
+    const parsed = parseRepo(tok);
+    if (parsed) {
+      const slug = `${parsed.owner}/${parsed.repo}`;
+      if (!seen.has(slug.toLowerCase())) {
+        seen.add(slug.toLowerCase());
+        repositories.push({ ...parsed, slug, url: `https://github.com/${slug}` });
+      }
+    } else {
+      invalidEntries.push(tok);
+    }
+  }
+
+  return { raw, repositories, intakeId, invalidEntries };
+}
+
+/** Pull the repository URL(s), optional intake token, clarification, and buyer email out of a Stripe checkout session. */
 export function readSession(session) {
   const metadata = (session && session.metadata) || {};
-  let raw = metadata.repo || metadata.repository || session.client_reference_id || "";
+  let raw = metadata.repo || metadata.repositories || metadata.repository || session?.client_reference_id || "";
+  let intakeId = typeof metadata.intake_id === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(metadata.intake_id)
+    ? metadata.intake_id
+    : null;
+  let clarification = typeof metadata.clarification === "string" ? metadata.clarification.trim() : "";
 
   const fields = Array.isArray(session && session.custom_fields) ? session.custom_fields : [];
   for (const field of fields) {
     const key = String((field && field.key) || "").toLowerCase();
     const value = field && field.text && field.text.value;
-    if (value && (key.includes("repo") || key.includes("github"))) {
+    if (!value) continue;
+    if (key.includes("repo") || key.includes("github") || key.includes("intake") || key.includes("source")) {
       raw = value;
-      break;
+    } else if (key.includes("clarif") || key.includes("note")) {
+      clarification = String(value).trim();
     }
   }
+
+  const parsed = parseSubmittedSources(raw);
+  if (!intakeId && parsed.intakeId) intakeId = parsed.intakeId;
+  const repositories = parsed.repositories.map((r) => r.url);
 
   const email =
     (session && session.customer_details && session.customer_details.email) ||
@@ -88,7 +139,14 @@ export function readSession(session) {
     metadata.email ||
     null;
 
-  return { rawRepo: typeof raw === "string" ? raw.trim() : "", email };
+  return {
+    rawRepo: typeof raw === "string" ? raw.trim() : "",
+    repositories,
+    intakeId,
+    clarification: clarification || null,
+    invalidEntries: parsed.invalidEntries,
+    email,
+  };
 }
 
 function orderIdFor(session) {
@@ -137,6 +195,14 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
   async function finaliseArtifactsAndPrepareEmail(order, repo, report) {
     if (!order.email) throw new Error("The checkout session carried no buyer email address.");
 
+    const slugBase = repo && repo.owner && repo.repo
+      ? `${repo.owner}-${repo.repo}`
+      : String(report.meta?.repository || order.id || "system")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 48) || "system";
+
     const pdf = renderReportPdf(report);
     const pdfHead = new TextDecoder("latin1").decode(pdf.subarray(0, 8));
     if (!pdf || pdf.length < 100 || !pdfHead.startsWith("%PDF-1.")) {
@@ -167,8 +233,8 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
     return {
       pdf,
       message,
-      pdfFilename: `slopcheck-${repo.owner}-${repo.repo}.pdf`,
-      backlogFilename: report.backlogMarkdown ? `slopcheck-${repo.owner}-${repo.repo}-backlog.md` : null,
+      pdfFilename: `slopcheck-${slugBase}.pdf`,
+      backlogFilename: report.backlogMarkdown ? `slopcheck-${slugBase}-backlog.md` : null,
       summary: {
         reportKey,
         backlogKey,
@@ -346,6 +412,9 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
 
   async function failOrderAndRefund(order, { reason, code = "report_failed" }) {
     logger.error && logger.error("order failed", { orderId: order.id, reason, code });
+    if (order.intakeId && typeof store.deleteIntake === "function") {
+      await store.deleteIntake(order.intakeId).catch(() => {});
+    }
 
     const refund = await refundPayment({
       paymentIntent: order.paymentIntent,
@@ -437,7 +506,10 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
 
     const job = await getJob(store, orderId);
     if (!ownsJobLease(job, workerId, now)) return { ok: false, status: 409, reason: "lease_lost" };
-    const repo = parseRepo(order.repository);
+    const parsedRepo = parseRepo(order.repository);
+    const repo = parsedRepo || (order.intakeId || (order.repositories && order.repositories.length > 0)
+      ? { owner: "system", repo: order.repositories?.length > 1 ? `${order.repositories.length}-repos` : (order.intakeId || order.id) }
+      : null);
     if (!repo) return { ok: false, status: 400, reason: "bad_repository" };
 
     const key = deliveryKey(orderId);
@@ -509,6 +581,9 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       });
       await store.saveOrder(order);
       await completeJob({ store, jobId: orderId, workerId, now });
+      if (order.intakeId && typeof store.deleteIntake === "function") {
+        await store.deleteIntake(order.intakeId).catch(() => {});
+      }
 
       if (Date.parse(dueAt) <= now().getTime()) {
         const dispatchRes = await dispatchScheduledDelivery(order.id);
@@ -547,19 +622,30 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
   }
 
   async function processCheckoutSession(session, { eventId = null } = {}) {
-    const { rawRepo, email } = readSession(session);
+    const { rawRepo, repositories, intakeId, clarification, invalidEntries, email } = readSession(session);
     const id = orderIdFor(session);
     const currentDate = now();
     const timestamp = currentDate.toISOString();
     const isAsync = env.ANALYSIS_MODE === "async";
     const schedule = isAsync ? computeScheduledDeliveryAt(currentDate, env, randomFn) : null;
+    const subtotal = session && Number.isInteger(session.amount_subtotal)
+      ? session.amount_subtotal
+      : (session && Number.isFinite(session.amount_total) ? session.amount_total : null);
+    const discount = session && Number.isInteger(session.total_details?.amount_discount)
+      ? session.total_details.amount_discount
+      : (subtotal !== null && session && Number.isFinite(session.amount_total) ? Math.max(0, subtotal - session.amount_total) : 0);
 
     const order = {
       id,
       eventId,
       repository: rawRepo,
+      repositories,
+      intakeId,
+      clarification,
       email,
       amount: session && Number.isFinite(session.amount_total) ? session.amount_total : null,
+      amountSubtotal: subtotal,
+      amountDiscount: discount,
       currency: session && session.currency ? session.currency : null,
       paymentIntent: (session && session.payment_intent) || null,
       createdAt: timestamp,
@@ -581,17 +667,43 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
     }
 
     if (isAsync) {
-      const repo = parseRepo(order.repository);
-      if (!repo) {
+      let intakeMeta = null;
+      if (order.intakeId && typeof store.getIntakeMeta === "function") {
+        intakeMeta = await store.getIntakeMeta(order.intakeId);
+        if (!intakeMeta) {
+          return failOrderAndRefund(order, {
+            code: "intake_missing",
+            reason: `The uploaded private intake package ("${order.intakeId}") was not found or expired before assessment.`,
+          });
+        }
+        if (Array.isArray(intakeMeta.urls) && intakeMeta.urls.length > 0 && order.repositories.length === 0) {
+          order.repositories = intakeMeta.urls;
+        }
+        if (intakeMeta.clarification && !order.clarification) {
+          order.clarification = intakeMeta.clarification;
+        }
+      }
+
+      const hasValidSource = (order.repositories && order.repositories.length > 0) || Boolean(intakeMeta);
+      if (!hasValidSource || invalidEntries.length > 0) {
         return failOrderAndRefund(order, {
           code: "bad_repository",
-          reason: `The repository address provided at checkout ("${order.repository || "empty"}") is not a valid public GitHub repository URL.`,
+          reason: `The repository address provided at checkout ("${order.repository || "empty"}") is not a valid public GitHub repository URL or intake token.`,
+        });
+      }
+      if ((order.repositories || []).length > 10) {
+        return failOrderAndRefund(order, {
+          code: "repository_limit_exceeded",
+          reason: "A single SlopCheck system assessment supports up to 10 repositories.",
         });
       }
       const job = await enqueueJob({ store, order, now });
       if (!order.confirmationEmailSent && order.email && env.RESEND_API_KEY) {
+        const displayTarget = order.repositories?.length > 1
+          ? `${order.repositories.length} repositories (${order.repositories.join(", ")})`
+          : (order.repositories?.[0] || `Private system intake (${order.intakeId})`);
         const confirmMsg = buildOrderConfirmationEmail({
-          repository: order.repository,
+          repository: displayTarget,
           orderId: order.id,
           deliveryWindowLabel: order.deliveryWindow || "30 to 90 minutes",
         });

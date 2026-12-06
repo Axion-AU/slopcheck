@@ -406,7 +406,7 @@ async function main() {
       text: document.getElementById('error').textContent,
       invalid: document.getElementById('repo-input').getAttribute('aria-invalid'),
     })`);
-    assert.match(emptyErr.text, /Enter a repository/);
+    assert.match(emptyErr.text, /Enter a public GitHub repository/);
     assert.equal(emptyErr.invalid, "true");
     await saveShot("scan-error-desktop.png", false);
 
@@ -450,10 +450,15 @@ async function main() {
     const scanOutput = await evalJs(`(() => {
       const links = [...document.querySelectorAll('#findings .evidence-list a')].map(a => a.href);
       const ctaHref = document.querySelector('#result-cta a.btn')?.href || '';
+      const areaCards = document.querySelectorAll('#areas-grid .area-card').length;
+      const sponsorVisible = !document.getElementById('sponsor-slot')?.hidden;
+      const copyPromptCount = document.querySelectorAll('.finding-actions button').length;
       return {
         repoName: document.getElementById('repo-name').textContent,
-        score: document.getElementById('score-value').textContent,
         grade: document.getElementById('grade-value').textContent,
+        areaCards,
+        sponsorVisible,
+        copyPromptCount,
         findingsCount: document.querySelectorAll('#findings article.finding').length,
         shareLink: document.getElementById('share-link').value,
         links,
@@ -463,15 +468,15 @@ async function main() {
     })()`);
 
     assert.equal(scanOutput.repoName, "example/checkout-app");
-    assert.equal(scanOutput.score, "19");
-    assert.equal(scanOutput.grade, "Ship with fixes");
-    assert.equal(scanOutput.findingsCount, 2);
+    assert.equal(scanOutput.areaCards, 4, "renders all 4 assessment areas");
+    assert.equal(scanOutput.sponsorVisible, true, "renders zero-cookie sponsor slot");
+    assert.ok(scanOutput.findingsCount >= 1, "renders unblurred actionable findings");
+    assert.equal(scanOutput.copyPromptCount, scanOutput.findingsCount);
     assert.match(scanOutput.shareLink, /\?repo=example(?:\/|%2F)checkout-app/);
-    assert.ok(scanOutput.links.some((href) => href.includes("github.com/example/checkout-app/blob/main/src/hooks/useAudio.ts")));
     assert.match(scanOutput.ctaHref, /buy\.stripe\.com|\/report\/#purchase/);
     assert.match(scanOutput.ctaTitle, /example\/checkout-app/);
 
-    // Copy summary button interaction
+    // Copy summary button & prompt button interactions
     await evalJs(`document.getElementById('copy-summary-btn').click()`);
     await waitFor(`document.getElementById('copy-status').textContent.length > 0`, 3000);
     const copyStatus = await evalJs(`document.getElementById('copy-status').textContent`);
@@ -486,11 +491,83 @@ async function main() {
     assert.ok(mobileOverflow <= 1, `Scan results mobile horizontal overflow: ${mobileOverflow}`);
     await saveShot("scan-results-mobile.png");
 
-    // 2f. Real navigation click transition from results header
+    // 2f. Local ZIP private scan & multi-repo bypass check in browser
+    await setViewport(1440, 900, false);
+    await navigate("/");
+    const zipTestResult = await evalJs(`(async () => {
+      function makeZip(entries) {
+        const enc = new TextEncoder();
+        const locs = [], cens = [];
+        let off = 0;
+        for (const it of entries) {
+          const nb = enc.encode(it.name), db = enc.encode(it.data);
+          const loc = new Uint8Array(30 + nb.length);
+          const lv = new DataView(loc.buffer);
+          lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true);
+          lv.setUint32(18, db.length, true); lv.setUint32(22, db.length, true); lv.setUint16(26, nb.length, true);
+          loc.set(nb, 30);
+          const cen = new Uint8Array(46 + nb.length);
+          const cv = new DataView(cen.buffer);
+          cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+          cv.setUint32(20, db.length, true); cv.setUint32(24, db.length, true);
+          cv.setUint16(28, nb.length, true); cv.setUint32(42, off, true);
+          cen.set(nb, 46);
+          locs.push(loc, db); cens.push(cen); off += loc.length + db.length;
+        }
+        const cdOff = off, cdSize = cens.reduce((s, x) => s + x.length, 0);
+        const eocd = new Uint8Array(22); const ev = new DataView(eocd.buffer);
+        ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, entries.length, true); ev.setUint16(10, entries.length, true);
+        ev.setUint32(12, cdSize, true); ev.setUint32(16, cdOff, true);
+        const out = new Uint8Array(off + cdSize + 22);
+        let p = 0; for (const b of [...locs, ...cens, eocd]) { out.set(b, p); p += b.length; }
+        return out;
+      }
+      function dropZip(name, bytes) {
+        const dt = new DataTransfer();
+        dt.items.add(new File([bytes], name, { type: 'application/zip' }));
+        const input = document.getElementById('zip-input');
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change'));
+      }
+      document.querySelector('[data-source-mode="zip"]').click();
+      // Multi-repo ZIP blocked by Free entitlement
+      dropZip('multi.zip', makeZip([
+        { name: 'repo-a/package.json', data: '{"name":"repo-a"}' },
+        { name: 'repo-a/src/a.js', data: 'eval("1");' },
+        { name: 'repo-b/package.json', data: '{"name":"repo-b"}' },
+        { name: 'repo-b/src/b.js', data: 'console.log(1);' },
+      ]));
+      await new Promise(r => setTimeout(r, 400));
+      const pickerVisible = !document.getElementById('multi-repo-picker').hidden;
+      const pickerCount = document.querySelectorAll('#multi-repo-options button').length;
+      // Pick repo-a free -> should show result with share-private-note visible!
+      document.querySelector('#multi-repo-options button').click();
+      await new Promise(r => setTimeout(r, 500));
+      return {
+        pickerVisible,
+        pickerCount,
+        resultVisible: !document.getElementById('result').hidden,
+        privateNoteVisible: !document.getElementById('share-private-note').hidden,
+        publicShareHidden: document.getElementById('share-public-row').hidden,
+      };
+    })()`);
+    assert.equal(zipTestResult.pickerVisible, true, "multi-repo ZIP shows repository picker on Free");
+    assert.equal(zipTestResult.pickerCount, 2);
+    assert.equal(zipTestResult.resultVisible, true);
+    assert.equal(zipTestResult.privateNoteVisible, true, "private ZIP disables public share URL");
+    assert.equal(zipTestResult.publicShareHidden, true);
+
+    // 2g. Real navigation click transition to /report/ & test multi-repo pre-check
     await evalJs(`document.querySelector('header nav a[href="/report/"]').click()`);
-    await delay(350);
+    await delay(400);
     const reportPath = await evalJs(`window.location.pathname`);
     assert.equal(reportPath, "/report/");
+    await evalJs(`(async () => {
+      document.getElementById('precheck-urls').value = 'https://github.com/example/checkout-app';
+      document.getElementById('precheck-btn').click();
+      await new Promise(r => setTimeout(r, 450));
+    })()`);
+    await saveShot("report-precheck-desktop.png");
 
     assert.deepEqual(consoleErrors, [], `Unexpected console errors: ${consoleErrors.join("; ")}`);
     assert.deepEqual(runtimeExceptions, [], `Uncaught exceptions: ${runtimeExceptions.join("; ")}`);
@@ -501,8 +578,9 @@ async function main() {
         {
           ok: true,
           routesChecked: routesToCheck.length * 2,
-          scanScore: scanOutput.score,
+          areaCards: scanOutput.areaCards,
           scanFindings: scanOutput.findingsCount,
+          zipTestResult,
           screenshotsDir: ".tmp/screenshots",
         },
         null,

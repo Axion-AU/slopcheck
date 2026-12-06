@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1.0.0",
+  "purpose": "Held-out evaluation targets excluded from threshold tuning to detect overfitting.",
+  "entries": [
+    {
+      "id": "held-out-engage-civic",
+      "repository": "Fusion-Party-Aus/Engage",
+      "expectedApplicationType": "civic-governance-app",
+      "knownFalsePositivesToAvoid": ["ts-strict-off", "commercial-pricing"]
+    },
+    {
+      "id": "held-out-unrelated-discord-bots",
+      "category": "negative-control-relationship",
+      "expectedRelationship": "unrelated"
+    }
+  ]
+}

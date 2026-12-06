@@ -37,6 +37,7 @@ export async function generateSampleReportHtml() {
     title: "Sample engineering assessment | SlopCheck",
     description: "Download a sample PDF, Markdown backlog and JSON evidence.",
     canonicalPath: "/sample-report/",
+    activeNav: "/report/",
     mainHtml: `
       <section class="page-hero wrap">
         <h1>Sample engineering assessment</h1>

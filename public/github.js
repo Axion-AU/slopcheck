@@ -2,9 +2,9 @@
 
 const API_ROOT = 'https://api.github.com';
 const RAW_ROOT = 'https://raw.githubusercontent.com';
-const MAX_FILE_BYTES = 80 * 1024;
-const MAX_TOTAL_BYTES = 600 * 1024;
-const BATCH_SIZE = 4;
+const MAX_FILE_BYTES = 128 * 1024;
+const MAX_TOTAL_BYTES = 3 * 1024 * 1024;
+const BATCH_SIZE = 6;
 
 export class ScanError extends Error {
   constructor(title, detail) {
@@ -110,6 +110,7 @@ export async function sampleFiles(owner, repo, branch, chosen) {
   const files = {};
   let bytesRead = 0;
   let exceededBudget = false;
+  let truncated = false;
 
   for (let index = 0; index < chosen.length; index += BATCH_SIZE) {
     const batch = chosen.slice(index, index + BATCH_SIZE);
@@ -118,6 +119,7 @@ export async function sampleFiles(owner, repo, branch, chosen) {
       if (!item) continue;
       if (bytesRead + item.bytes > MAX_TOTAL_BYTES) {
         exceededBudget = true;
+        truncated = true;
         continue;
       }
       files[item.path] = item.text;
@@ -126,5 +128,5 @@ export async function sampleFiles(owner, repo, branch, chosen) {
     if (exceededBudget) break;
   }
 
-  return { files, bytesRead };
+  return { files, bytesRead, truncated };
 }

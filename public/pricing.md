@@ -1,36 +1,34 @@
-# Pricing - Slopcheck
+# Pricing - SlopCheck
 
 Last updated: 2026-12-06
 Currency: Australian Dollars (AUD)
 Maintained by: Axion Ventures (ABN 31 279 957 127), Melbourne, Australia
 
-## Free Browser Scan
+## SlopCheck Free
 
-- **Price:** A$0 (free, no account required)
-- **Best for:** Quick first check on a public GitHub repository before scoping work or inheriting a build.
-- **Scope and limits:** Reads the file tree and up to 40 sampled files (80 KB per file, 600 KB total) on the default branch through GitHub's public API. Limited to 60 unauthenticated GitHub API requests per hour per IP address (2 requests per scan).
+- **Price:** A$0 (ad-supported with zero-cookie contextual placements, no account required)
+- **Best for:** Founders, agencies, and engineers inspecting a single public GitHub repository, monorepo, or local private ZIP archive.
+- **Scope and limits:** Reads up to 250 prioritised files (3 MB) from a public GitHub repository or up to 500 text files (6 MB) from a local ZIP processed strictly in the browser. Limited to one repository per scan (legitimate monorepos are supported as one).
 - **What is included:**
-  - 11 structural checks (missing or sparse tests, TypeScript suppressions and `as any`, `strict` off, committed `.env` files, key-shaped literals, committed build folders, missing or mixed lockfiles, `innerHTML`/`eval` patterns, files over 900 lines).
-  - Structural risk index (0 to 100, lower is better; 0 = lowest checked risk) and ordinal risk band.
-  - Clickable GitHub file links, confidence level, and scope note on every finding.
-  - Shareable scan URL, copyable plain-text summary, and printable report view.
+  - Unified four-area assessment (engineering quality, interface design, copywriting, product simplicity and journeys) using the same verdict system as the paid tier (`Fix now`, `Investigate`, `Simplify`, `Working well`, `Partial coverage`, `Not applicable`).
+  - Unblurred findings with plain-English explanations, practical consequences, CWE/ASVS references where applicable, clickable evidence links, What Works Well, and copyable coding-agent prompts.
+  - Shareable URLs and Markdown summary export for public repositories (public share links disabled automatically for private ZIP uploads).
 - **URL:** https://slopcheck.axionventures.com.au/
 
-## Automated Full-Tree Assessment and Ticket Backlog
+## SlopCheck (A$79 Comprehensive Assessment)
 
-- **Price:** A$79 one-off (includes Australian GST, no subscription)
-- **Best for:** Founders, agencies, and technical leads who want an independent plain-English assessment plus an actionable backlog for engineers or coding agents.
-- **Scope and limits:** Downloads the public repository at a pinned commit and analyses up to 1,500 text files (256 KB per file, 8 MB total text, 40 MB compressed archive cap) inside an isolated read-only container. Temporary source code is deleted immediately after analysis.
+- **Price:** A$79 one-off (includes Australian GST, no subscription; Stripe promotion codes supported where offered)
+- **Best for:** Teams and buyers who want containerised full-tree native scanners and/or combined analysis across multi-repository software systems.
+- **Scope and limits:** Supports a single repository (up to 1,500 files / 8 MB) or a connected multi-repository system (up to 10 repositories / 2,500 files / 14 MB across GitHub URLs and/or private ZIP intake archives). Source code and private intakes are wiped immediately after assessment.
 - **What is included:**
-  - Four complementary assessment areas: engineering quality, interface design, copywriting, and product simplicity and user journeys.
-  - Established static analysis across TypeScript AST, Gitleaks, Opengrep, OSV-Scanner, Oxlint, dependency-cruiser, Lizard, Impeccable, Vale, Trivy Config, and Ruff where applicable.
-  - Purposeful-inclusion review distinguishing confirmed issues and justified simplifications from intentional trade-offs that should remain unchanged.
+  - Inference-free project relationship detection and cross-repository analysis (dependency drift, extension/host contract mismatches, API route/method mismatches, shared model drift, auth/CORS inconsistencies, and uneven CI test gates).
+  - Isolated Docker scanners (Gitleaks, Opengrep, OSV-Scanner CVEs, TypeScript Compiler AST, Oxlint, dependency-cruiser, Lizard, Impeccable CLI, Vale, Trivy Config, and Ruff).
   - Immediate order confirmation email, followed within 30 to 90 minutes by three deliverables (plus 7-day signed download links):
-    1. Plain-English PDF report with an executive verdict, diagrams, and technical evidence.
-    2. Wave 1 to 3 Markdown engineering backlog (`SLOP-01`, `SLOP-02`, ...) with `Blocked by` dependencies, exact file links, verification checks, and coding-agent prompts.
-    3. Structured JSON evidence file recording the pinned commit, scanner execution statuses, and findings.
-- **Refund policy:** Immediate explanation and automatic full refund if the repository is missing, private, or cannot be assessed. 14-day refund if not delivered as described.
-- **Details page:** https://slopcheck.axionventures.com.au/report/
+    1. Consolidated plain-English PDF report with executive verdict, subsystem diagrams, and technical evidence.
+    2. Wave 1 to 3 Markdown engineering backlog (`SLOP-01`, `SLOP-02`, ...) with `Blocked by` dependencies, exact repo:file:line links, verification steps, and coding-agent prompts.
+    3. Structured JSON evidence bundle.
+- **Refund policy:** Immediate explanation and automatic full refund of the paid amount if submitted sources cannot be accessed or assessed. 14-day refund if not delivered as described.
+- **Details & pre-check:** https://slopcheck.axionventures.com.au/report/#precheck
 - **Checkout URL:** https://slopcheck.axionventures.com.au/report/#purchase
 - **Sample output:** https://slopcheck.axionventures.com.au/sample-report/
 - **Terms of sale:** https://slopcheck.axionventures.com.au/terms/
@@ -40,8 +38,8 @@ Maintained by: Axion Ventures (ABN 31 279 957 127), Melbourne, Australia
 - **Price:** A$0 (MIT licensed)
 - **Setup guide:** https://slopcheck.axionventures.com.au/ci/
 - **Repository:** https://github.com/Axion-AU/slopcheck-action
-- **What it does:** Runs the 11 Slopcheck checks on every pull request and updates a single PR comment with risk index and findings.
+- **What it does:** Runs structural checks on every pull request and updates a single PR comment.
 
 ## Boundary Notice
 
-Slopcheck is deterministic static analysis of source text, interface assets, and configuration. It does not execute your application or replace manual runtime security testing or penetration testing.
+SlopCheck provides deterministic static analysis of source code, configuration, and manifests. It does not execute your application or replace penetration testing or legal advice.

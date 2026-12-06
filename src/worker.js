@@ -19,6 +19,62 @@ import { constantTimeEqual, describeFailure, verifyStripeSignature } from "./web
 import { verifyDownload } from "./report/link.js";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+const MAX_INTAKE_BYTES = 30 * 1024 * 1024;
+const INTAKE_TTL_MS = 2 * 60 * 60 * 1000;
+
+export const REMOVED_PATH_PREFIXES = [
+  "/teardowns",
+  "/care",
+  "/check",
+  "/ai-code-review",
+  "/technical-due-diligence",
+  "/vibe-coding-risks",
+  "/nextjs-code-review",
+  "/lovable-app-review",
+  "/bolt-app-review",
+];
+
+function isRemovedPath(path) {
+  return REMOVED_PATH_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+}
+
+function removedPageResponse(path) {
+  const html = `<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Page removed | SlopCheck</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<main class="wrap narrow" style="padding:4rem 1.25rem;">
+  <h1>This page has been removed</h1>
+  <p>The page at <code>${path.replace(/[<>&"]/g, "")}</code> is no longer published on SlopCheck.</p>
+  <p><a class="btn" href="/">Run the free SlopCheck scanner</a> <a class="btn ghost" href="/report/">View the paid assessment</a></p>
+</main>
+</body>
+</html>
+`;
+  return new Response(html, {
+    status: 410,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "X-Robots-Tag": "noindex, nofollow",
+      "Cache-Control": "public, max-age=300",
+    },
+  });
+}
+
+function isValidCheckoutAmount(session) {
+  if (!session || session.currency !== "aud" || !Number.isInteger(session.amount_total)) return false;
+  const subtotal = Number.isInteger(session.amount_subtotal) ? session.amount_subtotal : session.amount_total;
+  const discount = Number.isInteger(session.total_details?.amount_discount)
+    ? session.total_details.amount_discount
+    : Math.max(0, subtotal - session.amount_total);
+  return subtotal === 7900 && session.amount_total >= 0 && session.amount_total <= 7900 && session.amount_total === subtotal - discount;
+}
 
 function json(body, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(body), { status, headers: { ...JSON_HEADERS, ...extraHeaders } });
@@ -89,8 +145,8 @@ async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
       return json({ error: "Checkout attribution is not configured." }, 503);
     }
     if (session.payment_link !== env.SLOPCHECK_PAYMENT_LINK_ID || event.livemode !== (env.CHECKOUT_LIVEMODE === "true") ||
-        session.mode !== "payment" || session.payment_status !== "paid" || session.currency !== "aud" ||
-        session.amount_total !== 7900 || !/^cs_(?:test|live)_[A-Za-z0-9_]+$/.test(session.id || "") ||
+        session.mode !== "payment" || session.payment_status !== "paid" || !isValidCheckoutAmount(session) ||
+        !/^cs_(?:test|live)_[A-Za-z0-9_]+$/.test(session.id || "") ||
         !/^pi_[A-Za-z0-9_]+$/.test(session.payment_intent || "")) {
       return json({ received: true, ignored: true });
     }
@@ -264,6 +320,112 @@ function handleHealth(env, store) {
   });
 }
 
+async function handleApiIntake(request, { store, now }) {
+  if (!methodAllowed(request, ["POST"])) return json({ error: "Use POST for private intake." }, 405, { Allow: "POST" });
+  if (!store.durableReports) return json({ error: "Intake storage is unavailable." }, 503);
+
+  const contentType = request.headers.get("content-type") || "";
+  let archiveBytes = null;
+  let urls = [];
+  let clarification = "";
+  let tierId = "slopcheck";
+
+  if (contentType.includes("multipart/form-data")) {
+    const form = await request.formData().catch(() => null);
+    if (!form) return json({ error: "Malformed form upload." }, 400);
+    const metaRaw = form.get("metadata");
+    if (typeof metaRaw === "string" && metaRaw.trim()) {
+      try {
+        const meta = JSON.parse(metaRaw);
+        urls = Array.isArray(meta.urls) ? meta.urls.map((u) => String(u).trim()).filter(Boolean) : [];
+        clarification = typeof meta.clarification === "string" ? meta.clarification.trim().slice(0, 1200) : "";
+        if (typeof meta.tierId === "string") tierId = meta.tierId;
+      } catch {
+        return json({ error: "Invalid intake metadata JSON." }, 400);
+      }
+    }
+    const file = form.get("archive");
+    if (file && typeof file.arrayBuffer === "function") {
+      if (file.size > MAX_INTAKE_BYTES) {
+        return json({ error: `Archive exceeds the ${Math.round(MAX_INTAKE_BYTES / 1024 / 1024)} MB intake limit.` }, 413);
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (bytes.length > MAX_INTAKE_BYTES) {
+        return json({ error: `Archive exceeds the ${Math.round(MAX_INTAKE_BYTES / 1024 / 1024)} MB intake limit.` }, 413);
+      }
+      if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b || (bytes[2] !== 0x03 && bytes[2] !== 0x05)) {
+        return json({ error: "Uploaded intake archive must be a valid ZIP file." }, 400);
+      }
+      archiveBytes = bytes;
+    }
+  } else {
+    const body = await readJsonBody(request);
+    if (!body) return json({ error: "Invalid JSON intake payload." }, 400);
+    urls = Array.isArray(body.urls) ? body.urls.map((u) => String(u).trim()).filter(Boolean) : [];
+    clarification = typeof body.clarification === "string" ? body.clarification.trim().slice(0, 1200) : "";
+    if (typeof body.tierId === "string") tierId = body.tierId;
+  }
+
+  if (!archiveBytes && urls.length === 0) {
+    return json({ error: "Provide at least one repository URL or ZIP archive." }, 400);
+  }
+  if (urls.length > 10) {
+    return json({ error: "A single SlopCheck assessment supports up to 10 repository URLs." }, 400);
+  }
+
+  const intakeId = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+  const createdAt = now().toISOString();
+  const expiresAt = new Date(now().getTime() + INTAKE_TTL_MS).toISOString();
+  await store.putIntake(intakeId, {
+    archiveBytes,
+    metadata: {
+      intakeId,
+      tierId,
+      urls,
+      clarification: clarification || null,
+      hasArchive: Boolean(archiveBytes),
+      archiveBytes: archiveBytes ? archiveBytes.length : 0,
+      createdAt,
+      expiresAt,
+    },
+  });
+
+  return json({
+    ok: true,
+    intakeId,
+    checkoutToken: `intake:${intakeId}`,
+    expiresAt,
+  });
+}
+
+async function handleInternalIntake(request, intakeId, { env, store }) {
+  if (!verifyRunnerAuth(request, env.RUNNER_AUTH_TOKEN)) {
+    return json({ error: "Unauthorised runner token." }, 401);
+  }
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(intakeId)) {
+    return json({ error: "Invalid intake identifier." }, 400);
+  }
+  if (request.method === "DELETE") {
+    await store.deleteIntake(intakeId);
+    return json({ ok: true, deleted: true });
+  }
+  if (request.method !== "GET") {
+    return json({ error: "Method not allowed." }, 405);
+  }
+  const meta = await store.getIntakeMeta(intakeId);
+  if (!meta) return json({ error: "Intake not found." }, 404);
+  const url = new URL(request.url);
+  if (url.searchParams.get("part") === "archive") {
+    const archive = await store.getIntakeArchive(intakeId);
+    if (!archive) return json({ error: "No archive stored for this intake." }, 404);
+    return new Response(archive.bytes, {
+      status: 200,
+      headers: { "Content-Type": "application/zip", "Cache-Control": "no-store" },
+    });
+  }
+  return json({ ok: true, metadata: meta });
+}
+
 async function handleOpsStatus(request, { env, store }) {
   if (!methodAllowed(request, ["GET"])) return json({ error: "Method not allowed." }, 405);
   if (!verifyRunnerAuth(request, env.RUNNER_AUTH_TOKEN)) {
@@ -297,13 +459,14 @@ async function handleOpsStatus(request, { env, store }) {
   for (const o of orders) {
     countsByStatus[o.status || "unknown"] = (countsByStatus[o.status || "unknown"] || 0) + 1;
   }
+  const recentOrders = orders.slice(0, 20);
   return json({
     ok: true,
     totalOrders: orderKeys.length,
     totalJobs: jobKeys.length,
     pendingScheduledDeliveries: scheduledKeys.length,
     countsByStatus,
-    recentOrders: orders.slice(0, 20),
+    recentOrders,
   });
 }
 
@@ -324,6 +487,14 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
     const store = createOrderStore(env);
     const fulfilment = createFulfilment({ env, fetchImpl, now, logger, store });
 
+    if (isRemovedPath(path)) {
+      return removedPageResponse(path);
+    }
+
+    if (path === "/api/intake") {
+      return handleApiIntake(request, { store, now });
+    }
+
     if (path === "/webhook/stripe") {
       return handleWebhook(request, { env, store, fulfilment, ctx, seed });
     }
@@ -338,6 +509,11 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
 
     if (path === "/internal/ops/dispatch-due") {
       return handleOpsDispatchDue(request, { env, fulfilment });
+    }
+
+    const intakeMatch = path.match(/^\/internal\/intake\/([A-Za-z0-9_-]+)$/);
+    if (intakeMatch) {
+      return handleInternalIntake(request, intakeMatch[1], { env, store });
     }
 
     if (path.startsWith("/internal/jobs/")) {

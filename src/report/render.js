@@ -185,6 +185,29 @@ function renderBacklog(pdf, r) {
   pdf.heading("Engineering backlog", "Part D - Technical details and ordered queue", 150);
   pdf.recordSection("backlog", "Part D: Engineering Backlog (SLOP-01+)");
 
+  if (r.project && r.project.isMultiRepo) {
+    pdf.subheading("Combined software system and repository relationships");
+    pdf.para(r.project.relationships?.summary || `Assessed ${r.project.repositoryCount} repositories together as one software system.`, {
+      size: 9.5,
+      gap: 6,
+    });
+    const relRows = (r.project.relationships?.edges || []).map((e) => [
+      `${e.source} <-> ${e.target}`,
+      String(e.status || "").toUpperCase(),
+      (e.evidence && e.evidence[0]) || "Observed structural overlap",
+    ]);
+    if (relRows.length > 0) {
+      pdf.table(
+        [
+          { label: "Repositories", width: 145, font: "mono" },
+          { label: "Relation", width: 72, font: "mono" },
+          { label: "Observable evidence", width: 223 },
+        ],
+        relRows
+      );
+    }
+    renderApplicationOverviewDiagram(pdf, r);
+  }
   renderArchitectureDiagram(pdf, r);
 
   if (backlog.tickets.length === 0) {
@@ -192,8 +215,13 @@ function renderBacklog(pdf, r) {
     return;
   }
 
+  const adjSignals = (r.adjudicated?.counts?.confirmedSignals || 0) + (r.adjudicated?.counts?.inferredSignals || 0);
+  const signalNote = adjSignals > 0
+    ? ` (${backlog.tickets.length} consolidated ticket${backlog.tickets.length === 1 ? "" : "s"} grouped from ${adjSignals} confirmed or inferred scanner signal${adjSignals === 1 ? "" : "s"})`
+    : "";
+
   pdf.para(
-    `Contains ${backlog.tickets.length} ticket${backlog.tickets.length === 1 ? "" : "s"} (${backlog.totalEffort.min}-${backlog.totalEffort.max} hours total). Ready now: ${backlog.frontier.join(", ") || "None"}.`,
+    `Contains ${backlog.tickets.length} ticket${backlog.tickets.length === 1 ? "" : "s"}${signalNote} (${backlog.totalEffort.min}-${backlog.totalEffort.max} hours total). Ready now: ${backlog.frontier.join(", ") || "None"}.`,
     { gap: 10 }
   );
 
@@ -576,9 +604,15 @@ function renderLegacyPlanAndInventory(pdf, r) {
  */
 export function renderReportPdf(report) {
   if (report && report.adjudicated) {
-    const pass1 = buildAdjudicatedPdfPass(report, null);
-    const pass2 = buildAdjudicatedPdfPass(report, pass1.anchors);
-    return pass2.doc.toBytes();
+    let pass = buildAdjudicatedPdfPass(report, null);
+    for (let i = 0; i < 3; i++) {
+      const prevSig = JSON.stringify((pass.anchors || []).map((a) => [a.id, a.pageNumber]));
+      const next = buildAdjudicatedPdfPass(report, pass.anchors);
+      const nextSig = JSON.stringify((next.anchors || []).map((a) => [a.id, a.pageNumber]));
+      pass = next;
+      if (prevSig === nextSig) break;
+    }
+    return pass.doc.toBytes();
   }
   const pdf = new PdfLayout(report);
   pdf.cover();

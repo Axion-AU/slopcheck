@@ -1,22 +1,25 @@
-# Slopcheck
+# SlopCheck
 
-Slopcheck is a free, browser-only structural risk check paired with an A$79 full-tree automated assessment covering engineering quality, interface design, copywriting, and product simplicity for software built by teams or AI coding agents.
+SlopCheck provides a unified four-area static assessment across engineering quality, interface design, copywriting, and product simplicity for software built by teams or AI coding agents.
 
 URL: https://slopcheck.axionventures.com.au/
-Paid assessment: https://slopcheck.axionventures.com.au/report/
+Paid system assessment: https://slopcheck.axionventures.com.au/report/
+Multi-repo pre-check: https://slopcheck.axionventures.com.au/report/#precheck
 Sample output: https://slopcheck.axionventures.com.au/sample-report/
-Methodology: https://slopcheck.axionventures.com.au/methodology/
+Methodology & benchmarks: https://slopcheck.axionventures.com.au/methodology/
+Machine-readable smoke benchmarks: https://slopcheck.axionventures.com.au/benchmarks/results.json
 GitHub Action: https://slopcheck.axionventures.com.au/ci/
 Pricing (structured Markdown): https://slopcheck.axionventures.com.au/pricing.md
-Terms of sale: https://slopcheck.axionventures.com.au/terms/
+Terms & privacy: https://slopcheck.axionventures.com.au/terms/
 
-## Free browser risk index polarity
+## SlopCheck Free
 
-The free 40-file browser scan reports a 0 to 100 structural risk index where lower is better (0 = lowest checked structural risk; 100 = critical structural risk). It is a risk index, not a quality score.
+- Runs completely in the user's browser on one public GitHub repository (up to 250 prioritised files / 3 MB) or one local ZIP archive (up to 500 text files / 6 MB, zero server upload).
+- Uses the same four-area methodology and verdicts as the paid assessment (`Fix now`, `Investigate`, `Simplify`, `Working well`, `Partial coverage`, `Not applicable`), showing unblurred findings and copyable coding-agent prompts.
+- Supported by at most one zero-cookie contextual sponsor slot.
 
-## Paid assessment (A$79 AUD inc GST, one-off)
+## SlopCheck (A$79 AUD inc GST, one-off)
 
-- Analyses up to 1,500 files (8 MB text) from a public GitHub repository at a pinned commit inside an isolated container.
-- Evaluates four areas: engineering quality, interface design, copywriting, and product simplicity/user journeys.
-- Separates confirmed issues and justified simplifications from intentional trade-offs to leave alone.
-- Sends an immediate confirmation email and delivers a PDF report, a Wave 1 to 3 Markdown ticket backlog, and JSON evidence within 30 to 90 minutes (or issues an automatic full refund if the repository cannot be accessed or assessed).
+- Assesses a single repository (up to 1,500 files / 8 MB) or a connected multi-repository software system (up to 10 repositories / 2,500 files / 14 MB from GitHub URLs and/or private ZIP intake packages) inside hardened Docker containers.
+- Verifies true project relationships via inference-free semantic and structural matching and detects cross-repository API, dependency, extension contract, and CI parity gaps.
+- Sends an immediate confirmation email and delivers one consolidated PDF report, a Wave 1 to 3 Markdown ticket backlog, and JSON evidence within 30 to 90 minutes (or issues an automatic full refund).

@@ -5,6 +5,8 @@ const APPLICATION_PURPOSE = {
   "cli-application": "People open this app from a command window to carry out tasks.",
   "developer-library-cli": "Other projects can use this software for common tasks.",
   "api-service": "This software receives requests and sends results to other apps.",
+  "modular-bot-platform": "This bot platform runs commands, handles events, and loads extension modules at runtime.",
+  "extension-plugin-repo": "This extension repository provides plugin commands and events loaded by a host bot platform.",
   "static-content-site": "People visit this site to find and read information.",
   "web-app": "People use this app in a web browser.",
 };

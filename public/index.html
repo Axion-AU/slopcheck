@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Slopcheck: codebase risk scan and engineering ticket backlog</title>
-<meta name="description" content="Scan any public GitHub repository free in your browser for structural risk, or preview the A$79 engineering assessment and backlog.">
+<title>SlopCheck: four-area codebase assessment and engineering ticket backlog</title>
+<meta name="description" content="Assess any public GitHub repository or local private ZIP archive free in your browser across engineering quality, design, copywriting, and product simplicity.">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://slopcheck.axionventures.com.au/">
-<meta property="og:title" content="Slopcheck: codebase risk scan and engineering ticket backlog">
-<meta property="og:description" content="Scan any public GitHub repository free in your browser for structural risk, or preview the A$79 engineering assessment and backlog.">
+<meta property="og:title" content="SlopCheck: codebase assessment and engineering ticket backlog">
+<meta property="og:description" content="Assess any public GitHub repository or local private ZIP archive free in your browser across engineering quality, design, copywriting, and product simplicity.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://slopcheck.axionventures.com.au/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d5e56'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%23ffffff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -40,24 +40,24 @@
       "applicationCategory": "DeveloperApplication",
       "operatingSystem": "Web",
       "url": "https://slopcheck.axionventures.com.au/",
-      "description": "Free browser structural scan for public GitHub repositories, paired with an automated A$79 full-tree PDF report and Markdown engineering ticket backlog.",
+      "description": "Free browser four-area codebase assessment for public GitHub repositories and local private ZIP archives, paired with an automated A$79 full-system PDF report and Markdown ticket backlog.",
       "offers": [
         {
           "@type": "Offer",
-          "name": "Free browser scan",
+          "name": "SlopCheck Free",
           "price": "0",
           "priceCurrency": "AUD",
           "availability": "https://schema.org/InStock",
-          "description": "40-file browser scan calculating a 0-100 structural risk index (lower is better) across 11 signals with clickable GitHub file links."
+          "description": "Ad-supported single-repository browser assessment across engineering quality, interface design, copywriting, and product simplicity with copyable agent prompts."
         },
         {
           "@type": "Offer",
-          "name": "Engineering assessment",
+          "name": "SlopCheck",
           "price": "79",
           "priceCurrency": "AUD",
           "availability": "https://schema.org/OutOfStock",
           "url": "https://slopcheck.axionventures.com.au/report/#purchase",
-          "description": "Automated full-tree A$79 assessment covering engineering quality, interface design, copywriting, and product simplicity, delivered as a PDF report, Markdown backlog, and JSON evidence."
+          "description": "Automated full-tree single or multi-repository A$79 assessment running containerised native scanners and delivering a consolidated PDF report, Wave 1 to 3 Markdown backlog, and JSON evidence."
         }
       ]
     }
@@ -85,21 +85,53 @@
 
 <main id="main">
   <section class="hero wrap">
-    <h1>See what a codebase costs to own</h1>
+    <h1>Understand what to fix, what to simplify, and what to leave alone</h1>
     <p class="lede">
-      Paste a public GitHub repository to check the structural habits that slow maintenance: missing tests, silenced type checks, committed secrets, and untracked installs. Every finding links directly to the file behind it.
+      Assess a public GitHub repository or upload a local ZIP archive directly in your browser. SlopCheck evaluates engineering quality, interface design, copywriting, and product simplicity without requiring an account or uploading private source code.
     </p>
 
+    <div class="source-tabs" role="group" aria-label="Source input method">
+      <button type="button" class="source-tab active" data-source-mode="github" aria-pressed="true">Public GitHub URL</button>
+      <button type="button" class="source-tab" data-source-mode="zip" aria-pressed="false">Local ZIP archive (private stays in browser)</button>
+    </div>
+
     <form id="scan-form" class="scanbar" autocomplete="off" novalidate>
-      <label class="sr-only" for="repo-input">Public GitHub repository</label>
-      <span class="prefix" aria-hidden="true">github.com/</span>
-      <input id="repo-input" name="repo" type="text" placeholder="owner/repository" spellcheck="false" autocapitalize="off" autocorrect="off" required aria-describedby="scan-hint">
-      <button type="submit" id="scan-btn">Scan repo</button>
+      <div id="source-panel-github" class="source-panel">
+        <label class="sr-only" for="repo-input">Public GitHub repository</label>
+        <span class="prefix" aria-hidden="true">github.com/</span>
+        <input id="repo-input" name="repo" type="text" placeholder="owner/repository" spellcheck="false" autocapitalize="off" autocorrect="off" aria-describedby="scan-hint">
+      </div>
+      <div id="source-panel-zip" class="source-panel zip-panel" hidden>
+        <label id="zip-dropzone" class="zip-dropzone" for="zip-input">
+          <span class="drop-label">Drop a .zip archive here or click to choose a local repository (up to 500 text files / 6 MB, zero upload)</span>
+          <input id="zip-input" type="file" accept=".zip,application/zip" class="sr-only">
+        </label>
+      </div>
+      <button type="submit" id="scan-btn">Assess repository</button>
     </form>
+
     <div class="scan-meta">
       <p class="hint" id="scan-hint">
-        Runs in your browser against public GitHub repositories. No signup or storage.
+        Single repository or monorepo per free scan (up to 250 prioritised GitHub files or 500 local ZIP files). Private ZIP code never leaves your device.
       </p>
+      <label class="history-toggle">
+        <input type="checkbox" id="history-opt-in">
+        <span>Save recent scan summaries in this browser only</span>
+      </label>
+    </div>
+
+    <div id="local-history" class="local-history" hidden>
+      <div class="history-head">
+        <strong>Recent browser scans</strong>
+        <button type="button" id="clear-history-btn" class="link-btn">Clear history</button>
+      </div>
+      <ul id="local-history-list"></ul>
+    </div>
+
+    <div id="multi-repo-picker" class="notice" hidden>
+      <strong>Multiple repositories detected in this ZIP archive</strong>
+      <p>SlopCheck Free assesses one repository at a time (legitimate monorepos are supported as one). Choose one repository below to inspect free, or <a href="/report/">assess the whole multi-repository system together (A$79)</a>.</p>
+      <div id="multi-repo-options" class="picker-actions"></div>
     </div>
 
     <div id="progress" class="progress" role="status" aria-live="polite" hidden>
@@ -108,61 +140,76 @@
     </div>
     <div id="error" class="notice error" role="alert" hidden></div>
     <noscript>
-      <p class="notice error">Slopcheck needs JavaScript enabled to read a repository in your browser.</p>
+      <p class="notice error">Slopcheck needs JavaScript enabled to inspect repositories and archives locally in your browser.</p>
     </noscript>
   </section>
 
   <section id="result" class="result wrap" hidden aria-labelledby="result-heading">
-    <h2 id="result-heading" class="sr-only" tabindex="-1">Scan result</h2>
+    <h2 id="result-heading" class="sr-only" tabindex="-1">Assessment result</h2>
 
-    <div class="scorecard" id="scorecard">
-      <div class="gauge" id="gauge" data-band="low">
-        <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
-          <circle class="track" cx="60" cy="60" r="52"></circle>
-          <circle class="fill" id="gauge-fill" cx="60" cy="60" r="52"></circle>
-        </svg>
-        <p class="score" aria-hidden="true"><span id="score-value">0</span><small>/100</small></p>
-        <p class="sr-only" id="score-sr">Risk index 0 out of 100 (lower is better).</p>
-      </div>
-
-      <div class="verdict">
+    <div class="verdict-banner" id="scorecard">
+      <div class="verdict-main">
         <p class="repo-line">
           <a id="repo-link" href="https://github.com" target="_blank" rel="noopener noreferrer"><span id="repo-name">owner/repository</span></a>
-          <span class="repo-note">Browser scan (40-file sample)</span>
+          <span class="repo-note" id="repo-note">Browser scan</span>
         </p>
-        <p class="grade-line"><span class="grade-label">Risk index (0 = lowest risk, lower is better)</span> <strong id="grade-value">-</strong></p>
+        <p class="grade-line">
+          <span class="grade-label">Overall verdict</span>
+          <strong id="grade-value" class="verdict-badge neutral">-</strong>
+        </p>
         <p class="summary" id="summary"></p>
-        <ul class="tally" id="tally"></ul>
         <p class="coverage" id="coverage"></p>
       </div>
     </div>
 
+    <div id="areas-grid" class="area-grid" aria-label="Four-area assessment summary"></div>
+
+    <div id="working-well" class="working-well-card" hidden>
+      <h2>What is working well (leave alone)</h2>
+      <ul id="working-well-list"></ul>
+    </div>
+
     <div class="findings-head">
-      <h2 id="findings-title">Findings</h2>
-      <p>Confidence states how reliable the observation is; every item links to GitHub evidence.</p>
+      <div>
+        <h2 id="findings-title">Actionable findings</h2>
+        <p>Every computed finding in scope is shown in full, with file evidence and a copyable prompt for your coding agent.</p>
+      </div>
+      <div class="area-filters" role="group" aria-label="Filter findings by area">
+        <button type="button" class="filter-pill active" data-area-filter="all">All</button>
+        <button type="button" class="filter-pill" data-area-filter="engineering">Engineering</button>
+        <button type="button" class="filter-pill" data-area-filter="design">Design</button>
+        <button type="button" class="filter-pill" data-area-filter="copywriting">Copywriting</button>
+        <button type="button" class="filter-pill" data-area-filter="product">Product</button>
+      </div>
     </div>
     <div id="findings" class="findings"></div>
 
+    <aside id="sponsor-slot" class="sponsor-slot" aria-label="Sponsor" data-ad-provider="direct" hidden></aside>
+
     <div class="share" id="share" hidden>
-      <label for="share-link">Share or save this scan</label>
-      <div class="share-row">
+      <label for="share-link">Share or save this assessment</label>
+      <div id="share-public-row" class="share-row">
         <input id="share-link" type="text" readonly aria-describedby="copy-status">
         <button type="button" id="copy-btn" class="btn-secondary">Copy link</button>
         <button type="button" id="copy-summary-btn" class="btn-secondary">Copy summary</button>
-        <button type="button" id="print-btn" class="btn-secondary">Print report</button>
+        <button type="button" id="print-btn" class="btn-secondary">Print / Save PDF</button>
+      </div>
+      <div id="share-private-note" class="private-share-note" hidden>
+        <strong>Private ZIP archive mode:</strong> Public share links are disabled so local source code and private findings are never exposed. You can still copy the Markdown summary locally or print this page.
       </div>
       <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
     </div>
 
     <div class="result-cta" id="result-cta">
       <div class="result-cta-copy">
-        <p id="result-cta-title"><strong>Turn the full repository into a remediation plan</strong></p>
-        <p id="result-cta-detail">The automated A$79 report inspects the complete file tree (up to 1,500 files), audits CI and module seams, and emails a PDF plus a Wave 1 to 3 Markdown backlog.</p>
+        <p id="result-cta-title"><strong>Need full-tree native verification or multi-repository system analysis?</strong></p>
+        <p id="result-cta-detail">The automated A$79 assessment runs containerised Gitleaks, OSV-Scanner CVEs, Opengrep SAST, TypeScript Compiler AST, dependency-cruiser, Impeccable CLI, and Vale across up to 1,500–2,500 files, then emails a consolidated PDF report and Wave 1 to 3 Markdown backlog.</p>
       </div>
       <div class="result-cta-actions">
-        <a class="btn" href="/report/#purchase">Buy the report (A$79)</a>
+        <a class="btn" href="/report/#purchase">Upgrade to A$79 assessment</a>
+        <a class="btn ghost" href="/report/#precheck">Multi-repo / ZIP check</a>
         <button type="button" id="copy-repo-url-btn" class="btn-secondary">Copy repo URL</button>
-        <a class="btn ghost" href="/sample-report/">Inspect sample output</a>
+        <a class="btn ghost" href="/sample-report/">Sample output</a>
       </div>
     </div>
   </section>
@@ -170,31 +217,31 @@
   <section class="block wrap">
     <div class="split-band">
       <div>
-        <h2>Clear evidence on every check</h2>
+        <h2>One methodology across Free and Paid</h2>
         <p class="section-lede">
-          When scoping a takeover or deciding whether to keep building, vague scores waste time. Each finding names what was checked, why it adds cost, and the exact files behind it.
+          SlopCheck Free is not a superficial marketing score. It runs the same four-area model, terminology, and deep structural patterns in your browser, withholding nothing we can compute cleanly at zero cost.
         </p>
         <ul class="check-index">
-          <li><strong>Tests and verification</strong><span>Flags missing test suites or sparse coverage against the source count.</span></li>
-          <li><strong>Type integrity</strong><span>Counts <code>@ts-ignore</code>, <code>@ts-expect-error</code>, <code>as any</code>, and <code>strict</code> disabled.</span></li>
-          <li><strong>Secrets and config</strong><span>Finds committed <code>.env</code> files and key-shaped literals in source files.</span></li>
-          <li><strong>Build hygiene</strong><span>Detects missing or conflicting lockfiles and committed build folders.</span></li>
-          <li><strong>Unsafe sinks and cohesion</strong><span>Flags raw HTML injection, <code>eval</code>, and files over 900 lines.</span></li>
+          <li><strong>Engineering quality</strong><span>Detects command injection, hardcoded fallback secrets, unvalidated manifest paths, unsafe HTML, missing tests, and silencer markers.</span></li>
+          <li><strong>Interface design</strong><span>Checks contrast, heading hierarchy, focus outlines, inline style overload, and responsive layout patterns.</span></li>
+          <li><strong>Copywriting</strong><span>Highlights placeholder wording, generic hype, wordy phrasing, redundant headings, and ambiguous buttons.</span></li>
+          <li><strong>Product simplicity</strong><span>Maps reachable pages, dead-end flows, duplicate screens, and essential auth/payment safeguards to keep.</span></li>
         </ul>
-        <p class="section-link"><a href="/methodology/">Read the full check list and methodology</a></p>
+        <p class="section-link"><a href="/methodology/">Read methodology, OWASP CWE/ASVS mapping, and benchmarks</a></p>
       </div>
 
       <div>
         <article class="finding high">
           <div class="finding-head">
             <span class="sev high">High</span>
-            <h3>Example finding: Checkout routes without automated tests</h3>
+            <span class="area-tag">Engineering quality</span>
+            <span class="std-pill">CWE-78 · ASVS V5.3.8</span>
+            <h3>Example finding: Interpolated shell clone in runtime installer</h3>
           </div>
           <dl>
-            <div class="row"><dt>Checked</dt><dd>Sampled <code>example/checkout-app</code> source modules, route handlers, and <code>package.json</code> test scripts.</dd></div>
-            <div class="row"><dt>Practical consequence</dt><dd>Billing and webhook regressions depend on manual clicking before deploy rather than repeatable automated assertions.</dd></div>
-            <div class="row"><dt>Confidence</dt><dd>High</dd></div>
-            <div class="row"><dt>Justification &amp; limits</dt><dd>Distinguishes early prototypes from production checkouts; paid assessments also inspect CI gates and leave intentional trade-offs alone.</dd></div>
+            <div class="row"><dt>Why it matters</dt><dd>External URLs or branch arguments concatenated into shell strings allow arbitrary command execution.</dd></div>
+            <div class="row"><dt>What to change</dt><dd>Pass static binary arguments via <code>execFile</code> / <code>spawn</code> with an explicit array and <code>shell: false</code>.</dd></div>
+            <div class="row"><dt>Scope note</dt><dd>Shown in full on both SlopCheck Free and SlopCheck A$79 with copyable coding-agent prompts.</dd></div>
           </dl>
         </article>
       </div>
@@ -204,43 +251,43 @@
   <section id="report" class="block wrap">
     <div class="split-band offer-band">
       <div>
-        <h2>Need a full four-area engineering assessment?</h2>
+        <h2>When to upgrade to the A$79 system assessment</h2>
         <p class="section-lede">
-          The free browser scan checks a 40-file sample against 11 structural signals. The automated A$79 assessment inspects the complete repository tree across four complementary areas: engineering quality, interface design, copywriting, and product simplicity.
+          Use SlopCheck Free for fast single-repository or local-ZIP checks. Choose SlopCheck (A$79) when you need full-tree native scanners, connected multi-repository analysis across frontend + backend + extension repos, and client-ready deliverables.
         </p>
         <div class="deliverable-stack">
           <article class="deliverable-item">
-            <h3>1. Client-ready PDF report</h3>
-            <p>Full-tree assessment up to 1,500 files with an executive verdict, what should remain unchanged, architecture and CI findings, UI and copy review, and lockfile licence inventory.</p>
+            <h3>1. Multi-repository system intelligence</h3>
+            <p>Ingests combinations of GitHub URLs and private ZIPs, validates true system relationships, and detects cross-repo API mismatches, dependency drift, and extension contract gaps.</p>
           </article>
           <article class="deliverable-item">
-            <h3>2. Ordered Markdown backlog and JSON evidence</h3>
-            <p>Wave 1 to 3 tickets with blocking edges, effort estimates, exact file links, verification steps, and coding-agent prompts, plus machine-readable JSON evidence.</p>
+            <h3>2. Hardened container scanners &amp; PDF deliverables</h3>
+            <p>Runs Gitleaks, OSV-Scanner, Opengrep, TypeScript AST, dependency-cruiser, Lizard, Impeccable CLI, and Vale, delivering one PDF report, Wave 1–3 Markdown backlog, and JSON evidence.</p>
           </article>
         </div>
         <p class="section-link">
-          <a href="/sample-report/">Inspect a full live sample output</a> · <a href="/report/">Read everything inside the A$79 package</a>
+          <a href="/sample-report/">Inspect a full sample output</a> · <a href="/report/">Prepare multi-repo check or buy A$79</a>
         </p>
       </div>
 
       <article class="offer primary">
         <div class="offer-top">
-          <span class="badge">Automated delivery</span>
-          <h3>Four-area assessment and ticket backlog</h3>
+          <span class="badge">Ad-free · Multi-repo system ready</span>
+          <h3>SlopCheck Comprehensive Assessment</h3>
           <p class="price">A$79 <small>one-off, inc GST</small></p>
         </div>
         <ul>
-          <li>Assesses engineering quality, interface design, copywriting, and user-journey simplicity up to 1,500 files</li>
-          <li>Runs Gitleaks, OSV-Scanner, Opengrep, TypeScript AST, Oxlint, dependency-cruiser, Lizard, Impeccable, and Vale</li>
-          <li>Distinguishes confirmed problems and justified simplifications from intentional trade-offs you should keep</li>
-          <li>Immediate order confirmation email, with PDF, Markdown backlog, and JSON evidence emailed within 30 to 90 minutes</li>
+          <li>Single repo (1,500 files) or connected multi-repo system (up to 10 repos / 2,500 files, public URLs or private ZIPs)</li>
+          <li>Full containerised scanner stack (Gitleaks, OSV-Scanner CVEs, Opengrep, TypeScript AST, dep-cruiser, Lizard, Impeccable, Vale)</li>
+          <li>Clear executive judgement, what to keep untouched, consolidated PDF with architecture diagrams, and Wave 1–3 Markdown backlog</li>
+          <li>Immediate confirmation email, delivery in 30–90 minutes, private source wiped immediately, full automatic refund on unreadable repos</li>
         </ul>
         <div class="offer-actions">
           <a class="btn" href="/report/#purchase">Buy the report (A$79)</a>
-          <a class="btn ghost" href="/sample-report/">View sample report</a>
+          <a class="btn ghost" href="/report/#precheck">Check multiple repos / ZIPs</a>
         </div>
         <p class="fine">
-          Refunded in full automatically if the repository cannot be read; 14-day refund if not delivered as described. Static analysis only (<a href="/terms/">terms</a>, <a href="/methodology/">methodology</a>).
+          Refunded in full automatically if the repository cannot be read; 14-day refund if not delivered as described (<a href="/terms/">terms</a>, <a href="/methodology/">methodology</a>).
         </p>
       </article>
     </div>
@@ -250,7 +297,7 @@
     <div class="proof-strip">
       <div>
         <h2>Inspect a live sample or run it in CI</h2>
-        <p>Download the PDF, Markdown backlog, and JSON evidence from a synthetic fixture repository, or add structural checks to pull requests with the free GitHub Action.</p>
+        <p>Download sample PDF, Markdown backlog, and JSON evidence outputs, or enforce checks on pull requests with the free GitHub Action.</p>
       </div>
       <div class="proof-actions">
         <a class="btn ghost" href="/sample-report/">View sample output</a>

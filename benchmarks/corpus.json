@@ -1,0 +1,145 @@
+{
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-12-06",
+  "disclaimer": "Calibration dataset covering offline smoke fixtures and pinned public reference repositories. OWASP Benchmark and ASVS references measure deterministic detector behaviour and never imply OWASP endorsement or certification.",
+  "sourceDatasetsInvestigated": [
+    {
+      "id": "qualityclouds/state-of-ai-code-2026",
+      "licence": "CC-BY-4.0",
+      "scope": "424 AI-generated projects (21.6M LOC, Lovable/AI-built patterns including 14% leaked secrets and 99% security findings rate)",
+      "usage": "Taxonomy & empirical defect priors for AI-generated web apps without hardcoding project rules"
+    },
+    {
+      "id": "yueyueL/tech-debt-ai-coding",
+      "licence": "Research dataset",
+      "scope": "300k+ AI-authored commits across 6,299 repositories",
+      "usage": "Paired pre/post-remediation patterns and long-lived technical debt taxonomy"
+    }
+  ],
+  "entries": [
+    {
+      "id": "healthy-astro-ts",
+      "category": "ai-or-modern-production",
+      "sourceType": "local-fixture",
+      "path": "test/corpus/healthy-astro-ts",
+      "licence": "MIT",
+      "expectedApplicationType": "civic-governance-app",
+      "expectedConfirmedCount": 0,
+      "knownFalsePositivesToAvoid": ["ts-strict-off", "runtime-circular-dependency", "commercial-pricing"]
+    },
+    {
+      "id": "defective-node-app",
+      "category": "intentionally-defective",
+      "sourceType": "local-fixture",
+      "path": "test/corpus/defective-node-app",
+      "licence": "MIT",
+      "expectedApplicationType": "web-app",
+      "expectedRules": ["unsafe-html", "ts-strict-off", "no-tests"]
+    },
+    {
+      "id": "python-fastapi-service",
+      "category": "prototype-or-service",
+      "sourceType": "local-fixture",
+      "path": "test/corpus/python-fastapi-service",
+      "licence": "MIT",
+      "expectedApplicationType": "api-service",
+      "expectedLanguages": ["Python"]
+    },
+    {
+      "id": "aometry-single-pinned",
+      "category": "axion-and-fusion",
+      "sourceType": "github-pinned",
+      "repository": "Aometry/Aometry",
+      "revision": "4fe2422c1b3c1b516dc37ada241421f5947cea4a",
+      "licence": "MIT (declared in package.json; conflicts with ISC in README.md)",
+      "expectedApplicationType": "modular-bot-platform",
+      "expectedRules": ["shell-command-injection", "hardcoded-fallback-credential", "unvalidated-manifest-path", "placeholder-test-script"]
+    },
+    {
+      "id": "aometry-plus-extension-system",
+      "category": "multi-repo-system",
+      "sourceType": "github-multi",
+      "repositories": ["Aometry/Aometry@4fe2422c1b3c1b516dc37ada241421f5947cea4a", "Fusion-Party-Aus/aometry-repo"],
+      "expectedRelationship": "confirmed",
+      "expectedSystemRules": ["system-cross-repo-dep-drift", "system-integration-env-gap"]
+    },
+    {
+      "id": "mature-oss-expressjs",
+      "category": "mature-oss",
+      "sourceType": "github-reference",
+      "repository": "expressjs/express",
+      "licence": "MIT",
+      "releaseTierOnly": true,
+      "notes": "Mature Node HTTP library benchmark (verifies low false-positive rate on idiomatic CJS middleware)"
+    },
+    {
+      "id": "mature-oss-vuejs-core",
+      "category": "mature-oss",
+      "sourceType": "github-reference",
+      "repository": "vuejs/core",
+      "licence": "MIT",
+      "releaseTierOnly": true,
+      "notes": "Mature TS monorepo benchmark (distinguishes necessary compiler complexity from accidental slop)"
+    },
+    {
+      "id": "mature-oss-django",
+      "category": "mature-oss",
+      "sourceType": "github-reference",
+      "repository": "django/django",
+      "licence": "BSD-3-Clause",
+      "releaseTierOnly": true
+    },
+    {
+      "id": "mature-oss-tokio",
+      "category": "mature-oss",
+      "sourceType": "github-reference",
+      "repository": "tokio-rs/tokio",
+      "licence": "MIT",
+      "releaseTierOnly": true,
+      "coverageLimitation": "Rust partial coverage reported explicitly"
+    },
+    {
+      "id": "mature-oss-sqlite",
+      "category": "mature-oss",
+      "sourceType": "github-reference",
+      "repository": "sqlite/sqlite",
+      "licence": "Public Domain",
+      "releaseTierOnly": true,
+      "coverageLimitation": "C language reported explicitly as partial/limited coverage"
+    },
+    {
+      "id": "mature-oss-git",
+      "category": "mature-oss",
+      "sourceType": "github-reference",
+      "repository": "git/git",
+      "licence": "GPL-2.0-only",
+      "releaseTierOnly": true,
+      "coverageLimitation": "C/Shell reported explicitly as partial/limited coverage"
+    },
+    {
+      "id": "mature-oss-jellyfin",
+      "category": "mature-oss",
+      "sourceType": "github-reference",
+      "repository": "jellyfin/jellyfin",
+      "licence": "GPL-2.0-only",
+      "releaseTierOnly": true,
+      "coverageLimitation": "C#/.NET reported explicitly as partial/limited coverage"
+    },
+    {
+      "id": "owasp-juice-shop",
+      "category": "intentionally-vulnerable",
+      "sourceType": "github-reference",
+      "repository": "juice-shop/juice-shop",
+      "licence": "MIT",
+      "releaseTierOnly": true
+    },
+    {
+      "id": "owasp-benchmark",
+      "category": "owasp-calibration",
+      "sourceType": "paired-calibration-and-reference",
+      "repository": "OWASP/BenchmarkJava",
+      "licence": "Apache-2.0",
+      "notes": "Offline OWASP confusion-matrix paired suite runs in smoke; full BenchmarkJava JS/Node ruleset evaluation runs in release mode"
+    }
+  ]
+}

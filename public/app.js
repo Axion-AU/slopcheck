@@ -1,37 +1,62 @@
-// The engine's source of truth is src/analysis.js; scripts/build.mjs copies it
-// next to this file so the deployed public/ directory is self-contained.
-import { parseRepo, pickFiles, analyse, gradeFor } from './analysis.js';
+/* SlopCheck Free unified browser scanner controller. */
+import {
+  getEntitlement,
+  ingestProjectSources,
+  parseRepo,
+  pickFiles,
+  runBrowserAssessment,
+} from './assessment-engine.js';
 import { ScanError, getRepoMeta, getTree, sampleFiles } from './github.js';
-import { el, buildSummaryText, copyString, renderResultView } from './render-result.js';
+import { mountSponsorSlot } from './ads.js';
+import {
+  el,
+  buildSummaryText,
+  copyString,
+  renderFindingsList,
+  renderResultView,
+} from './render-result.js';
+
+const HISTORY_KEY = 'slopcheck_local_history_v1';
+const HISTORY_PREF_KEY = 'slopcheck_save_history_v1';
 
 const form = document.getElementById('scan-form');
 const input = document.getElementById('repo-input');
+const zipFileInput = document.getElementById('zip-input');
+const zipDropZone = document.getElementById('zip-dropzone');
+const sourceModeBtns = document.querySelectorAll('[data-source-mode]');
+const githubPanel = document.getElementById('source-panel-github');
+const zipPanel = document.getElementById('source-panel-zip');
 const button = document.getElementById('scan-btn');
+const zipPickerModal = document.getElementById('multi-repo-picker');
+const zipPickerList = document.getElementById('multi-repo-options');
+
 const progress = document.getElementById('progress');
 const progressLabel = document.getElementById('progress-label');
 const progressFill = document.getElementById('progress-fill');
 const errorBox = document.getElementById('error');
 const result = document.getElementById('result');
 const resultHeading = document.getElementById('result-heading');
+const sponsorSlot = document.getElementById('sponsor-slot');
 
 const dom = {
-  gauge: document.getElementById('gauge'),
-  gaugeFill: document.getElementById('gauge-fill'),
-  scoreValue: document.getElementById('score-value'),
-  scoreSr: document.getElementById('score-sr'),
   repoLink: document.getElementById('repo-link'),
   repoName: document.getElementById('repo-name'),
+  repoNote: document.getElementById('repo-note'),
   gradeValue: document.getElementById('grade-value'),
   summary: document.getElementById('summary'),
-  tally: document.getElementById('tally'),
   coverage: document.getElementById('coverage'),
+  areasGrid: document.getElementById('areas-grid'),
+  workingWellWrap: document.getElementById('working-well'),
   findingsWrap: document.getElementById('findings'),
   findingsTitle: document.getElementById('findings-title'),
   resultCtaTitle: document.getElementById('result-cta-title'),
   resultCtaDetail: document.getElementById('result-cta-detail'),
 };
 
+const filterBtns = document.querySelectorAll('[data-area-filter]');
 const share = document.getElementById('share');
+const sharePublicRow = document.getElementById('share-public-row');
+const sharePrivateNote = document.getElementById('share-private-note');
 const shareLink = document.getElementById('share-link');
 const copyBtn = document.getElementById('copy-btn');
 const copySummaryBtn = document.getElementById('copy-summary-btn');
@@ -39,45 +64,55 @@ const printBtn = document.getElementById('print-btn');
 const copyStatus = document.getElementById('copy-status');
 const copyRepoUrlBtn = document.getElementById('copy-repo-url-btn');
 
+const historyToggle = document.getElementById('history-opt-in');
+const historySection = document.getElementById('local-history');
+const historyList = document.getElementById('local-history-list');
+const clearHistoryBtn = document.getElementById('clear-history-btn');
+
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let sourceMode = 'github';
 let scanning = false;
 let scanToken = 0;
+let lastRenderState = null;
 let lastSummaryText = '';
-let lastRepoUrl = '';
+let pendingZipFile = null;
 
 function setProgress(message, percent = 25) {
   if (progressLabel) progressLabel.textContent = message;
   if (progressFill) progressFill.style.width = `${Math.min(100, Math.max(8, percent))}%`;
-  progress.hidden = false;
+  if (progress) progress.hidden = false;
 }
 
 function clearProgress() {
-  progress.hidden = true;
+  if (progress) progress.hidden = true;
   if (progressLabel) progressLabel.textContent = '';
   if (progressFill) progressFill.style.width = '0%';
 }
 
 function clearError() {
+  if (!errorBox) return;
   errorBox.hidden = true;
   errorBox.replaceChildren();
-  input.removeAttribute('aria-invalid');
+  input?.removeAttribute('aria-invalid');
 }
 
 function showError(title, detail) {
   clearProgress();
+  if (!errorBox) return;
   errorBox.replaceChildren();
   errorBox.append(el('strong', null, title));
   if (detail) errorBox.append(el('p', null, detail));
   errorBox.hidden = false;
-  input.setAttribute('aria-invalid', 'true');
+  if (sourceMode === 'github') input?.setAttribute('aria-invalid', 'true');
 }
 
 function setBusy(isBusy) {
   scanning = isBusy;
-  button.disabled = isBusy;
-  if (exampleBtn) exampleBtn.disabled = isBusy;
-  button.textContent = isBusy ? 'Scanning...' : 'Scan repo';
-  form.setAttribute('aria-busy', isBusy ? 'true' : 'false');
+  if (button) {
+    button.disabled = isBusy;
+    button.textContent = isBusy ? 'Assessing...' : sourceMode === 'zip' ? 'Assess ZIP archive' : 'Assess repository';
+  }
+  form?.setAttribute('aria-busy', isBusy ? 'true' : 'false');
 }
 
 function shareUrlFor(owner, repo) {
@@ -91,10 +126,149 @@ function shareUrlFor(owner, repo) {
   }
 }
 
-async function runScan(rawInput) {
+function updateSourceMode(mode) {
+  sourceMode = mode === 'zip' ? 'zip' : 'github';
+  for (const btn of sourceModeBtns) {
+    const active = btn.dataset.sourceMode === sourceMode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+  if (githubPanel) githubPanel.hidden = sourceMode !== 'github';
+  if (zipPanel) zipPanel.hidden = sourceMode !== 'zip';
+  if (zipPickerModal) zipPickerModal.hidden = true;
+  clearError();
+  setBusy(false);
+}
+
+for (const btn of sourceModeBtns) {
+  btn.addEventListener('click', () => updateSourceMode(btn.dataset.sourceMode));
+}
+
+function refreshHistoryUi() {
+  if (!historySection || !historyList) return;
+  let enabled = false;
+  let items = [];
+  try {
+    enabled = window.localStorage?.getItem(HISTORY_PREF_KEY) === '1';
+    if (enabled) items = JSON.parse(window.localStorage?.getItem(HISTORY_KEY) || '[]');
+  } catch {
+    enabled = false;
+  }
+  if (historyToggle) historyToggle.checked = enabled;
+  if (!enabled || !Array.isArray(items) || items.length === 0) {
+    historySection.hidden = true;
+    return;
+  }
+  historySection.hidden = false;
+  historyList.replaceChildren();
+  for (const entry of items.slice(0, 6)) {
+    const li = el('li');
+    const txt = `${entry.repoFull} · ${entry.verdict} (${entry.sampledFiles} files, ${entry.when})`;
+    if (entry.privateSource) {
+      li.append(el('span', null, `${txt} [Local ZIP]`));
+    } else {
+      const a = el('a', null, txt);
+      a.href = `/?repo=${encodeURIComponent(entry.repoFull)}`;
+      li.append(a);
+    }
+    historyList.append(li);
+  }
+}
+
+function saveHistoryEntry(rendered) {
+  try {
+    if (window.localStorage?.getItem(HISTORY_PREF_KEY) !== '1') return;
+    const prev = JSON.parse(window.localStorage.getItem(HISTORY_KEY) || '[]');
+    const next = [
+      {
+        repoFull: rendered.repoFull,
+        verdict: rendered.verdictLabel,
+        sampledFiles: rendered.coverage.sampledFiles,
+        privateSource: rendered.privateSource,
+        when: new Date().toLocaleDateString('en-AU'),
+      },
+      ...prev.filter((i) => i.repoFull !== rendered.repoFull),
+    ].slice(0, 8);
+    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+    refreshHistoryUi();
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+if (historyToggle) {
+  historyToggle.addEventListener('change', () => {
+    try {
+      if (historyToggle.checked) window.localStorage.setItem(HISTORY_PREF_KEY, '1');
+      else {
+        window.localStorage.removeItem(HISTORY_PREF_KEY);
+        window.localStorage.removeItem(HISTORY_KEY);
+      }
+      refreshHistoryUi();
+    } catch {
+      /* ignore */
+    }
+  });
+}
+
+if (clearHistoryBtn) {
+  clearHistoryBtn.addEventListener('click', () => {
+    try {
+      window.localStorage.removeItem(HISTORY_KEY);
+      refreshHistoryUi();
+    } catch {
+      /* ignore */
+    }
+  });
+}
+
+function showRenderedOutcome(resultBundle, parsed, meta) {
+  const rendered = renderResultView(dom, { resultBundle, parsed, meta });
+  lastRenderState = rendered;
+
+  for (const btn of filterBtns) {
+    btn.classList.toggle('active', btn.dataset.areaFilter === 'all');
+  }
+
+  const shareUrl = rendered.privateSource ? null : shareUrlFor(rendered.owner, rendered.repo);
+  if (share) share.hidden = false;
+  if (sharePublicRow) sharePublicRow.hidden = rendered.privateSource;
+  if (sharePrivateNote) sharePrivateNote.hidden = !rendered.privateSource;
+  if (shareLink && shareUrl) shareLink.value = shareUrl;
+  if (copyRepoUrlBtn) copyRepoUrlBtn.hidden = rendered.privateSource;
+  if (copyStatus) copyStatus.textContent = '';
+
+  lastSummaryText = buildSummaryText({
+    repoFull: rendered.repoFull,
+    verdictLabel: rendered.verdictLabel,
+    areas: rendered.areas,
+    findings: rendered.findings,
+    coverage: rendered.coverage,
+    shareUrl,
+  });
+
+  if (!rendered.privateSource) {
+    try {
+      window.history.replaceState(null, '', shareUrl);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  saveHistoryEntry(rendered);
+  if (sponsorSlot) mountSponsorSlot(sponsorSlot);
+
+  clearProgress();
+  if (result) result.hidden = false;
+  resultHeading?.focus({ preventScroll: true });
+  result?.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
+}
+
+async function runGithubScan(rawInput) {
   if (scanning) return;
   clearError();
-  result.hidden = true;
+  if (zipPickerModal) zipPickerModal.hidden = true;
+  if (result) result.hidden = true;
   setBusy(true);
   const token = ++scanToken;
 
@@ -108,156 +282,220 @@ async function runScan(rawInput) {
   if (!parsed || !parsed.owner || !parsed.repo) {
     setBusy(false);
     showError(
-      'Enter a repository',
-      'Use owner/repository, for example expressjs/express, or paste the full GitHub URL.'
+      'Enter a public GitHub repository',
+      'Use owner/repository (for example expressjs/express) or paste the full GitHub URL, or switch to Local ZIP to upload private source.'
     );
-    input.focus();
+    input?.focus();
     return;
   }
 
   try {
+    const freeEntitlement = getEntitlement('slopcheck-free');
     setProgress('Contacting GitHub', 20);
     const meta = await getRepoMeta(parsed.owner, parsed.repo);
     if (token !== scanToken) return;
 
-    const branch = meta && meta.default_branch ? meta.default_branch : 'HEAD';
-    setProgress('Reading the file tree', 45);
+    const branch = meta?.default_branch || 'HEAD';
+    setProgress('Reading the repository tree', 42);
     const tree = await getTree(parsed.owner, parsed.repo, branch);
     if (token !== scanToken) return;
 
-    const entries = tree && Array.isArray(tree.tree) ? tree.tree : [];
-    const paths = entries
-      .filter((entry) => entry && entry.type === 'blob' && typeof entry.path === 'string')
-      .map((entry) => entry.path);
-
+    const entries = Array.isArray(tree?.tree) ? tree.tree : [];
+    const paths = entries.filter((e) => e && e.type === 'blob' && typeof e.path === 'string').map((e) => e.path);
     if (paths.length === 0) {
-      throw new ScanError('Repository is empty', 'There are no files on the default branch, so there is nothing to scan.');
+      throw new ScanError('Repository is empty', 'GitHub reports no files on the default branch.');
     }
 
-    const chosen = (pickFiles(paths) || []).filter((p) => typeof p === 'string' && p);
+    const chosen = (pickFiles(paths, freeEntitlement.limits.githubMaxFiles || 250) || []).filter(Boolean);
     if (chosen.length === 0) {
-      throw new ScanError('Nothing to sample', 'This repository has files, but none that Slopcheck recognises as source or configuration.');
+      throw new ScanError('Nothing recognised to assess', 'This repository contains no supported source or configuration files.');
     }
 
-    setProgress(`Fetching ${chosen.length} sampled ${chosen.length === 1 ? 'file' : 'files'}`, 72);
+    setProgress(`Fetching ${chosen.length} prioritised files`, 68);
     const sampled = await sampleFiles(parsed.owner, parsed.repo, branch, chosen);
     if (token !== scanToken) return;
 
     if (Object.keys(sampled.files).length === 0) {
-      throw new ScanError('Could not read the sampled files', 'The files could not be fetched from GitHub. Try again in a moment.');
+      throw new ScanError('Could not read sampled files', 'The files could not be fetched from GitHub. Try again shortly.');
     }
 
-    setProgress('Scoring findings', 94);
-    const metaForAnalysis = { ...(meta || {}), truncated: !!(tree && tree.truncated) };
-    const analysis = analyse({ meta: metaForAnalysis, paths, files: sampled.files });
-    if (token !== scanToken) return;
-
-    const rendered = renderResultView(dom, {
+    setProgress('Running four-area v4.1 assessment', 90);
+    const metaForAnalysis = { ...(meta || {}), truncated: Boolean(tree?.truncated) || Boolean(sampled.truncated) };
+    const assessed = await runBrowserAssessment({
+      repoName: `${parsed.owner}/${parsed.repo}`,
+      branch,
       meta: metaForAnalysis,
       paths,
       files: sampled.files,
-      analysis: analysis || {},
-      parsed,
       bytesRead: sampled.bytesRead,
-      gradeFor,
+      truncated: metaForAnalysis.truncated,
+      privateSource: false,
     });
-
-    const url = shareUrlFor(parsed.owner, parsed.repo);
-    shareLink.value = url;
-    copyStatus.textContent = '';
-    copyBtn.textContent = 'Copy link';
-    if (copySummaryBtn) copySummaryBtn.textContent = 'Copy summary';
-    if (copyRepoUrlBtn) copyRepoUrlBtn.textContent = 'Copy repo URL';
-    share.hidden = false;
-
-    lastRepoUrl = rendered.repoUrl;
-    lastSummaryText = buildSummaryText({
-      owner: parsed.owner,
-      repo: parsed.repo,
-      score: rendered.score,
-      grade: rendered.grade,
-      findings: rendered.findings,
-      sampledCount: rendered.sampledCount,
-      totalPaths: rendered.totalPaths,
-      shareUrl: url,
-    });
-
-    try {
-      window.history.replaceState(null, '', url);
-    } catch {
-      /* ignore file:// history errors */
-    }
+    if (token !== scanToken) return;
 
     input.value = `${parsed.owner}/${parsed.repo}`;
-    clearProgress();
-    result.hidden = false;
-    resultHeading.focus({ preventScroll: true });
-    result.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
+    showRenderedOutcome(assessed, parsed, metaForAnalysis);
   } catch (error) {
     if (token !== scanToken) return;
-    if (error instanceof ScanError) {
-      showError(error.title, error.detail);
-    } else {
+    if (error instanceof ScanError) showError(error.title, error.detail);
+    else {
       console.error(error);
-      showError('The scan could not finish', 'Something failed while reading or scoring this repository. Try again.');
+      showError('The scan could not finish', error?.message || 'Something failed while assessing this repository.');
     }
   } finally {
     if (token === scanToken) setBusy(false);
   }
 }
 
-form.addEventListener('submit', (event) => {
-  event.preventDefault();
-  runScan(input.value).catch(() => setBusy(false));
+async function runZipScan(file, selectedRepoId = null) {
+  if (!file) {
+    showError('Choose a ZIP archive', 'Drop a repository .zip archive or click Choose ZIP file first.');
+    return;
+  }
+  clearError();
+  if (zipPickerModal) zipPickerModal.hidden = true;
+  if (result) result.hidden = true;
+  setBusy(true);
+  const token = ++scanToken;
+  pendingZipFile = file;
+
+  try {
+    setProgress('Validating and unpacking ZIP safely in your browser', 35);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const sub = await ingestProjectSources({
+      zipInputs: [{ name: file.name, bytes }],
+      tierId: 'slopcheck-free',
+      selectedRepoId,
+    });
+    if (token !== scanToken) return;
+
+    if (!sub.ok) {
+      if (sub.code === 'multi_repo_requires_selection' && zipPickerModal && zipPickerList) {
+        clearProgress();
+        zipPickerList.replaceChildren();
+        for (const name of sub.detectedRepoNames || []) {
+          const btn = el('button', 'btn-secondary', `Assess "${name}" free`);
+          btn.type = 'button';
+          btn.addEventListener('click', () => runZipScan(file, name));
+          zipPickerList.append(btn);
+        }
+        zipPickerModal.hidden = false;
+        return;
+      }
+      showError('Cannot assess archive under Free limits', sub.message);
+      return;
+    }
+
+    const target = sub.repositories[0];
+    setProgress(`Running four-area assessment on ${target.name}`, 85);
+    const assessed = await runBrowserAssessment({
+      repoName: target.name,
+      branch: 'local-zip',
+      meta: { truncated: target.truncated },
+      paths: target.paths,
+      files: target.files,
+      bytesRead: target.bytesRead,
+      truncated: target.truncated,
+      privateSource: true,
+    });
+    if (token !== scanToken) return;
+
+    showRenderedOutcome(assessed, { owner: 'local', repo: target.name }, { default_branch: 'local' });
+  } catch (err) {
+    if (token !== scanToken) return;
+    showError('ZIP archive could not be assessed', err?.message || 'The file may be encrypted, corrupted, or exceed browser safety limits.');
+  } finally {
+    if (token === scanToken) setBusy(false);
+  }
+}
+
+if (form) {
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (sourceMode === 'zip') {
+      const f = zipFileInput?.files?.[0] || pendingZipFile;
+      runZipScan(f).catch(() => setBusy(false));
+    } else {
+      runGithubScan(input?.value).catch(() => setBusy(false));
+    }
+  });
+}
+
+if (zipFileInput) {
+  zipFileInput.addEventListener('change', () => {
+    const f = zipFileInput.files?.[0];
+    if (f) {
+      pendingZipFile = f;
+      const lbl = zipDropZone?.querySelector('.drop-label');
+      if (lbl) lbl.textContent = `Selected: ${f.name} (${Math.round(f.size / 1024)} KB)`;
+      runZipScan(f).catch(() => setBusy(false));
+    }
+  });
+}
+
+if (zipDropZone) {
+  zipDropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    zipDropZone.classList.add('dragover');
+  });
+  zipDropZone.addEventListener('dragleave', () => zipDropZone.classList.remove('dragover'));
+  zipDropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    zipDropZone.classList.remove('dragover');
+    const f = e.dataTransfer?.files?.[0];
+    if (f) {
+      pendingZipFile = f;
+      const lbl = zipDropZone.querySelector('.drop-label');
+      if (lbl) lbl.textContent = `Selected: ${f.name} (${Math.round(f.size / 1024)} KB)`;
+      runZipScan(f).catch(() => setBusy(false));
+    }
+  });
+}
+
+for (const btn of filterBtns) {
+  btn.addEventListener('click', () => {
+    if (!lastRenderState) return;
+    for (const b of filterBtns) b.classList.toggle('active', b === btn);
+    renderFindingsList(dom.findingsWrap, dom.findingsTitle, lastRenderState.findings, {
+      owner: lastRenderState.owner,
+      repo: lastRenderState.repo,
+      branch: lastRenderState.branch,
+      privateSource: lastRenderState.privateSource,
+      activeArea: btn.dataset.areaFilter || 'all',
+    });
+  });
+}
+
+copyBtn?.addEventListener('click', async () => {
+  if (!shareLink?.value) return;
+  const ok = await copyString(shareLink.value);
+  copyStatus.textContent = ok ? 'Share link copied.' : 'Copy from the field manually.';
 });
 
-copyBtn.addEventListener('click', async () => {
-  if (!shareLink.value) return;
-  const copied = await copyString(shareLink.value);
-  if (copied) {
-    copyStatus.textContent = 'Link copied. Paste it into an email or proposal.';
-    copyBtn.textContent = 'Copied';
-    window.setTimeout(() => { copyBtn.textContent = 'Copy link'; }, 2400);
-  } else {
-    shareLink.focus();
-    shareLink.select();
-    copyStatus.textContent = 'Select the link and copy it from the field.';
+copySummaryBtn?.addEventListener('click', async () => {
+  const ok = await copyString(lastSummaryText);
+  copyStatus.textContent = ok ? 'Markdown summary copied.' : 'Could not copy summary.';
+});
+
+printBtn?.addEventListener('click', () => window.print());
+
+copyRepoUrlBtn?.addEventListener('click', async () => {
+  const url = lastRenderState?.repoUrl || input?.value || '';
+  const ok = await copyString(url);
+  if (ok) {
+    copyRepoUrlBtn.textContent = 'Copied repo URL';
+    setTimeout(() => { copyRepoUrlBtn.textContent = 'Copy repo URL'; }, 2400);
   }
 });
 
-if (copySummaryBtn) {
-  copySummaryBtn.addEventListener('click', async () => {
-    const copied = await copyString(lastSummaryText);
-    if (copied) {
-      copyStatus.textContent = 'Plain-text summary copied to clipboard.';
-      copySummaryBtn.textContent = 'Copied';
-      window.setTimeout(() => { copySummaryBtn.textContent = 'Copy summary'; }, 2400);
-    } else {
-      copyStatus.textContent = 'Could not copy summary automatically.';
-    }
-  });
-}
-
-if (printBtn) {
-  printBtn.addEventListener('click', () => window.print());
-}
-
-if (copyRepoUrlBtn) {
-  copyRepoUrlBtn.addEventListener('click', async () => {
-    const copied = await copyString(lastRepoUrl || input.value);
-    if (copied) {
-      copyRepoUrlBtn.textContent = 'Copied repo URL';
-      window.setTimeout(() => { copyRepoUrlBtn.textContent = 'Copy repo URL'; }, 2400);
-    }
-  });
-}
-
-input.addEventListener('input', () => {
-  if (!errorBox.hidden) clearError();
+input?.addEventListener('input', () => {
+  if (errorBox && !errorBox.hidden) clearError();
 });
+
+refreshHistoryUi();
 
 const repoParam = new URLSearchParams(window.location.search).get('repo');
 if (repoParam) {
-  input.value = repoParam;
-  runScan(repoParam);
+  if (input) input.value = repoParam;
+  runGithubScan(repoParam);
 }

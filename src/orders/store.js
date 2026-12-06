@@ -19,6 +19,8 @@ const KEY = {
   report: (id) => `reports/${id}.pdf`,
   evidence: (id) => `evidence/${id}.json`,
   backlog: (id) => `backlogs/${id}.md`,
+  intakeBin: (id) => `intake/${id}.bin`,
+  intakeMeta: (id) => `intake/${id}.json`,
 };
 
 const encoder = new TextEncoder();
@@ -223,6 +225,34 @@ export function createOrderStore(env = {}) {
 
     async getEvidence(orderId) {
       return reportBackend.get(KEY.evidence(orderId));
+    },
+
+    async putIntake(intakeId, { archiveBytes, metadata }) {
+      if (archiveBytes && archiveBytes.length > 0) {
+        await reportBackend.put(KEY.intakeBin(intakeId), toBytes(archiveBytes), {
+          httpMetadata: { contentType: "application/zip" },
+        });
+      }
+      await reportBackend.put(KEY.intakeMeta(intakeId), toBytes(JSON.stringify(metadata)), {
+        httpMetadata: { contentType: "application/json" },
+      });
+      return { binKey: KEY.intakeBin(intakeId), metaKey: KEY.intakeMeta(intakeId) };
+    },
+
+    async getIntakeMeta(intakeId) {
+      const raw = await reportBackend.get(KEY.intakeMeta(intakeId));
+      return raw ? JSON.parse(decoder.decode(raw.bytes)) : null;
+    },
+
+    async getIntakeArchive(intakeId) {
+      return reportBackend.get(KEY.intakeBin(intakeId));
+    },
+
+    async deleteIntake(intakeId) {
+      if (typeof reportBackend.delete === "function") {
+        await reportBackend.delete(KEY.intakeBin(intakeId));
+        await reportBackend.delete(KEY.intakeMeta(intakeId));
+      }
     },
 
     async createJson(key, value) {

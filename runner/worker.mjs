@@ -24,6 +24,11 @@ function logEvent(event, fields = {}) {
 }
 
 import { parseRepo } from "../src/analysis.js";
+import { detectArchiveRepositories, buildRepoTreeFromEntries } from "../src/ingestion/source.js";
+import { parseZipArchive } from "../src/ingestion/zip.js";
+import { getEntitlement } from "../src/products/entitlements.js";
+import { analyseProjectRelationships } from "../src/project/relationships.js";
+import { consolidateMultiRepoAssessment, runCombinedSystemAnalysis } from "../src/project/system-analysis.js";
 import { fetchRepository, resolveRepositoryRevision, RepoError } from "../src/repo/tar.js";
 import { checkCapabilities } from "./capabilities.mjs";
 import { safeExtractTarGz } from "./safe-extract.js";
@@ -67,52 +72,217 @@ export async function processSingleJob({
     if (job.deliveryPrepared) return await complete({});
     if (job.exhausted) throw new RepoError("lease_exhausted", "The assessment could not finish after several attempts.");
     workDir = await mkdtemp(join(tmpdir(), "slopcheck-job-"));
-    const repo = parseRepo(job.repository);
-    if (!repo) {
-      throw new RepoError("bad_repository", `Invalid repository identifier: ${job.repository}`);
+
+    const profileId = job.assessmentProfile || "standard-79";
+    const entitlement = getEntitlement(profileId);
+    const repoUrls = Array.isArray(job.repositories) && job.repositories.length > 0
+      ? job.repositories
+      : (job.repository && !/^intake:/i.test(job.repository) ? [job.repository] : []);
+
+    let clarificationNote = job.clarification || null;
+    const loadedRepos = [];
+
+    // 1. Fetch & delete private ZIP intake first if present (zero retention on control plane)
+    if (job.intakeId) {
+      const metaRes = await fetchImpl(`${baseUrl}/internal/intake/${encodeURIComponent(job.intakeId)}`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (!metaRes.ok) {
+        throw new RepoError("intake_missing", `Private intake ${job.intakeId} could not be loaded (HTTP ${metaRes.status}).`);
+      }
+      const metaBody = await metaRes.json();
+      const intakeMeta = metaBody?.metadata;
+      if (intakeMeta?.clarification && !clarificationNote) clarificationNote = intakeMeta.clarification;
+      if (Array.isArray(intakeMeta?.urls)) {
+        for (const u of intakeMeta.urls) {
+          if (!repoUrls.includes(u)) repoUrls.push(u);
+        }
+      }
+      if (intakeMeta?.hasArchive) {
+        const binRes = await fetchImpl(`${baseUrl}/internal/intake/${encodeURIComponent(job.intakeId)}?part=archive`, {
+          method: "GET",
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        if (!binRes.ok) {
+          throw new RepoError("intake_missing", `Private archive for ${job.intakeId} was missing (HTTP ${binRes.status}).`);
+        }
+        const zipBytes = new Uint8Array(await binRes.arrayBuffer());
+        await fetchImpl(`${baseUrl}/internal/intake/${encodeURIComponent(job.intakeId)}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${authToken}` },
+        }).catch(() => {});
+
+        const parsedZip = await parseZipArchive(zipBytes, {
+          maxCompressedBytes: entitlement.limits.zipMaxCompressedBytes || 30 * 1024 * 1024,
+        });
+        const detected = detectArchiveRepositories(parsedZip, `intake-${job.intakeId}`);
+        for (const grp of detected.groups) {
+          const built = buildRepoTreeFromEntries({
+            name: grp.name,
+            paths: grp.paths,
+            entries: grp.entries,
+            limits: { maxFiles: 1500, maxTotalBytes: 8 * 1024 * 1024 },
+          });
+          loadedRepos.push({
+            id: grp.id,
+            name: grp.name,
+            sourceKind: "zip",
+            privateSource: true,
+            workDir: null,
+            commitSha: `zip-${job.intakeId}`,
+            tree: { paths: built.paths, files: built.files, treeFiles: built.paths.length, bytesRead: built.bytesRead, truncated: built.truncated },
+          });
+        }
+      } else {
+        await fetchImpl(`${baseUrl}/internal/intake/${encodeURIComponent(job.intakeId)}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${authToken}` },
+        }).catch(() => {});
+      }
     }
 
-    const source = { ...repo, token: githubToken, fetchImpl };
-    let commitSha = job.revision;
-    if (!commitSha) {
-      const revision = await resolveRepositoryRevision(source);
-      const response = await fetchImpl(`${baseUrl}/internal/jobs/${encodeURIComponent(job.id)}/pin`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ workerId, revision }),
+    // 2. Fast-path single public GitHub repo vs multi-repo URL fetch
+    if (repoUrls.length === 1 && loadedRepos.length === 0) {
+      const repo = parseRepo(repoUrls[0]);
+      if (!repo) {
+        throw new RepoError("bad_repository", `Invalid repository identifier: ${repoUrls[0]}`);
+      }
+      const source = { ...repo, token: githubToken, fetchImpl };
+      let commitSha = job.revision;
+      if (!commitSha) {
+        const revision = await resolveRepositoryRevision(source);
+        const response = await fetchImpl(`${baseUrl}/internal/jobs/${encodeURIComponent(job.id)}/pin`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ workerId, revision }),
+        });
+        if (!response.ok) throw new Error("Could not save the repository revision.");
+        ({ revision: commitSha } = await response.json());
+      }
+      logEvent("job_pinned", { jobId: job.id, repository: `${repo.owner}/${repo.repo}`, revision: commitSha });
+      const compressed = await fetchRepository({ ...source, ref: commitSha });
+      const tree = await safeExtractTarGz(compressed, {}, workDir);
+      if (tree.archiveCommit && tree.archiveCommit !== commitSha) {
+        throw new RepoError("corrupt_archive", "The archive revision differs from the resolved GitHub revision.");
+      }
+      const assessment = await runIsolatedAssessment({
+        tree,
+        workDir,
+        commitSha,
+        assessmentProfile: profileId,
       });
-      if (!response.ok) throw new Error("Could not save the repository revision.");
-      ({ revision: commitSha } = await response.json());
+
+      const completed = await complete({
+        assessment,
+        tree: {
+          paths: tree.paths,
+          treeFiles: tree.treeFiles,
+          snapshot: { kind: "GitHub commit", sha256: tree.archiveSha256 },
+          omissions: tree.omissions,
+          analysedFiles: Object.keys(tree.files).length,
+          truncated: tree.truncated,
+          bytesRead: tree.bytesRead,
+        },
+      });
+      logEvent("job_completed", {
+        jobId: job.id,
+        durationMs: Date.now() - jobStarted,
+        filesAnalysed: Object.keys(tree.files).length,
+      });
+      return completed;
     }
-    logEvent("job_pinned", { jobId: job.id, repository: job.repository, revision: commitSha });
-    const compressed = await fetchRepository({ ...source, ref: commitSha });
-    const tree = await safeExtractTarGz(compressed, {}, workDir);
-    if (tree.archiveCommit && tree.archiveCommit !== commitSha) {
-      throw new RepoError("corrupt_archive", "The archive revision differs from the resolved GitHub revision.");
+
+    // 3. Multi-repository (or ZIP + URL) system assessment
+    for (const rawUrl of repoUrls) {
+      const repo = parseRepo(rawUrl);
+      if (!repo) throw new RepoError("bad_repository", `Invalid repository identifier: ${rawUrl}`);
+      const source = { ...repo, token: githubToken, fetchImpl };
+      const commitSha = await resolveRepositoryRevision(source);
+      const compressed = await fetchRepository({ ...source, ref: commitSha });
+      const subDir = await mkdtemp(join(workDir, "git-"));
+      const tree = await safeExtractTarGz(compressed, {}, subDir);
+      loadedRepos.push({
+        id: `${repo.owner}/${repo.repo}`,
+        name: `${repo.owner}/${repo.repo}`,
+        sourceKind: "github",
+        privateSource: false,
+        workDir: subDir,
+        commitSha,
+        tree,
+      });
     }
-    const assessment = await runIsolatedAssessment({
-      tree,
-      workDir,
-      commitSha,
-      assessmentProfile: job.assessmentProfile || "standard-79",
+
+    if (loadedRepos.length === 0) {
+      throw new RepoError("bad_repository", "No readable repositories were provided for this order.");
+    }
+
+    const clarifications = clarificationNote ? { [loadedRepos.map((r) => r.name).join("<->")]: clarificationNote } : {};
+    const relationships = analyseProjectRelationships(
+      loadedRepos.map((r) => ({ id: r.id, name: r.name, paths: r.tree.paths, files: r.tree.files })),
+      { clarifications }
+    );
+
+    const perRepoAssessments = [];
+    for (const entry of loadedRepos) {
+      const ass = await runIsolatedAssessment({
+        tree: entry.tree,
+        workDir: entry.workDir,
+        commitSha: entry.commitSha,
+        assessmentProfile: profileId,
+      });
+      perRepoAssessments.push(ass);
+    }
+
+    const systemAnalysis = runCombinedSystemAnalysis({
+      repositories: loadedRepos.map((r) => ({ id: r.id, name: r.name, paths: r.tree.paths, files: r.tree.files })),
+      featureProfiles: relationships.profiles,
+      relationships,
+      commitSha: loadedRepos[0].commitSha,
     });
 
+    const consolidated = await consolidateMultiRepoAssessment({
+      submission: {
+        repositories: loadedRepos.map((r) => ({
+          id: r.id,
+          name: r.name,
+          sourceKind: r.sourceKind,
+          paths: r.tree.paths,
+          files: r.tree.files,
+          bytesRead: r.tree.bytesRead || 0,
+          truncated: Boolean(r.tree.truncated),
+        })),
+      },
+      relationships,
+      perRepoAssessments,
+      systemAnalysis,
+    });
+
+    const allPaths = loadedRepos.flatMap((r) =>
+      loadedRepos.length > 1 ? (r.tree.paths || []).map((p) => `${r.name}/${p}`) : r.tree.paths || []
+    );
+    const totalTreeFiles = loadedRepos.reduce((s, r) => s + (r.tree.treeFiles || (r.tree.paths || []).length), 0);
+    const analysedFiles = loadedRepos.reduce((s, r) => s + Object.keys(r.tree.files || {}).length, 0);
+    const bytesRead = loadedRepos.reduce((s, r) => s + (r.tree.bytesRead || 0), 0);
+
     const completed = await complete({
-      assessment,
+      assessment: consolidated,
       tree: {
-        paths: tree.paths,
-        treeFiles: tree.treeFiles,
-        snapshot: { kind: "GitHub commit", sha256: tree.archiveSha256 },
-        omissions: tree.omissions,
-        analysedFiles: Object.keys(tree.files).length,
-        truncated: tree.truncated,
-        bytesRead: tree.bytesRead,
+        paths: allPaths,
+        treeFiles: totalTreeFiles,
+        snapshot: loadedRepos.length === 1 && loadedRepos[0].tree.archiveSha256
+          ? { kind: "GitHub commit", sha256: loadedRepos[0].tree.archiveSha256 }
+          : { kind: "Multi-repository system", sha256: `${loadedRepos.length}-repositories` },
+        analysedFiles,
+        truncated: loadedRepos.some((r) => r.tree.truncated),
+        bytesRead,
       },
     });
     logEvent("job_completed", {
       jobId: job.id,
       durationMs: Date.now() - jobStarted,
-      filesAnalysed: Object.keys(tree.files).length,
+      repositories: loadedRepos.length,
+      filesAnalysed: analysedFiles,
     });
     return completed;
   } catch (error) {

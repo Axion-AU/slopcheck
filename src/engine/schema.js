@@ -1,5 +1,7 @@
 /* Normalised multi-scanner evidence model and redaction primitives. */
 
+import { standardsForRule } from "./security-standards.js";
+
 export const DIMENSIONS = {
   SECRETS_SECURITY: "secrets_security",
   TYPE_CORRECTNESS: "type_correctness",
@@ -141,6 +143,7 @@ export function makeEvidenceItem(raw) {
       status: (raw.triage && raw.triage.status) || TRIAGE_STATUS.ACTIVE,
       reason: (raw.triage && raw.triage.reason) || null,
     },
+    standards: raw.standards || standardsForRule(raw.ruleId, raw.tool && raw.tool.name),
   };
 }
 

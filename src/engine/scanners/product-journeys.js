@@ -173,6 +173,41 @@ function buildResponsibilities(tree, profile) {
   const pyDeps = `${files["requirements.txt"] || ""}\n${files["pyproject.toml"] || ""}`.toLowerCase();
 
   const buckets = [];
+  const repoPathsOnly = (p) => profile.fileRoles[p] !== "test" && profile.fileRoles[p] !== "fixture";
+
+  // Dedicated subsystem detection for modular bot / plugin / runtime architectures before falling back to generic UI/API/Data buckets
+  const handlerFiles = paths.filter((p) => repoPathsOnly(p) && /(?:^|\/)(?:src\/)?(?:handler|events|commands|structures\/Bot)[^/]*(?:\/|$)/i.test(p));
+  const extMgrFiles = paths.filter((p) => repoPathsOnly(p) && /(?:RepositoryManager|RuntimeModuleManager|info\.json$|host-stubs\/)/i.test(p));
+  const setupWebFiles = paths.filter((p) => repoPathsOnly(p) && /(?:^|\/)(?:src\/)?web\/(?:server|setup)/i.test(p));
+
+  if (profile.applicationType === "modular-bot-platform" || profile.applicationType === "extension-plugin-repo" || extMgrFiles.length > 0) {
+    const countLabel = (n, singular, plural = `${singular}s`) => `${n} ${n === 1 ? singular : plural}`;
+    if (handlerFiles.length > 0) {
+      buckets.push({ id: "bot-core", label: "Bot & Command Registry", detail: countLabel(handlerFiles.length, "handler module"), fileCount: handlerFiles.length });
+    }
+    if (extMgrFiles.length > 0) {
+      buckets.push({ id: "extensions", label: "Extensions & Repo Loader", detail: countLabel(extMgrFiles.length, "module loader file"), fileCount: extMgrFiles.length });
+    }
+    if (setupWebFiles.length > 0) {
+      buckets.push({ id: "web-admin", label: "Web Setup & API Control", detail: countLabel(setupWebFiles.length, "HTTP server file"), fileCount: setupWebFiles.length });
+    }
+    const dbFiles = paths.filter((p) => repoPathsOnly(p) && /(?:db|database|sqlite|mongoose|DatabaseManager)/i.test(p));
+    if (dbFiles.length > 0 || /sqlite|mongoose/i.test(Object.keys(allDeps).join(" "))) {
+      buckets.push({ id: "data", label: "State & Database", detail: countLabel(Math.max(1, dbFiles.length), "storage module"), fileCount: Math.max(1, dbFiles.length) });
+    }
+    const testFiles = paths.filter((p) => profile.fileRoles[p] === "test");
+    if (testFiles.length > 0) {
+      buckets.push({ id: "tests", label: "Automated Checks", detail: countLabel(testFiles.length, "test file"), fileCount: testFiles.length });
+    }
+    const edges = [];
+    const has = (id) => buckets.some((b) => b.id === id);
+    if (has("bot-core") && has("extensions")) edges.push(["bot-core", "extensions"]);
+    if (has("web-admin") && has("extensions")) edges.push(["web-admin", "extensions"]);
+    if (has("bot-core") && has("data")) edges.push(["bot-core", "data"]);
+    if (has("extensions") && has("data")) edges.push(["extensions", "data"]);
+    if (buckets.length >= 2) return { nodes: buckets.slice(0, 6), edges };
+  }
+
   const uiFiles = paths.filter((p) => /\.(?:html?|astro|jsx|tsx|vue|svelte|css)$/i.test(p) && profile.fileRoles[p] !== "test" && profile.fileRoles[p] !== "fixture");
   const apiFiles = paths.filter((p) => profile.fileRoles[p] === "framework-entrypoint" || /(?:^|\/)(?:api|routes|controllers|handlers|server)\//i.test(p));
   const authFiles = paths.filter((p) => /(?:auth|login|session|rbac|permission|token|oauth|passkey|middleware)/i.test(p) && profile.fileRoles[p] !== "test");

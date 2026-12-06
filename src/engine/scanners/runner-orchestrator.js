@@ -19,6 +19,7 @@ import { SCANNER_STATUS, normalizeRepoPath } from "../schema.js";
 import { triageAssessment } from "../triage.js";
 import { reviewPythonDeletions } from "./deletion-review.js";
 import { runCopywritingStructuralAudit, runValeCopywritingScanner } from "./copywriting.js";
+import { runDeepPatternsScanner } from "./deep-patterns.js";
 import { runDepcruiseScanner } from "./depcruise.js";
 import { runEngineeringAudit } from "./engineering-audit.js";
 import { runGitleaksScanner } from "./gitleaks.js";
@@ -164,6 +165,9 @@ export async function runEngineAssessment({
     const disabledSet = new Set(disabledTools || []);
     if (!disabledSet.has("engineering-audit")) {
       allResults.push(runEngineeringAudit({ tree, profile, architecture, commitSha }));
+    }
+    if (!disabledSet.has("deep-patterns")) {
+      allResults.push(runDeepPatternsScanner({ tree, profile, commitSha }));
     }
     if (!disabledSet.has("ui-design")) {
       allResults.push(runUiDesignScanner({ tree, profile, commitSha }));

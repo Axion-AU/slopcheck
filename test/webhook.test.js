@@ -245,3 +245,51 @@ test("unknown routes fall through to static assets when bound", async () => {
   const response = await app(fetchImpl)(new Request("https://slopcheck.test/about"), env);
   assert.equal(await response.text(), "static");
 });
+
+test("removed editorial and marketing routes return HTTP 410 Gone instead of SPA fallback", async () => {
+  const env = makeEnv({
+    ASSETS: { fetch: async () => new Response("spa shell", { status: 200 }) },
+  });
+  const { fetch: fetchImpl } = makeFetch();
+  for (const path of ["/teardowns/", "/teardowns/zetto/", "/care/", "/check/", "/nextjs-code-review/", "/ai-code-review/"]) {
+    const res = await app(fetchImpl)(new Request(`https://slopcheck.test${path}`), env);
+    assert.equal(res.status, 410, `${path} should return 410 Gone`);
+    assert.equal(res.headers.get("x-robots-tag"), "noindex, nofollow");
+    assert.match(await res.text(), /This page has been removed/);
+  }
+  const ok = await app(fetchImpl)(new Request("https://slopcheck.test/"), env);
+  assert.equal(ok.status, 200);
+});
+
+test("async webhook accepts a 50% discounted A$39.50 checkout and refunds the exact paid amount on failure", async () => {
+  const env = makeEnv({
+    ANALYSIS_MODE: "async",
+    CHECKOUT_LIVEMODE: "false",
+    SLOPCHECK_PAYMENT_LINK_ID: "plink_sandbox",
+    RUNNER_AUTH_TOKEN: "tok_discount_test",
+  });
+  env.REPORT_BUCKET.list = async () => ({ objects: [], truncated: false });
+  const { fetch: fetchImpl, calls } = makeFetch();
+
+  const ev = checkoutEvent({
+    eventId: "evt_disc_1",
+    sessionId: "cs_test_disc_1",
+    repo: "https://github.com/example/bad repo",
+  });
+  ev.data.object.amount_subtotal = 7900;
+  ev.data.object.amount_total = 3950;
+  ev.data.object.total_details = { amount_discount: 3950 };
+  const payload = JSON.stringify(ev);
+  const header = await stripeHeader(payload, SECRET, nowSeconds);
+
+  const res = await app(fetchImpl)(webhookRequest(payload, header), env);
+  assert.equal(res.status, 200);
+  const order = await orderRecord(env, "cs_test_disc_1");
+  assert.equal(order.status, "refunded");
+  assert.equal(order.amount, 3950);
+  assert.equal(order.amountSubtotal, 7900);
+  assert.equal(order.amountDiscount, 3950);
+  const refundCall = calls.find((c) => c.url === "https://api.stripe.com/v1/refunds");
+  assert.ok(refundCall);
+  assert.match(String(refundCall.body), /amount=3950/);
+});

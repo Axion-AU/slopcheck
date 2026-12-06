@@ -172,7 +172,9 @@ export function buildBacklog({
         e.dimension === "secrets_security" &&
         e.tool.name !== "gitleaks" &&
         e.tool.name !== "trivy-config" &&
-        e.tool.name !== "ruff"
+        e.tool.name !== "ruff" &&
+        e.tool.name !== "deep-patterns" &&
+        e.tool.name !== "system-analysis"
     );
     if (sastConfirmed.length > 0) {
       const locs = uniq(sastConfirmed.map(formatLocation));
@@ -201,7 +203,9 @@ export function buildBacklog({
       (e) =>
         e.dimension === "secrets_security" &&
         e.tool.name !== "gitleaks" &&
-        e.tool.name !== "trivy-config"
+        e.tool.name !== "trivy-config" &&
+        e.tool.name !== "deep-patterns" &&
+        e.tool.name !== "system-analysis"
     );
     if (sastInvestigate.length > 0) {
       const locs = uniq(sastInvestigate.map(formatLocation));
@@ -262,17 +266,18 @@ export function buildBacklog({
 
     const highVulns = confirmedDefects.filter((e) => e.tool.name === "osv-scanner" && e.severity === "high");
     if (highVulns.length > 0) {
+      const uniquePkgNames = uniq(highVulns.map((e) => e.evidence.advisory.packageName));
       const pkgs = uniq(highVulns.map((e) => `${e.evidence.advisory.packageName}@${e.evidence.advisory.installedVersion} (${e.ruleId})`));
       const locs = uniq(highVulns.map(formatLocation));
       add("osv-high", {
         wave: 1,
         kind: "remediation",
-        title: `Upgrade ${highVulns.length} high-severity vulnerable dependencies`,
+        title: `Upgrade ${uniquePkgNames.length} vulnerable ${uniquePkgNames.length === 1 ? "dependency" : "dependencies"} (${highVulns.length} high-severity ${highVulns.length === 1 ? "advisory" : "advisories"})`,
         severity: "high",
         tools: uniq(highVulns.map((e) => `osv-scanner (${e.ruleId})`)),
         effort: { min: 2, max: 8, assumption: "Bump affected direct or transitive packages in lockfile and run regression tests." },
         evidence: locs,
-        issue: `OSV-Scanner matched ${highVulns.length} high-severity dependency vulnerabilities: ${pkgs.slice(0, 6).join(", ")}.`,
+        issue: `OSV-Scanner matched ${highVulns.length} high-severity advisories across ${uniquePkgNames.length} dependency package${uniquePkgNames.length === 1 ? "" : "s"}: ${pkgs.slice(0, 6).join(", ")}.`,
         consequence: "Known upstream vulnerabilities may permit remote code execution, prototype pollution, or denial of service.",
         action: "Upgrade affected dependencies to patched releases in the lockfile and run tests to verify compatibility.",
         whatToChange: `Update packages flagged by OSV-Scanner to fixed releases: ${pkgs.slice(0, 6).join(", ")}.`,
@@ -440,16 +445,17 @@ export function buildBacklog({
 
     const medVulns = confirmedDefects.filter((e) => e.tool.name === "osv-scanner" && e.severity !== "high");
     if (medVulns.length > 0) {
+      const uniqueMedPkgs = uniq(medVulns.map((e) => e.evidence.advisory.packageName));
       const locs = uniq(medVulns.map(formatLocation));
       add("osv-medium", {
         wave: 2,
         kind: "remediation",
-        title: `Update ${uniq(medVulns.map((e) => e.evidence.advisory.packageName)).join(" and ")}`,
+        title: `Update ${uniqueMedPkgs.slice(0, 4).join(", ")}${uniqueMedPkgs.length > 4 ? ` and ${uniqueMedPkgs.length - 4} more` : ""} (${medVulns.length} ${medVulns.length === 1 ? "advisory" : "advisories"})`,
         severity: "medium",
         tools: uniq(medVulns.map((e) => `osv-scanner (${e.ruleId})`)),
         effort: { min: 1, max: 4, assumption: "Lockfile bump and regression test run." },
         evidence: locs,
-        issue: `OSV-Scanner matched ${medVulns.length} medium/low advisories (${uniq(medVulns.map((e) => `${e.evidence.advisory.packageName}@${e.evidence.advisory.installedVersion}`)).slice(0, 6).join(", ")}).`,
+        issue: `OSV-Scanner matched ${medVulns.length} medium/low advisories across ${uniqueMedPkgs.length} package${uniqueMedPkgs.length === 1 ? "" : "s"} (${uniq(medVulns.map((e) => `${e.evidence.advisory.packageName}@${e.evidence.advisory.installedVersion}`)).slice(0, 6).join(", ")}).`,
         consequence: "Outdated transitive framework packages expose known low or moderate vulnerabilities until bumped.",
         action: "Update the declared packages where needed, regenerate the lockfile, then run the build and tests.",
         whatToChange: `Affected packages: ${uniq(medVulns.map((e) => `${e.evidence.advisory.packageName}@${e.evidence.advisory.installedVersion}`)).slice(0, 8).join(", ")}.`,
@@ -621,6 +627,52 @@ export function buildBacklog({
             "Every intended page is reachable from navigation and leads cleanly to a next step.",
           ],
           agentPrompt: `Check route reachability and navigation for ${locs.join(", ")} without removing intentional safeguards.`,
+        });
+      }
+    }
+
+    // Specific tickets for deep-patterns and cross-repository system-analysis findings (no generic fallback copy)
+    const specialisedItems = allActionable.filter(
+      (e) => e.tool.name === "deep-patterns" || e.tool.name === "system-analysis"
+    );
+    const mutatingBuildItems = recommendedSimplifications.filter((e) => e.ruleId === "mutating-build-script");
+    if (specialisedItems.length > 0 || mutatingBuildItems.length > 0) {
+      const byRule = new Map();
+      for (const item of [...specialisedItems, ...mutatingBuildItems]) {
+        if (!byRule.has(item.ruleId)) byRule.set(item.ruleId, []);
+        byRule.get(item.ruleId).push(item);
+      }
+      for (const [ruleId, items] of byRule) {
+        const first = items[0];
+        const locs = uniq(
+          items.flatMap((i) => [formatLocation(i), ...(i.evidence?.related || []).map(formatLocation)])
+        ).slice(0, 8);
+        const isHigh = items.some((i) => i.severity === "high");
+        const kind =
+          first.classification === "confirmed_defect"
+            ? "remediation"
+            : first.classification === "recommended_simplification"
+              ? "simplification"
+              : "investigation";
+        const wave = kind === "simplification" ? 3 : isHigh || first.classification === "confirmed_defect" ? 1 : 2;
+        add(`special-${ruleId}`, {
+          wave,
+          area: areaForDimension(first.dimension),
+          kind,
+          title: items.length > 1 ? `${first.title} (${items.length} locations)` : first.title,
+          severity: isHigh ? "high" : items.some((i) => i.severity === "medium") ? "medium" : "low",
+          tools: uniq(items.map((i) => `${i.tool.name} (${ruleId})`)),
+          effort: { min: isHigh ? 2 : 1, max: isHigh ? 6 : 4, assumption: "Apply targeted code or configuration fix and verify with tests." },
+          evidence: locs,
+          evidenceIds: items.map((i) => i.id),
+          issue: items.slice(0, 3).map((i) => i.summary).join(" "),
+          consequence: first.evidence?.consequence || "Introduces correctness, reliability, or cross-repository integration risk.",
+          action: first.evidence?.recommendedAction || "Inspect the cited locations and apply a targeted fix.",
+          acceptanceCriteria: [
+            `All cited locations (${locs.slice(0, 4).join(", ")}) resolve cleanly without regression.`,
+            "Automated test suite and static checks pass.",
+          ],
+          agentPrompt: `${first.evidence?.recommendedAction || first.title} Inspect: ${locs.join(", ")}.`,
         });
       }
     }
@@ -999,6 +1051,17 @@ export function renderBacklogMarkdown(report) {
   }
   lines.push(`- **Total estimated effort:** ${backlog.totalEffort.min}-${backlog.totalEffort.max} hours`);
   lines.push(`- **Ready now (unblocked frontier):** ${backlog.frontier.length ? backlog.frontier.join(", ") : "None"}`);
+  if (report.project && report.project.isMultiRepo) {
+    lines.push("");
+    lines.push("## System Repositories & Relationships");
+    lines.push("");
+    for (const r of report.project.repositories || []) {
+      lines.push(`- **${r.name}** (${r.sourceKind || "git"}${r.commitSha ? ` @ ${r.commitSha.slice(0, 8)}` : ""})`);
+    }
+    for (const edge of report.project.relationships?.edges || []) {
+      lines.push(`- Link \`${edge.source} <-> ${edge.target}\`: **${edge.status}** (${edge.evidence?.[0] || "structural overlap"})`);
+    }
+  }
   lines.push("");
   lines.push(
     "> Boundary: Static engineering assessment of source and configuration text. Not a security audit, penetration test, or production guarantee."

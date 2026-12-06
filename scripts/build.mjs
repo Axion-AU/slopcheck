@@ -1,5 +1,6 @@
 import { mkdir, copyFile, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import * as esbuild from "esbuild";
 
 import { generateSampleReportHtml } from "./build-sample.mjs";
 import { SITE_URL } from "../src/site/layout.js";
@@ -11,6 +12,22 @@ import { renderTermsPage, renderThanksPage } from "../src/site/pages/terms.js";
 
 await mkdir("public", { recursive: true });
 await copyFile("src/analysis.js", "public/analysis.js");
+
+const bundleResult = await esbuild.build({
+  entryPoints: ["src/engine/browser-assessment.js"],
+  bundle: true,
+  format: "esm",
+  platform: "browser",
+  target: ["es2022"],
+  minify: true,
+  write: false,
+  outfile: "public/assessment-engine.js",
+});
+const bundledCode = bundleResult.outputFiles[0].text;
+if (/["']node:[a-z]+["']/.test(bundledCode) || /["']typescript["']/.test(bundledCode)) {
+  throw new Error("Browser assessment bundle unexpectedly imported a Node builtin or TypeScript compiler module.");
+}
+await writeFile("public/assessment-engine.js", bundledCode, "utf8");
 
 const appPath = "public/app.js";
 const app = await readFile(appPath, "utf8");
@@ -52,4 +69,6 @@ ${sitemapRoutes
 `;
 await writeFile("public/sitemap.xml", sitemapXml, "utf8");
 
-console.log(`built: ${pages.length} static pages, ${sample.out}, sitemap.xml, and public/analysis.js`);
+console.log(
+  `built: ${pages.length} static pages, ${sample.out}, sitemap.xml, public/analysis.js, and public/assessment-engine.js (${Math.round(bundledCode.length / 1024)} KB)`
+);

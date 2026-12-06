@@ -248,6 +248,23 @@ function detectApplicationType({ pkg, paths, files, frameworks }) {
   if (hasGovernanceSignals && !hasCommerceSignals) return "civic-governance-app";
   if (hasCommerceSignals) return "commercial-saas-web";
 
+  if (
+    deps["discord.js"] ||
+    deps["telegraf"] ||
+    deps["grammy"] ||
+    deps["@slack/bolt"] ||
+    /\bdiscord\s+bot(?:\s+platform)?\b/i.test(signalText)
+  ) {
+    if (
+      files["info.json"] &&
+      paths.some((p) => /host-stubs\//i.test(p)) &&
+      !paths.some((p) => /(?:^|\/)(?:index|bot|main)\.[jt]s$/i.test(p))
+    ) {
+      return "extension-plugin-repo";
+    }
+    return "modular-bot-platform";
+  }
+
   const hasWebMarkup =
     frameworks.some((f) => ["Astro", "Next.js", "SvelteKit", "Svelte", "React", "Vue", "Nuxt"].includes(f)) ||
     paths.some((p) => /(?:^|\/)(?:public|app|pages|src\/pages)\/.*\.html?$/i.test(p));
@@ -288,6 +305,14 @@ function detectInterfacePurpose({ applicationType, paths, files, frameworks }) {
 
   if (applicationType === "cli-application" || applicationType === "developer-library-cli") {
     return "cli-or-library";
+  }
+  if (applicationType === "extension-plugin-repo") {
+    return "extension-plugin";
+  }
+  if (applicationType === "modular-bot-platform") {
+    return prodPaths.some((p) => /\.(?:html?|jsx|tsx|astro|vue|svelte)$/i.test(p) || /web\/setupServer/i.test(p))
+      ? "bot-platform-with-admin"
+      : "cli-or-library";
   }
   if (applicationType === "api-service" && !prodPaths.some((p) => /\.(?:html?|jsx|tsx|astro|vue|svelte)$/i.test(p))) {
     return "api-only";
