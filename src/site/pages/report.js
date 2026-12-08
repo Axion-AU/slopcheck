@@ -2,21 +2,21 @@ import { renderPage, STRIPE_URL, CHECKOUT_ENABLED } from "../layout.js";
 
 export function renderReportPage() {
   const checkout = CHECKOUT_ENABLED
-    ? `<a id="precheck-checkout-link" data-base-href="${STRIPE_URL}" class="btn" href="${STRIPE_URL}" data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"purchase-page"}' data-checkout-rail="stripe" data-funnel-price>Proceed to A$79 checkout (supports promo codes)</a>`
+    ? `<a id="precheck-checkout-link" data-base-href="${STRIPE_URL}" class="btn" href="${STRIPE_URL}" data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"purchase-page"}' data-checkout-rail="stripe" data-funnel-price>Get my assessment</a>`
     : `<p id="precheck-checkout-link">Checkout is paused while we verify delivery.</p>`;
-  const invoiceLink = `<a class="btn ghost" href="/#invoice" data-funnel="lead_form_viewed">Request an invoice instead</a>`;
+  const invoiceLink = `<a href="/#invoice" data-funnel="lead_form_viewed">Request an invoice</a>`;
 
   return renderPage({
     title: "SlopCheck A$79 system assessment and product tiers | SlopCheck",
     description:
-      "Assess one repository or a connected multi-repository software system (GitHub URLs and/or private ZIPs) with containerised scanners and consolidated PDF + Markdown backlog.",
+      "Assess one repository or a connected multi-repository software system and receive a consolidated PDF report with a prioritised remediation backlog.",
     canonicalPath: "/report/",
     activeNav: "/report/",
     mainHtml: `
       <section class="page-hero wrap">
         <h1>One comprehensive assessment for your whole software system</h1>
         <p class="lede">
-          Modern applications often span a frontend repo, backend API, extension plugins, or private ZIP archives. SlopCheck assesses single repositories and connected multi-repository systems together, delivering one consolidated PDF report and Wave 1–3 coding-agent backlog.
+          Modern applications often span a frontend repo, backend API, extension plugins, or private ZIP archives. SlopCheck assesses single repositories and connected multi-repository systems together, delivering one consolidated PDF report and prioritised remediation backlog.
         </p>
         <div class="cta-row">
           <a class="btn" href="#precheck">Check your repo(s) before checkout</a>
@@ -65,11 +65,18 @@ export function renderReportPage() {
       </section>
 
       <section id="purchase" class="block wrap">
-        <h2>SlopCheck A$79 Comprehensive Assessment</h2>
-        <p>One-off A$79.00 AUD (inc GST; Stripe promotion codes accepted at checkout). Stripe sends your payment receipt immediately while the containerised assessment runs on isolated infrastructure, and one SlopCheck email with your consolidated PDF, Wave 1 to 3 Markdown backlog, and JSON evidence arrives within 30 to 90 minutes.</p>
-        ${checkout}
-        <p class="cta-row" style="margin-top:0.75rem;">${invoiceLink}</p>
-        <p class="fine"><a href="/terms/">Terms of sale, privacy &amp; refund policy</a></p>
+        <div class="offer primary purchase-card">
+          <h2>Comprehensive Assessment</h2>
+          <p class="price" data-funnel-price>A$79</p>
+          <p class="purchase-cadence">One-time payment</p>
+          <p>Get a comprehensive assessment of your codebase, with actionable recommendations and a prioritised remediation backlog.</p>
+          <p class="purchase-delivery">Your report will typically arrive by email within 30–90 minutes.</p>
+          <div class="purchase-actions">
+            ${checkout}
+            <p class="purchase-secondary">${invoiceLink}</p>
+          </div>
+          <p class="fine"><a href="/terms/">Terms of sale</a> · <a href="/terms/#privacy">Privacy</a> · <a href="/terms/#refunds">Refund policy</a></p>
+        </div>
       </section>
 
       <section class="block wrap">
@@ -98,7 +105,7 @@ export function renderReportPage() {
               <tr>
                 <th><strong>SlopCheck</strong> <em>(active)</em></th>
                 <td class="highlight">Single repo or multi-repo system · A$79 inc GST</td>
-                <td class="highlight">Hardened Docker scanners (Gitleaks, OSV-Scanner CVEs, Opengrep, TS AST, dependency-cruiser, Lizard, Impeccable CLI, Vale), cross-repo system analysis, consolidated PDF report, Wave 1–3 Markdown backlog, JSON evidence.</td>
+                <td class="highlight">Hardened Docker scanners (Gitleaks, OSV-Scanner CVEs, Opengrep, TS AST, dependency-cruiser, Lizard, Impeccable CLI, Vale), cross-repo system analysis, consolidated PDF report, prioritised remediation backlog, JSON evidence.</td>
               </tr>
               <tr>
                 <th>Care / Care Pro / Remediate / Deep</th>

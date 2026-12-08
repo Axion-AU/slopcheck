@@ -72,3 +72,38 @@ test("all 7 built public HTML pages share identical navigation, footer, and comm
   const indexHtml = await readFile("public/index.html", "utf8");
   assert.ok(indexHtml.includes(STRIPE_URL));
 });
+
+test("report purchase section is customer-facing and links to valid terms anchors", async () => {
+  const [reportHtml, termsHtml] = await Promise.all([
+    readFile("public/report/index.html", "utf8"),
+    readFile("public/terms/index.html", "utf8"),
+  ]);
+
+  const purchaseSection = reportHtml.match(/<section id="purchase"[\s\S]*?<\/section>/i)?.[0] || "";
+  assert.ok(purchaseSection.length > 0, "purchase section exists on /report/");
+  for (const expected of [
+    "Comprehensive Assessment",
+    "A$79",
+    "One-time payment",
+    "Get a comprehensive assessment of your codebase, with actionable recommendations and a prioritised remediation backlog.",
+    "Your report will typically arrive by email within 30–90 minutes.",
+    "Request an invoice",
+    'href="/terms/"',
+    'href="/terms/#privacy"',
+    'href="/terms/#refunds"',
+  ]) {
+    assert.ok(purchaseSection.includes(expected), `purchase section includes "${expected}"`);
+  }
+
+  for (const banned of [
+    "supports promo codes",
+    "Stripe promotion codes",
+    "isolated infrastructure",
+    "Wave 1 to 3",
+  ]) {
+    assert.equal(reportHtml.includes(banned), false, `/report/ excludes "${banned}"`);
+  }
+
+  assert.ok(termsHtml.includes('id="privacy"'), "/terms/ has #privacy anchor");
+  assert.ok(termsHtml.includes('id="refunds"'), "/terms/ has #refunds anchor");
+});

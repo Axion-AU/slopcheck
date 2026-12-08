@@ -249,6 +249,28 @@ export const PROSE_PATTERNS = [
 
 const WEAK_CTA_RE = /^(?:submit|click\s+here|learn\s+more|get\s+started|read\s+more)$/i;
 
+const CTA_IMPL_PAREN_RE = /\((?:[^)]*\b(?:supports?|accepts?|powered\s+by|via\s+\w+|uses?\s+\w+|promo\s*codes?|coupons?|stripe|paypal|paddle|oauth|saml|sso|jwt|webhook|api|docker|container(?:ised|ized)?|serverless|isolated|encrypted|gdpr|soc\s*2|pci|json|markdown|async|queued)\b[^)]*)\)/i;
+const CTA_IMPL_PHRASE_RE = /\b(?:supports?\s+promo(?:\s*codes?)?|promo\s*codes?\s+accepted|powered\s+by\s+\w+|via\s+(?:stripe|api|webhook|oauth)|container(?:ised|ized)\s+\w+|isolated\s+infrastructure)\b/i;
+
+const IMPL_LEAKAGE_PATTERNS = [
+  {
+    re: /\b(?:stripe|paypal|paddle|braintree)\s+(?:promotion|promo|coupon|discount)\s+codes?\s+(?:accepted|supported|enabled)\b|\b(?:supports?|accepts?)\s+(?:stripe\s+)?(?:promotion|promo)\s+codes?\s+at\s+checkout\b/i,
+    why: "Payment processors handle promotion codes at checkout; advertising processor mechanics in sales copy clutters the decision.",
+  },
+  {
+    re: /\b(?:stripe|paypal|paddle)\s+(?:sends?|emails?|issues?)\s+(?:your\s+)?(?:payment\s+)?receipts?\b/i,
+    why: "Automated payment receipts are expected checkout hygiene, not a product benefit to highlight in sales copy.",
+  },
+  {
+    re: /\bcontainer(?:ised|ized)\s+(?:assessment|analysis|scan|job|processing|pipeline|worker)s?\s+runs?\s+on\s+isolated\s+infrastructure\b|\bruns?\s+on\s+isolated\s+(?:container(?:ised|ized)?\s+)?infrastructure\b|\bexecuted?\s+in\s+(?:ephemeral|isolated)\s+(?:docker\s+)?containers?\b/i,
+    why: "Infrastructure isolation and container execution are internal implementation details rather than customer outcomes.",
+  },
+  {
+    re: /\bwave\s+1\s*(?:to|-|–|—)\s*\d+\s+(?:markdown\s+|coding-agent\s+|engineering\s+|ticket\s+)*backlog\b/i,
+    why: "Internal sprint or wave numbering exposes engineering workflow jargon instead of describing the prioritised remediation backlog.",
+  },
+];
+
 export function makeCopyEvidence({
   toolName,
   toolVersion,
@@ -364,6 +386,55 @@ export function runCopywritingStructuralAudit({ tree, profile, commitSha = "defa
         related: weakCtas.slice(1, 5).map((s) => ({ path: s.path, startLine: s.startLine })),
       })
     );
+  }
+
+  const implCtas = contentSegs.filter(
+    (s) => s.isCta && (CTA_IMPL_PAREN_RE.test(s.text) || CTA_IMPL_PHRASE_RE.test(s.text))
+  );
+  if (implCtas.length > 0) {
+    evidence.push(
+      makeCopyEvidence({
+        toolName: "copywriting-audit",
+        toolVersion: "4.0.0",
+        ruleId: "copy-cta-implementation-detail",
+        commitSha,
+        seg: implCtas[0],
+        classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
+        severity: "medium",
+        title: `Implementation detail inside CTA label ("${implCtas[0].text}")`,
+        why: "Primary buttons and conversion links should state the customer outcome, not payment plumbing, vendor names, or technical capability qualifiers.",
+        suggestion:
+          "Remove the parenthetical or technical qualifier and keep a concise, outcome-focused action label (for example, 'Get my assessment' or 'Start free trial').",
+        mustPreserve: "Keep the underlying checkout, form, or navigation behaviour intact.",
+        certainty: "replace_or_delete",
+        related: implCtas.slice(1, 5).map((s) => ({ path: s.path, startLine: s.startLine })),
+      })
+    );
+  }
+
+  for (const seg of contentSegs) {
+    if (seg.isCta) continue;
+    for (const pat of IMPL_LEAKAGE_PATTERNS) {
+      const m = seg.text.match(pat.re);
+      if (m) {
+        evidence.push(
+          makeCopyEvidence({
+            toolName: "copywriting-audit",
+            toolVersion: "4.0.0",
+            ruleId: "copy-implementation-leakage",
+            commitSha,
+            seg,
+            classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
+            severity: "low",
+            title: "Internal implementation or checkout plumbing exposed in customer copy",
+            why: pat.why,
+            suggestion: `Remove the internal technical or processor detail ("${m[0]}") and state the customer benefit and delivery expectation in plain language.`,
+            mustPreserve: "Keep accurate pricing, delivery timeframe, and essential customer expectations.",
+            certainty: "replace_or_delete",
+          })
+        );
+      }
+    }
   }
 
   for (let i = 0; i < contentSegs.length - 1; i++) {
