@@ -354,6 +354,8 @@ async function main() {
       { route: "/report/", expectedNav: "/report/" },
       { route: "/sample-report/", expectedNav: "/report/" },
       { route: "/methodology/", expectedNav: "/methodology/" },
+      { route: "/guides/production-readiness/", expectedNav: "/methodology/" },
+      { route: "/guides/codebase-handover/", expectedNav: "/methodology/" },
       { route: "/ci/", expectedNav: "/ci/" },
       { route: "/terms/", expectedNav: "/report/" },
       { route: "/thanks/", expectedNav: "/report/" },

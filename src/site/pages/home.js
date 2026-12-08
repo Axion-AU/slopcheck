@@ -165,7 +165,9 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
       <p class="fine">Share or save this assessment</p>
       <div id="share-public-row" class="share-row">
         <input id="share-link" type="text" aria-label="Public repository assessment link" readonly aria-describedby="copy-status">
-        <button type="button" id="copy-btn" class="btn-secondary">Copy link</button>
+        <button type="button" id="copy-btn" class="btn-secondary">Copy repo scan link</button>
+      </div>
+      <div class="share-row score-actions">
         <button type="button" id="copy-summary-btn" class="btn-secondary">Copy summary</button>
         <button type="button" id="print-btn" class="btn-secondary">Print / Save PDF</button>
       </div>
@@ -296,8 +298,8 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
     </div>
   </section>
 
-  <aside class="wrap fine assessment-activity">
-    <p><strong id="assessment-activity-count" data-research-assessments="${benchmarkAssessments}">${1 + benchmarkAssessments}</strong> <span id="assessment-activity-label">example and benchmark assessments recorded</span></p>
+  <aside class="wrap narrow assessment-activity">
+    <p class="fine"><strong id="assessment-activity-count" data-research-assessments="${benchmarkAssessments}">${1 + benchmarkAssessments}</strong> <span id="assessment-activity-label">example and benchmark assessments recorded</span></p>
   </aside>
 
   <section id="invoice" class="block wrap narrow">

@@ -45,6 +45,7 @@ export function updateScoreSharing(outcome, tree) {
   section.hidden = outcome.privateSource;
   promotion.hidden = true;
   verifyForm.hidden = true;
+  prepare.hidden = false;
   checkout.hidden = true;
   checkout.removeAttribute('href');
   status.textContent = '';
@@ -153,6 +154,8 @@ verifyForm?.addEventListener('submit', async (event) => {
       post: byId('share-post-url').value.trim(),
     });
     if (challenge !== attempt) return;
+    verifyForm.hidden = true;
+    prepare.hidden = true;
     checkout.href = result.checkout;
     checkout.hidden = false;
     status.textContent = 'Share verified. Your assessment is A$15.80.';
