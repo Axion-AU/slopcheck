@@ -3,5 +3,10 @@ node_modules/
 .cloudflare/
 public/analysis.js
 .tmp/
+.DS_Store
 .dev.vars
 .dev.vars.*
+runner/.env
+/public/sample-report/assessment.pdf
+/public/sample-report/backlog.md
+/public/sample-report/evidence.json

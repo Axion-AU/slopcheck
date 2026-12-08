@@ -1,0 +1,44 @@
+services:
+  slopcheck-runner:
+    image: slopcheck-runner:m1
+    container_name: slopcheck-runner
+    restart: unless-stopped
+    read_only: true
+    user: "65532:65532"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 2g
+    cpus: "2.0"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "const fs=require('fs');const t=Number(fs.readFileSync('/tmp/runner-healthy','utf8'));if(!t||Date.now()-t>120000)process.exit(1);",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    # Mount ephemeral job extraction into host tmpfs (RAM) rather than /var on nexus-debian
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=2g
+    environment:
+      - WORKER_BASE_URL=${WORKER_BASE_URL:-https://slopcheck.axionventures.com.au}
+      - RUNNER_AUTH_TOKEN=${RUNNER_AUTH_TOKEN:?RUNNER_AUTH_TOKEN required}
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
+      - WORKER_ID=${WORKER_ID:-nexus-debian-01}
+      - POLL_INTERVAL_MS=${POLL_INTERVAL_MS:-5000}
+      - RUNNER_REQUIRE_PROFILES=${RUNNER_REQUIRE_PROFILES:-standard-79}
+      - SLOPCHECK_IN_CONTAINER=1
+    # Outbound HTTPS only to Cloudflare Worker, api.github.com, codeload.github.com, and api.osv.dev.
+    # Zero inbound ports exposed; zero Stripe/Resend/R2 credentials mounted.

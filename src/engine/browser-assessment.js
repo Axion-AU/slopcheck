@@ -1,0 +1,248 @@
+/* Unified Browser Assessment Entrypoint (bundled into public/assessment-engine.js).
+ *
+ * Executes the exact same v4.0.0 classification, triage, deep structural rules,
+ * UI design inspection, plain-language copywriting audit, product-journey
+ * analysis, architecture/quality/inventory passes, backlog & executive synthesis
+ * used by the paid A$79 assessment, plus unified ZIP ingestion and inference-free
+ * multi-repository relationship analysis — completely in the user's browser.
+ */
+
+import { parseRepo, pickFiles, analyse } from "../analysis.js";
+import { classifyRepository } from "./classify.js";
+import { runReasoningLayer } from "./reasoning.js";
+import { CLASSIFICATIONS, DIMENSIONS, SCANNER_STATUS, makeEvidenceItem, normalizeRepoPath } from "./schema.js";
+import { triageAssessment } from "./triage.js";
+import { runCopywritingStructuralAudit } from "./scanners/copywriting-core.js";
+import { runDeepPatternsScanner } from "./scanners/deep-patterns.js";
+import { runProductJourneysAnalysis } from "./scanners/product-journeys.js";
+import { runUiDesignScanner } from "./scanners/ui-design.js";
+import { analyseArchitecture } from "../report/architecture.js";
+import { buildInventory } from "../report/inventory.js";
+import { analyseQuality } from "../report/quality.js";
+import { buildReport } from "../report/report.js";
+import { analyseSurfaces } from "../report/surfaces.js";
+
+export { parseRepo, pickFiles, analyse };
+export { detectArchiveRepositories, ingestProjectSources } from "../ingestion/source.js";
+export { parseZipArchive, ZipSecurityError } from "../ingestion/zip.js";
+export { checkSubmissionEntitlement, getEntitlement, PRODUCTS } from "../products/entitlements.js";
+export { analyseProjectRelationships, RELATIONSHIP_STATUS } from "../project/relationships.js";
+export { consolidateMultiRepoAssessment, runCombinedSystemAnalysis } from "../project/system-analysis.js";
+
+const CONTAINER_TOOLS_UNAVAILABLE = [
+  { tool: "gitleaks", dimension: DIMENSIONS.SECRETS_SECURITY, reason: "Container binary (Gitleaks entropy & provider scan) runs in the A$79 full-tree assessment." },
+  { tool: "osv-scanner", dimension: DIMENSIONS.DEPENDENCIES_LICENCES, reason: "Lockfile CVE matching (OSV-Scanner live DB) runs in the A$79 container assessment." },
+  { tool: "opengrep", dimension: DIMENSIONS.SECRETS_SECURITY, reason: "Cross-language SAST rules (Opengrep 331 MIT rules) run in the A$79 container assessment." },
+  { tool: "oxlint", dimension: DIMENSIONS.ARCHITECTURE_COMPLEXITY, reason: "Container AST linter runs in the A$79 assessment." },
+  { tool: "dependency-cruiser", dimension: DIMENSIONS.ARCHITECTURE_COMPLEXITY, reason: "Full-tree dependency graph verification runs in the A$79 assessment." },
+  { tool: "impeccable", dimension: DIMENSIONS.INTERFACE_DESIGN, reason: "Extended visual engine checks run alongside UI heuristics in the A$79 container assessment." },
+];
+
+function findFirstLine(text, re) {
+  if (typeof text !== "string" || !text) return 1;
+  const m = text.match(re);
+  if (!m || m.index === undefined) return 1;
+  return text.slice(0, m.index).split("\n").length;
+}
+
+function adaptCoreChecksToEvidence({ analysis, paths, files, profile, commitSha }) {
+  const evidence = [];
+  for (const finding of analysis?.findings || []) {
+    if (finding.id === "strict-off" && profile.tsconfig?.effectiveStrict === true) {
+      continue;
+    }
+
+    const firstPath = Array.isArray(finding.evidence) && finding.evidence[0]
+      ? String(finding.evidence[0]).split(":")[0]
+      : "";
+    const fileText = files[firstPath] || "";
+    let startLine = 1;
+    if (finding.id === "unsafe-html") {
+      startLine = findFirstLine(fileText, /dangerouslySetInnerHTML|\.(?:innerHTML|outerHTML)\s*=|insertAdjacentHTML|document\.write\s*\(|\beval\s*\(|new\s+Function\s*\(/);
+    } else if (finding.id === "secret-pattern") {
+      startLine = findFirstLine(fileText, /sk_(?:live|test)_|AKIA|ghp_|whsec_|-----BEGIN|(?:api[_-]?key|secret|token|password)\s*[:=]/i);
+    } else if (finding.id === "type-escapes") {
+      startLine = findFirstLine(fileText, /@ts-(?:ignore|expect-error|nocheck)|\bas\s+any\b/);
+    }
+
+    let dimension = DIMENSIONS.ARCHITECTURE_COMPLEXITY;
+    if (["committed-env", "secret-pattern", "unsafe-html"].includes(finding.id)) {
+      dimension = DIMENSIONS.SECRETS_SECURITY;
+    } else if (["strict-off", "type-escapes"].includes(finding.id)) {
+      dimension = DIMENSIONS.TYPE_CORRECTNESS;
+    } else if (["no-tests", "thin-tests"].includes(finding.id)) {
+      dimension = DIMENSIONS.TESTING_CI;
+    } else if (["no-lockfile", "mixed-lockfiles"].includes(finding.id)) {
+      dimension = DIMENSIONS.DEPENDENCIES_LICENCES;
+    }
+
+    const isConfirmed =
+      finding.confidence === "high" &&
+      !["no-tests", "thin-tests"].includes(finding.id);
+
+    evidence.push(
+      makeEvidenceItem({
+        tool: { name: "slopcheck-core", version: "4.1.0" },
+        ruleId: finding.id === "strict-off" ? "ts-strict-off" : finding.id,
+        dimension,
+        commitSha,
+        path: firstPath,
+        startLine,
+        fileRole: (firstPath && profile.fileRoles[firstPath]) || "production",
+        classification: isConfirmed ? CLASSIFICATIONS.CONFIRMED_DEFECT : CLASSIFICATIONS.INFERRED_RISK,
+        severity: finding.severity || "medium",
+        confidence: finding.confidence || "medium",
+        title: finding.title,
+        summary: `${finding.why} ${finding.limitation ? `(${finding.limitation})` : ""}`.trim(),
+        evidence: {
+          related: (finding.evidence || []).slice(1, 6).map((p) => ({ path: String(p).split(":")[0], startLine: 1 })),
+          consequence: finding.why,
+          recommendedAction: finding.checked ? `Verify ${finding.checked.toLowerCase()} Resolve the flagged locations cleanly.` : "Verify and fix flagged items.",
+        },
+      })
+    );
+  }
+  return evidence;
+}
+
+/**
+ * Execute a full unified v4.0.0 browser assessment on one repository (from GitHub API or local ZIP).
+ */
+export async function runBrowserAssessment({
+  repoName = "owner/repository",
+  branch = "HEAD",
+  meta = {},
+  paths = [],
+  files = {},
+  bytesRead = 0,
+  truncated = false,
+  privateSource = false,
+} = {}) {
+  const wallStart = Date.now();
+  const normPaths = paths.map(normalizeRepoPath);
+  const tree = { paths: normPaths, files, meta: { ...meta, truncated }, bytesRead, truncated };
+
+  const profile = classifyRepository(tree);
+  const coreAnalysis = analyse({ meta: { ...meta, truncated }, paths: normPaths, files });
+  const quality = analyseQuality(tree);
+  if (quality?.typeIntegrity && profile.tsconfig?.present) {
+    quality.typeIntegrity.strict = profile.tsconfig.effectiveStrict === true;
+    quality.typeIntegrity.effectiveStrict = profile.tsconfig.effectiveStrict;
+  }
+  const architecture = analyseArchitecture(tree);
+  const surfaces = analyseSurfaces(tree);
+  const inventory = buildInventory(tree);
+
+  const deepRes = runDeepPatternsScanner({ tree, profile, commitSha: branch });
+  const uiRes = runUiDesignScanner({ tree, profile, commitSha: branch });
+  const copyRes = runCopywritingStructuralAudit({ tree, profile, commitSha: branch });
+  const journeyRes = runProductJourneysAnalysis({ tree, profile, commitSha: branch });
+
+  const coreEvidence = adaptCoreChecksToEvidence({
+    analysis: coreAnalysis,
+    paths: normPaths,
+    files,
+    profile,
+    commitSha: branch,
+  });
+
+  const scannerRuns = [
+    { tool: "slopcheck-core", version: "4.1.0", status: SCANNER_STATUS.OK, durationMs: 0, findingsCount: coreEvidence.length },
+    deepRes.scannerRun,
+    uiRes.scannerRun,
+    copyRes.scannerRun,
+    journeyRes.scannerRun,
+    ...CONTAINER_TOOLS_UNAVAILABLE.map((t) => ({
+      tool: t.tool,
+      version: null,
+      status: SCANNER_STATUS.UNAVAILABLE,
+      durationMs: 0,
+      findingsCount: 0,
+      reason: t.reason,
+      dimension: t.dimension,
+    })),
+  ];
+
+  const rawEvidence = [
+    ...coreEvidence,
+    ...(deepRes.evidence || []),
+    ...(uiRes.evidence || []),
+    ...(copyRes.evidence || []),
+    ...(journeyRes.evidence || []),
+  ];
+
+  const textPaths = Object.keys(files);
+  const testFiles = textPaths.filter((p) => profile.fileRoles[p] === "test").length;
+  const sourceFiles = textPaths.filter(
+    (p) =>
+      /\.(?:[cm]?[jt]sx?|py|astro|vue|svelte|sh|bat|rb|go|rs|php|java|cs|cc|cpp|c|swift|kt)$/i.test(p) &&
+      (profile.fileRoles[p] === "production" || profile.fileRoles[p] === "framework-entrypoint")
+  ).length;
+
+  const triaged = triageAssessment({
+    profile,
+    scannerRuns,
+    rawEvidence,
+    files,
+    quality,
+    inventory,
+    architecture,
+    surfaces,
+    testsSummary: { testFiles, sourceFiles, truncated: Boolean(truncated) },
+    commitSha: branch,
+  });
+
+  const reasoning = await runReasoningLayer({ profile, triaged, allowExternalLlm: false });
+
+  const assessment = {
+    version: "4.1.0",
+    commitSha: branch,
+    assessmentProfile: "slopcheck-free",
+    profile,
+    scannerRuns,
+    triaged,
+    reasoning,
+    quality,
+    inventory,
+    architecture,
+    surfaces,
+    productModel: journeyRes.productModel,
+    sourceFiles,
+    testFiles,
+    resourceMetrics: { wallMs: Date.now() - wallStart },
+  };
+
+  const parts = String(repoName).split("/");
+  const repoObj = parts.length >= 2
+    ? { owner: parts[0], repo: parts.slice(1).join("/") }
+    : { owner: "local", repo: repoName || "archive" };
+
+  const report = buildReport({
+    repo: repoObj,
+    tree: {
+      paths: normPaths,
+      files,
+      treeFiles: normPaths.length,
+      analysedFiles: Object.keys(files).length,
+      truncated: Boolean(truncated),
+      bytesRead,
+    },
+    orderId: "free-browser-scan",
+    generatedAt: new Date(),
+    ref: branch || "HEAD",
+    assessment,
+  });
+
+  return {
+    assessment,
+    report,
+    legacy: coreAnalysis,
+    privateSource: Boolean(privateSource),
+    coverage: {
+      sampledFiles: Object.keys(files).length,
+      totalFiles: normPaths.length,
+      bytesRead,
+      truncated: Boolean(truncated) || Object.keys(files).length < normPaths.length,
+    },
+  };
+}

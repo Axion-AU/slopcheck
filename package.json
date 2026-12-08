@@ -12,6 +12,9 @@
     "preview": "node scripts/preview-report.mjs"
   },
   "devDependencies": {
+    "dependency-cruiser": "^18.9.0",
+    "oxlint": "^1.96.0",
+    "typescript": "^5.9.3",
     "wrangler": "^4.171.0"
   }
 }

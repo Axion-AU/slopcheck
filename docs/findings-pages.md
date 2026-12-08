@@ -85,7 +85,7 @@ name client or private codebases.
   - Counts 7 / 6 / 6 / 4 / 4 / 1 / 1 / 1 → the matrix above, sourced to `01-portfolio-assessment.md` §1.4–1.7 and `EVIDENCE.md` §2–3a.
   - Nexus 127 of 276 tests failing → `EVIDENCE.md` §2.
 - **Limits stated on the page:** our own portfolio, not a random sample; many repos are forks, coursework and demos; a fault count is not a market statistic; private names withheld.
-- **Internal links:** `/findings/no-tests/`, `/check/`, `/vibe-coding-risks/`, `/#report`, `/teardowns/zetto/`.
+- **Internal links after reconciliation:** `/findings/no-tests/`, `/` (free scanner), `/methodology/`, `/report/#precheck`.
 - **Structured data:** `Article`, `BreadcrumbList`, `FAQPage`.
 - **Canonical:** self-referencing.
 - **Indexing:** added to `sitemap.xml`; `robots.txt` already allows all.
@@ -103,24 +103,42 @@ name client or private codebases.
   - "The one project with a substantial suite had 127 of 276 tests failing" → Nexus row, `EVIDENCE.md` §2.
   - "A test file does not prove the tests assert anything" → the check's own limitation text in `src/analysis.js`.
 - **Limits stated on the page:** presence only; a test script is not a test suite; one large test file can cover more than ten small ones; a custom convention can look like an absence.
-- **Internal links:** `/findings/`, `/check/`, `/ai-code-review/`, `/technical-due-diligence/`, `/care/`, `/#report`.
+- **Internal links after reconciliation:** `/findings/`, `/` (free scanner), `/methodology/`, `/report/`.
 - **Structured data:** `Article`, `BreadcrumbList`, `FAQPage`.
 - **Canonical:** self-referencing.
 - **Indexing:** added to `sitemap.xml`; `robots.txt` already allows all.
 
-## Publication checklist
+## Editorial reconciliation
 
-Live verification 2026-12-06 (Cloudflare Worker version `64f40b78`, commit
-`df8636e` after rebasing onto the funnel-instrumentation commit `d497fb6`).
+These pages were written before `docs/editorial-standards.md` was codified.
+Against those standards the following changes were made during reconciliation:
 
-- [x] Both pages return HTTP 200 on the live domain.
-- [x] Both URLs are in `sitemap.xml` with `lastmod` 2026-12-06 (14 URLs total).
-- [x] `robots.txt` allows crawling and points at the sitemap (already true).
-- [x] Canonical and `og:url` are self-referencing on both pages.
-- [x] JSON-LD parses and matches visible content on both pages.
-- [x] Internal links resolve: `/check/`, `/findings/`, `/findings/no-tests/`, `/care/`, `/#report`.
-- [x] No private repository name or client claim appears on a public page.
-- [x] The count on the aggregate page equals the matrix count (7 / 6 / 6 / 4 / 4 / 1 / 1 / 1).
+- Removed links to pages intentionally deleted in `700aa55` (`/check/`,
+  `/vibe-coding-risks/`, `/ai-code-review/`, `/technical-due-diligence/`,
+  `/care/`, `/teardowns/zetto/`). All links now point to valid routes.
+- Removed the forbidden `19 out of 100` framing and the "score" heading; the
+  pages no longer present a risk index as a quality score.
+- Removed inline A$79 / A$490 / A$99 conversion prompts and unsupported effort
+  estimates, leaving one factual link to the methodology and paid assessment.
+
+## Publication checklist (reconciled state)
+
+The earlier live verification was recorded against commit `df8636e`, which is
+not in the reconciled history. It is **not** evidence for this branch. Outstanding
+checks:
+
+- [ ] Both pages return HTTP 200 from the integration-branch build.
+- [ ] Both URLs are in the regenerated `sitemap.xml` and in `llms.txt`.
+- [ ] `robots.txt` allows crawling and points at the sitemap.
+- [ ] Canonical and `og:url` are self-referencing on both pages.
+- [ ] JSON-LD parses and matches visible content on both pages.
+- [ ] Every internal link resolves on this branch (no removed routes).
+- [ ] No private repository name or client claim appears on a public page.
+- [ ] The count on the aggregate page equals the matrix count (7 / 6 / 6 / 4 / 4 / 1 / 1 / 1).
+- [ ] Founder and reputational review is recorded, as required by editorial
+      standard 9 for an assessment that includes Axion's own repositories.
+- [ ] The underlying `EVIDENCE.md` record is attached to the repository or a
+      public source, so the counts are checkable by a reader.
 
 Live URLs:
 
@@ -129,7 +147,8 @@ Live URLs:
 
 ## Next, and what not to do yet
 
-The first two pages are shipped. Do not commission a third page until these two
+The first two pages are present on the integration branch but publication is
+gated on the checklist above. Do not commission a third page until these two
 have search impressions and a qualified session, per the issue acceptance rule.
 When a third is justified, the next fault class in the ranking is "no licence
 file", which needs its own page and the same evidence treatment.
