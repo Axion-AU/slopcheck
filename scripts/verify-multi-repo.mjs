@@ -1,6 +1,9 @@
-// Verifies the two-repository merge path without a browser.
-// Mirrors what public/app.js does: read both trees, allocate the 40-file sample
-// across them, prefix the second repository's paths, then analyse once.
+// Standalone network smoke check for the legacy 40-file two-repository merge
+// algorithm retained in src/analysis.js. It is NOT the reconciled free-scanner
+// architecture: the browser app assesses one repository or one ZIP, and
+// multi-repository system analysis runs through src/ingestion/ and
+// src/project/ on the paid tier. Kept as a comparison utility only; no npm
+// script or CI job depends on it, and it needs live GitHub access.
 import { parseRepo, pickFiles, analyse } from '../src/analysis.js';
 
 const [a, b] = process.argv.slice(2);

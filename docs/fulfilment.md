@@ -33,10 +33,11 @@ this boundary: the public Worker accepted its own signature; the hooks Worker re
 
 The webhook handler reads the repository and buyer email directly from the checkout session
 object in the event payload (`readSession()` in `src/fulfilment.js`); it does not call Stripe
-to fetch the session. The current refund policy is manual. `STRIPE_SECRET_KEY` is therefore
-not required for fulfilment. If automated refunds are deliberately enabled later, the key is
-used only by `refundPayment()` after a delivery failure and must be restricted to Refunds: Write.
-Without it, the order is marked `refund_pending` for a manual refund.
+to fetch the session. Delivery failures call `refundPayment()` when a restricted
+`STRIPE_SECRET_KEY` is configured; without it the order is marked `refund_pending` for manual
+refund. The key is optional and, if set, must be restricted to Refunds: Write. Stripe sends the
+payment and refund receipts; SlopCheck sends only the delivery and failure emails
+(`src/email/resend.js`). No accounting copy or order-confirmation email is sent.
 
 ## The path
 
@@ -47,7 +48,8 @@ Stripe Payment Link (A$79 AUD, repo URL as a custom field)
   -> analysis + inventory + plan     src/fulfilment.js
   -> PDF rendered in the Worker      src/report/render.js, no external service
   -> R2 object + signed 7 day link   reports/{orderId}.pdf
-  -> Resend email with the PDF attached and the link
+  -> cron dispatch after 30-90 minutes
+  -> one Resend email with PDF + Markdown attached and signed links
 ```
 
 A failure at any step after payment emails the buyer with the reason, attempts a
@@ -64,19 +66,20 @@ repository or in `wrangler.jsonc`.
 |---|---|---|---|
 | `STRIPE_WEBHOOK_SECRET` | secret | yes | Verifies `Stripe-Signature` (HMAC-SHA256, constant-time compare) |
 | `RESEND_API_KEY` | secret | yes | Sends the report and failure emails |
-| `STRIPE_SECRET_KEY` | secret | no | Issues the automatic refund after a failed delivery. Fulfilment does not use it. Without it the order is marked refundable and refunded manually |
+| `STRIPE_SECRET_KEY` | secret | yes for async checkout | Restricted Refunds: Write key. Legacy inline orders without a key use manual refunds |
 | `REPORT_SIGNING_KEY` | secret | recommended | Signs the download links. Falls back to `STRIPE_WEBHOOK_SECRET` |
 | `GITHUB_TOKEN` | secret | recommended | Downloads the tarball at 5,000 req/hour instead of 60/hour anonymously |
 | `REPORT_BUCKET` | R2 binding | yes | Stores the PDF and the order record |
 | `ORDERS` | KV binding | no | Cheaper storage for the small order and event records; the PDF always goes to R2 |
-| `PUBLIC_BASE_URL` | var | yes | Base URL for signed links (`https://slopcheck.axionventures.com.au`) |
-| `OPS_EMAIL` | var | no | Receives one accounting copy per delivered order |
+| `PUBLIC_BASE_URL` | var | yes | Base URL for signed links. On `slopcheck-hooks` this is its own `workers.dev` origin so links are served by the Worker holding the matching signing key |
+| `ANALYSIS_MODE`, `DELIVERY_DELAY_MIN_MINUTES`, `DELIVERY_DELAY_MAX_MINUTES`, `CHECKOUT_LIVEMODE`, `SLOPCHECK_PAYMENT_LINK_ID` | vars | yes on the public Worker | Async queue, 30–90 minute delivery window and checkout attribution guard |
+| `LEADS`, `UMAMI_URL`, `UMAMI_WEBSITE_ID` | binding / vars | no | No-card invoice rail and server-side funnel events; no personal data in events |
 
 ### Minimum Stripe API permissions
 
 - **Sandbox catalogue provisioning (one-time):** Products: **Write**, Prices: **Write**, Payment Links: **Write**. Stripe grants read access with write; no separate read grants are needed. Keep this `rk_test_` key out of both Workers and remove it from the intake vault after provisioning. Webhook registration is already handled in the Dashboard, so the provisioner does not need Webhook Endpoints access.
 - **Sandbox fulfilment:** no Stripe API key permission is needed. The Worker trusts only a signed test webhook and reads the Checkout Session fields included in that event. `STRIPE_WEBHOOK_SECRET` is a per-endpoint signing secret, not an API key. If automated sandbox refunds are later enabled, add a separate test RAK with Refunds: **Write** only.
-- **Production fulfilment:** also no Stripe API key permission is needed under the current manual-refund policy. The live webhook signing secret is already on `slopcheck-hooks`. If automated refunds are later approved, use a separate live RAK with Refunds: **Write** only, stored on `slopcheck-hooks`; do not grant it to the public site Worker. The live product, price and Payment Link already exist, so no production catalogue-provisioning key is needed now.
+- **Production fulfilment:** no Stripe API key permission is needed for delivery; only the webhook signing secret on `slopcheck-hooks`. If automated refunds are enabled, add a separate live restricted API key with Refunds: **Write** only, stored on `slopcheck-hooks`; do not grant it to the public site Worker. The live product, price and Payment Link already exist, so no production catalogue-provisioning key is needed now.
 
 No key used by a Worker needs Customers, Charges, PaymentIntents, Payouts, Balance, Account, or Webhook Endpoints permissions for this flow. Stripe API keys and webhook signing secrets are separate credentials and must never be committed to the repository.
 
@@ -158,29 +161,30 @@ GITHUB_TOKEN=github_pat_...
 There are two Workers built from the same entry point, with separate configs and responsibilities:
 
 - `slopcheck` (`wrangler.jsonc`) owns `slopcheck.axionventures.com.au`, serves the public site and non-payment routes, and has no Stripe webhook signing secret.
-- `slopcheck-hooks` (`wrangler.hooks.jsonc`) is the only registered Stripe webhook receiver. It has no custom domain or site assets; it uses the shared `slopcheck-reports` R2 bucket and the public URL for signed report links.
+- `slopcheck-hooks` (`wrangler.hooks.jsonc`) is the only registered Stripe webhook receiver. It has no custom domain or site assets; it uses the shared `slopcheck-reports` R2 bucket and its own `workers.dev` URL for signed report links.
 
-The checked-in `wrangler.hooks.jsonc` is the source of truth for the hooks Worker. It must keep **no `routes` block**. Deploy from the project root with:
+Both Wrangler Workers use the async flow and a shared R2 bucket. Use the hooks origin as the runner’s `WORKER_BASE_URL` so runner completion signs with the hooks key and runner failures can use its refund key. The public Worker’s cron dispatches the stored email, including its existing hooks-signed download link. The hooks Worker has no cron.
 
-```
-npx wrangler deploy --config wrangler.hooks.jsonc
-```
+Configure the webhook signing secret, restricted Stripe refund key, and runner bearer token on the hooks Worker. Give each Worker its own report signing key. Both need Resend because hooks sends failure email and the public scheduler sends due reports. Async checkout fails closed without the refund key. Production changes go through GitHub and the Cloudflare build, as defined in [repository governance](../GOVERNANCE.md).
 
-Set runtime secrets on `slopcheck-hooks` only: `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`, and `REPORT_SIGNING_KEY`. `STRIPE_SECRET_KEY` is intentionally absent under the current manual-refund policy; if that policy changes, give the hooks Worker a restricted key with only Refunds: Write. Do not copy the webhook or API key to the public `slopcheck` Worker.
+Before activating checkout, verify the hooks health endpoint, the runner’s hooks origin, and a sandbox purchase through scheduled delivery and a refund. The public host should continue to report that it has no Stripe webhook signing secret.
 
-After deployment, fetch `https://slopcheck-hooks.finneh.workers.dev/health`. Require `stripeWebhookSecret`, `resendApiKey`, `reportBucket`, `signingKey`, and `storeDurable` to be `true`. `stripeSecretKey:false` is expected while refunds are manual. On the canonical public host, `stripeWebhookSecret:false` is expected by design.
+### Invoice requests
+
+The public Worker stores an invoice request under `lead:` in the LEADS KV namespace for 30 days. The invoice owner should review that prefix in the Cloudflare dashboard or use `wrangler kv key list --binding LEADS --prefix lead: --remote` from an authorised operator session. Reply with invoice and delivery details, then remove the processed lead. Existing records written before the expiry policy need an operator review and deletion. The form also offers a separate email link.
 
 ## Current offer state
 
 The A$79 checkout remains paused in the live page: `/report/` says "Checkout is paused while we verify delivery", and neither `/` nor `/report/` exposes a `buy.stripe.com` link. The product is marked `OutOfStock`. This was checked against both live URLs on 6 December 2026; no live payment was initiated.
 
-The Resend API currently reports `mail.axionventures.com.au` as `verified` (checked 6 December 2026). The remaining external gate is Stripe's live account verification and charge/payout readiness. Re-enable the checkout only after that state is verified from Stripe and a sandbox webhook-to-email test passes. Do not use a live payment to test fulfilment.
+The Resend API currently reports `mail.axionventures.com.au` as `verified` (checked 6 December 2026). Release also requires Stripe account verification and charge/payout readiness. Re-enable the checkout only after that state is verified from Stripe and a sandbox webhook-to-email test passes. Do not use a live payment to test fulfilment.
 
-The delivery path is wired to the dedicated hooks Worker; `STRIPE_SECRET_KEY` is not required under the manual-refund policy. A failed delivery is marked `refund_pending` for manual action.
+Stripe sends payment and refund receipts. Review any `refund_pending` order through the operator runbook.
 
 ## Tests
 
-`npm test` runs 79 tests. The ones that matter for this path:
+`npm test` runs the full unit and integration suite (run `npm run build` first so
+`public/analysis.js` exists). The ones that matter for this path:
 
 - `test/signature.test.js` — signature accept/reject: wrong secret, tampered
   body, stale and future timestamps, missing header, v0-only header, missing

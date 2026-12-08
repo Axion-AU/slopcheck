@@ -158,6 +158,23 @@ test("an empty document still produces a valid file", () => {
   assert.match(text, /\/Count 1/);
 });
 
+test("PdfDocument emits clickable URI and internal page-destination link annotations cleanly", () => {
+  const doc = new PdfDocument({ title: "Links" });
+  doc.newPage();
+  const page1 = doc.page;
+  doc.newPage();
+  doc.page = page1;
+  doc.text(46, 100, "Go to section");
+  doc.addInternalLink(46, 88, 120, 14, 1);
+  doc.text(46, 130, "View source");
+  doc.addUriLink(46, 118, 120, 14, "https://github.com/example/repo/blob/main/src/index.js#L10");
+  const { text } = checkStructure(doc.toBytes());
+  assert.match(text, /\/Subtype \/Link/);
+  assert.match(text, /\/S \/URI/);
+  assert.match(text, /https:\/\/github\.com\/example\/repo\/blob\/main\/src\/index\.js#L10/);
+  assert.match(text, /\/Dest \[\d+ 0 R \/XYZ null /);
+});
+
 test("the document reports its page count as pages are added", () => {
   const doc = new PdfDocument();
   assert.equal(doc.pageCount, 1);

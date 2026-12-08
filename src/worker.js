@@ -1,23 +1,85 @@
 /* Cloudflare Worker entry point.
  *
  * Routes:
- *   POST /webhook/stripe        Stripe checkout.session.completed
- *   GET  /report/:orderId       signed, expiring PDF download
- *   GET  /health                binding presence, no secrets
- *   everything else             static site via the ASSETS binding
- *
- * The static site is unchanged: with no route match the request is handed to
- * Workers Static Assets exactly as before. Deploying this entry point is
- * therefore safe for the live site, but it is not deployed here because the
- * bindings it needs (R2 bucket, secrets) do not exist yet.
+ *   POST /webhook/stripe             Stripe checkout.session.completed
+ *   GET  /report/:orderId            Signed expiring PDF/MD download
+ *   GET  /health                     Binding presence, no secret values
+ *   GET  /internal/ops/status        Authenticated read-only order/job status summary
+ *   POST /internal/jobs/claim        Runner job lease claim (bearer auth)
+ *   POST /internal/jobs/:id/heartbeat  Runner lease heartbeat (bearer auth)
+ *   POST /internal/jobs/:id/complete Finalise report & deliver emails (bearer auth)
+ *   POST /internal/jobs/:id/fail     Retry or refund failed job (bearer auth)
+ *   everything else                  Static site via ASSETS binding
  */
 
+import { parseRepo } from "./analysis.js";
+import { analyseProjectRelationships, evaluateCommercialEligibility } from "./project/relationships.js";
+import { detectArchiveRepositories, buildRepoTreeFromEntries } from "./ingestion/source.js";
+import { parseZipArchive, ZipSecurityError } from "./ingestion/zip.js";
 import { createOrderStore } from "./orders/store.js";
-import { createFulfilment } from "./fulfilment.js";
-import { describeFailure, verifyStripeSignature } from "./webhook/signature.js";
+import { createFulfilment, resolveDeliveryWindow } from "./fulfilment.js";
+import { claimNextJob, heartbeatJob, pinJobRevision } from "./jobs/queue.js";
+import { constantTimeEqual, describeFailure, verifyStripeSignature } from "./webhook/signature.js";
 import { verifyDownload } from "./report/link.js";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+const MAX_INTAKE_BYTES = 30 * 1024 * 1024;
+const INTAKE_TTL_MS = 2 * 60 * 60 * 1000;
+
+export const REMOVED_PATH_PREFIXES = [
+  "/findings",
+  "/teardowns",
+  "/care",
+  "/check",
+  "/ai-code-review",
+  "/technical-due-diligence",
+  "/vibe-coding-risks",
+  "/nextjs-code-review",
+  "/lovable-app-review",
+  "/bolt-app-review",
+];
+
+function isRemovedPath(path) {
+  return REMOVED_PATH_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+}
+
+function removedPageResponse(path) {
+  const html = `<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Page removed | SlopCheck</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<main class="wrap narrow" style="padding:4rem 1.25rem;">
+  <h1>This page has been removed</h1>
+  <p>The page at <code>${path.replace(/[<>&"]/g, "")}</code> is no longer published on SlopCheck.</p>
+  <p><a class="btn" href="/">Run the free SlopCheck scanner</a> <a class="btn ghost" href="/report/">View the paid assessment</a></p>
+</main>
+</body>
+</html>
+`;
+  return new Response(html, {
+    status: 410,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "X-Robots-Tag": "noindex, nofollow",
+      "Cache-Control": "public, max-age=300",
+    },
+  });
+}
+
+function isValidCheckoutAmount(session) {
+  if (!session || session.currency !== "aud" || !Number.isInteger(session.amount_total)) return false;
+  const subtotal = Number.isInteger(session.amount_subtotal) ? session.amount_subtotal : session.amount_total;
+  const discount = Number.isInteger(session.total_details?.amount_discount)
+    ? session.total_details.amount_discount
+    : Math.max(0, subtotal - session.amount_total);
+  return subtotal === 7900 && session.amount_total >= 0 && session.amount_total <= 7900 && session.amount_total === subtotal - discount;
+}
 
 function json(body, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(body), { status, headers: { ...JSON_HEADERS, ...extraHeaders } });
@@ -25,6 +87,24 @@ function json(body, status = 200, extraHeaders = {}) {
 
 function methodAllowed(request, allowed) {
   return allowed.includes(request.method);
+}
+
+function verifyRunnerAuth(request, expectedToken) {
+  if (typeof expectedToken !== "string" || expectedToken.length === 0) return false;
+  const auth = request.headers.get("authorization") || "";
+  const prefix = "Bearer ";
+  if (!auth.startsWith(prefix)) return false;
+  const provided = auth.slice(prefix.length);
+  return constantTimeEqual(provided, expectedToken);
+}
+
+async function readJsonBody(request) {
+  try {
+    const text = await request.text();
+    return text ? JSON.parse(text) : {};
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -53,6 +133,7 @@ async function emitServerEvent(env, name, data) {
   try {
     const response = await fetch(env.UMAMI_URL.replace(/\/+$/, "") + "/api/send", {
       method: "POST",
+      signal: AbortSignal.timeout(2500),
       headers: { "Content-Type": "application/json", "User-Agent": INGEST_USER_AGENT },
       body: JSON.stringify({
         type: "event",
@@ -65,37 +146,17 @@ async function emitServerEvent(env, name, data) {
   }
 }
 
-async function sendResendEmail(env, message) {
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(message),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
-
 function validEmail(value) {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
 }
 
-function validRepo(value) {
-  return /^[\w.-]+\/[\w.-]+$/.test(value);
-}
-
 /**
- * No-card invoice request. Validates, rate-limits per IP, stores the lead in KV
- * and (when Resend is configured) sends the acknowledgement. Returns
- * `email_sent: false` when email is not configured so the client can fall back
- * to the buyer's mail client instead of pretending a message was sent.
+ * No-card invoice request. Validates, rate-limits per IP and stores the lead
+ * in KV. It deliberately sends no email: Stripe owns payment receipts and
+ * SlopCheck's two transactional messages are report delivery and failure.
+ * The mailto form action remains the fallback when this endpoint is unreachable.
  */
-async function handleLead(request, { env }) {
+async function handleLead(request, { env, ctx, seed }) {
   if (request.method !== "POST") {
     return json({ ok: false, error: "method" }, 405, { Allow: "POST" });
   }
@@ -106,49 +167,37 @@ async function handleLead(request, { env }) {
     return json({ ok: false, error: "bad_json" }, 400);
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ ok: false, error: "bad_json" }, 400);
+  }
   const email = String(body.email || "").trim();
-  const repo = String(body.repo || "").trim();
+  const parsed = parseRepo(String(body.repo || "").slice(0, 512));
   const note = String(body.note || "").slice(0, 2000);
-  if (!validEmail(email)) return json({ ok: false, error: "invalid_email" }, 400);
-  if (!validRepo(repo)) return json({ ok: false, error: "invalid_repo" }, 400);
+  if (email.length > 254 || !validEmail(email)) return json({ ok: false, error: "invalid_email" }, 400);
+  if (!parsed) return json({ ok: false, error: "invalid_repo" }, 400);
+  const repo = `${parsed.owner}/${parsed.repo}`;
 
   const store = env.LEADS;
   if (!store) return json({ ok: false, error: "not_configured" }, 503);
 
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const day = new Date().toISOString().slice(0, 10);
-  const rateKey = `rl:${ip}:${day}`;
+  const day = seed.toISOString().slice(0, 10);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${day}:${ip}`));
+  const rateKey = `rl:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
   const count = Number(await store.get(rateKey)) || 0;
   if (count >= 10) return json({ ok: false, error: "rate_limited" }, 429);
   await store.put(rateKey, String(count + 1), { expirationTtl: 86400 });
 
   const id = crypto.randomUUID();
-  const lead = { id, email, repo, note, source: "slopcheck", createdAt: new Date().toISOString() };
-  await store.put(`lead:${id}`, JSON.stringify(lead));
+  const lead = { id, email, repo, note, source: "slopcheck", createdAt: seed.toISOString() };
+  await store.put(`lead:${id}`, JSON.stringify(lead), { expirationTtl: 30 * 86400 });
 
-  let emailSent = false;
-  if (env.RESEND_API_KEY && env.REPORT_FROM && env.REPORT_INBOX) {
-    const acknowledged = await sendResendEmail(env, {
-      from: env.REPORT_FROM,
-      to: email,
-      reply_to: env.REPORT_INBOX,
-      subject: "Slopcheck invoice request received",
-      text:
-        "Thanks. I will reply with an A$79 inc GST invoice and the report delivery " +
-        `details for ${repo}.`,
-    });
-    emailSent = acknowledged;
-    // The report inbox copy is best effort; it must not change the response.
-    await sendResendEmail(env, {
-      from: env.REPORT_FROM,
-      to: env.REPORT_INBOX,
-      subject: "New Slopcheck invoice lead",
-      text: JSON.stringify(lead),
-    });
+  if (request.headers.get("DNT") !== "1" && request.headers.get("Sec-GPC") !== "1") {
+    const event = emitServerEvent(env, "invoice_request_submitted", { rail: "invoice" });
+    if (ctx?.waitUntil) ctx.waitUntil(event);
+    else await event;
   }
-
-  await emitServerEvent(env, "invoice_request_submitted", { rail: "invoice" });
-  return json({ ok: true, lead_id: id, email_sent: emailSent }, 200);
+  return json({ ok: true, lead_id: id, stored: true, email_sent: false }, 200);
 }
 
 async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
@@ -167,8 +216,6 @@ async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
   });
 
   if (!verification.ok) {
-    // Deliberately terse: a caller probing the endpoint learns nothing about
-    // whether the secret is wrong or the payload was altered.
     return json({ error: describeFailure(verification.reason), code: verification.reason }, 400);
   }
 
@@ -183,52 +230,67 @@ async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
     return json({ error: "Event is missing an id or type." }, 400);
   }
 
-  if (event.type !== "checkout.session.completed") {
+  if (!["checkout.session.completed", "checkout.session.async_payment_succeeded"].includes(event.type)) {
     return json({ received: true, ignored: true, type: event.type });
   }
 
-  const fresh = await store.claimEvent(event.id);
-  if (!fresh) {
-    return json({ received: true, duplicate: true, id: event.id });
+  const session = event.data?.object;
+  if (!session) return json({ error: "Checkout event has no session." }, 400);
+  const asyncOrder = env.ANALYSIS_MODE === "async";
+  if (asyncOrder) {
+    if (!store.durableReports || !env.RUNNER_AUTH_TOKEN || !env.RESEND_API_KEY || !env.STRIPE_SECRET_KEY ||
+        !env.SLOPCHECK_PAYMENT_LINK_ID || !["true", "false"].includes(env.CHECKOUT_LIVEMODE)) {
+      return json({ error: "Checkout attribution is not configured." }, 503);
+    }
+    if (session.payment_link !== env.SLOPCHECK_PAYMENT_LINK_ID || event.livemode !== (env.CHECKOUT_LIVEMODE === "true") ||
+        session.mode !== "payment" || session.payment_status !== "paid" || !isValidCheckoutAmount(session) ||
+        !/^cs_(?:test|live)_[A-Za-z0-9_]+$/.test(session.id || "") ||
+        !/^pi_[A-Za-z0-9_]+$/.test(session.payment_intent || "")) {
+      return json({ received: true, ignored: true });
+    }
   }
-
-  const session = event.data && event.data.object ? event.data.object : null;
-  if (!session) {
-    return json({ error: "checkout.session.completed carried no session object." }, 400);
+  if (asyncOrder ? await store.eventSeen(event.id) : !await store.claimEvent(event.id)) {
+    return json({ received: true, duplicate: true, id: event.id });
   }
 
   const work = fulfilment
     .processCheckoutSession(session, { eventId: event.id })
-    .then((result) => {
-      if (result && result.ok === true) {
-        // The only place a sale may be reported. It runs after the report was
-        // delivered, so a failed order never counts as revenue.
-        return emitServerEvent(env, "purchase_completed", {
-          order_id: result.order.id,
-          price: Math.round((session.amount_total || 0) / 100),
-          currency: String(session.currency || "aud").toUpperCase(),
-          rail: "stripe",
-        }).then(() => result);
+    .then(async (result) => {
+      if (asyncOrder && result?.ok && event.livemode === true && env.UMAMI_URL && env.UMAMI_WEBSITE_ID) {
+        const eventWork = (async () => {
+          const recorded = await store.createJson(`purchase-events/${result.order.id}.json`, {
+            recordedAt: seed.toISOString(),
+          });
+          if (recorded) await emitServerEvent(env, "purchase_completed", {
+            amount_minor: session.amount_total,
+            price: session.amount_total / 100,
+            currency: session.currency.toUpperCase(),
+            rail: "stripe",
+          });
+        })().catch(() => {});
+        if (ctx?.waitUntil) ctx.waitUntil(eventWork);
+        else await eventWork;
       }
       return result;
     })
     .catch((error) => {
-      // processCheckoutSession handles its own failures; reaching here means
-      // something outside that (the store itself) broke. Log, keep the 200 so
-      // Stripe does not retry forever against a broken backend.
       console.error("webhook fulfilment crashed", error && error.message);
       return null;
     });
 
-  if (ctx && typeof ctx.waitUntil === "function") {
-    // Stripe needs a 2xx in about 10 seconds. Report generation can take longer,
-    // so the work continues after the response.
+  if (ctx && typeof ctx.waitUntil === "function" && env.ANALYSIS_MODE !== "async") {
     ctx.waitUntil(work);
     return json({ received: true, id: event.id });
   }
 
   const result = await work;
-  return json({ received: true, id: event.id, processed: result ? result.order.status : "error" });
+  if (asyncOrder && !result) return json({ error: "Order storage is temporarily unavailable." }, 503);
+  if (asyncOrder) await store.claimEvent(event.id);
+  return json({
+    received: true,
+    id: event.id,
+    processed: result ? result.order.status : "error",
+  });
 }
 
 async function handleDownload(request, { env, store, seed, orderId }) {
@@ -260,6 +322,31 @@ async function handleDownload(request, { env, store, seed, orderId }) {
     );
   }
 
+  const format = (url.searchParams.get("format") || "pdf").toLowerCase();
+  if (format === "json") {
+    const evidence = await store.getEvidence(orderId);
+    if (!evidence) return json({ error: "No evidence file is stored for this order." }, 404);
+    return new Response(evidence.bytes, {
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Disposition": `attachment; filename="slopcheck-${orderId}-evidence.json"`,
+        "Cache-Control": "private, max-age=300",
+      },
+    });
+  }
+  if (format === "md" || format === "markdown") {
+    const backlog = typeof store.getBacklog === "function" ? await store.getBacklog(orderId) : null;
+    if (!backlog) return json({ error: "No backlog is stored for this order." }, 404);
+    return new Response(backlog.bytes, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Disposition": `attachment; filename="slopcheck-${orderId}-backlog.md"`,
+        "Cache-Control": "private, max-age=300",
+      },
+    });
+  }
+
   const report = await store.getReport(orderId);
   if (!report) return json({ error: "No report is stored for this order." }, 404);
 
@@ -273,9 +360,68 @@ async function handleDownload(request, { env, store, seed, orderId }) {
   });
 }
 
+async function handleInternalJobs(request, path, { env, store, fulfilment, now }) {
+  if (!methodAllowed(request, ["POST"])) return json({ error: "Method not allowed." }, 405);
+  if (!verifyRunnerAuth(request, env.RUNNER_AUTH_TOKEN)) {
+    return json({ error: "Unauthorised runner token." }, 401);
+  }
+
+  const body = await readJsonBody(request);
+  if (body === null) return json({ error: "Invalid JSON body." }, 400);
+
+  if (path === "/internal/jobs/claim") {
+    if (!body.workerId || typeof body.workerId !== "string") {
+      return json({ error: "workerId is required." }, 400);
+    }
+    const job = await claimNextJob({
+      store,
+      workerId: body.workerId,
+      supportedProfiles: Array.isArray(body.supportedProfiles) ? body.supportedProfiles : null,
+      leaseSeconds: Number.isFinite(body.leaseSeconds) ? body.leaseSeconds : 300,
+      now,
+    });
+    return json({ ok: true, job });
+  }
+
+  const match = path.match(/^\/internal\/jobs\/([A-Za-z0-9_.:-]+)\/(heartbeat|pin|complete|fail)$/);
+  if (!match) return json({ error: "Unknown internal route." }, 404);
+  const [, jobId, action] = match;
+
+  if (action === "pin") {
+    const result = await pinJobRevision({ store, jobId, workerId: body.workerId, revision: body.revision, now });
+    return json(result, result.ok ? 200 : 409);
+  }
+
+  if (action === "heartbeat") {
+    const res = await heartbeatJob({ store, jobId, workerId: body.workerId, now });
+    return json(res, res.ok ? 200 : 409);
+  }
+
+  if (action === "complete") {
+    const res = await fulfilment.completeOrderFromRunner({
+      orderId: jobId,
+      workerId: body.workerId || null,
+      payload: body,
+    });
+    return json(res, res.ok ? 200 : res.status || 400);
+  }
+
+  const failRes = await fulfilment.failOrderFromRunner({
+    orderId: jobId,
+    workerId: body.workerId || null,
+    code: body.code || "runner_failed",
+    message: body.message || "Analysis job failed",
+    retryable: body.retryable !== false,
+  });
+  return json(failRes, failRes.ok ? 200 : failRes.status || 400);
+}
+
 function handleHealth(env, store) {
+  const deliveryWindow = resolveDeliveryWindow(env);
   return json({
     ok: true,
+    analysisMode: env.ANALYSIS_MODE === "async" ? "async" : "inline",
+    deliveryWindow: { minMs: deliveryWindow.minMs, maxMs: deliveryWindow.maxMs, label: deliveryWindow.label },
     configured: {
       stripeWebhookSecret: !!env.STRIPE_WEBHOOK_SECRET,
       stripeSecretKey: !!env.STRIPE_SECRET_KEY,
@@ -286,15 +432,218 @@ function handleHealth(env, store) {
       githubToken: !!env.GITHUB_TOKEN,
       umami: !!(env.UMAMI_URL && env.UMAMI_WEBSITE_ID),
       signingKey: !!(env.REPORT_SIGNING_KEY || env.STRIPE_WEBHOOK_SECRET),
+      runnerAuthToken: !!env.RUNNER_AUTH_TOKEN,
     },
     storeDurable: store.durable,
   });
 }
 
-/**
- * Build a request handler with injected dependencies. Tests use this; the
- * default export below uses the platform's fetch and clock.
- */
+async function handleApiIntake(request, { store, now }) {
+  if (!methodAllowed(request, ["POST"])) return json({ error: "Use POST for private intake." }, 405, { Allow: "POST" });
+  if (!store.durableReports) return json({ error: "Intake storage is unavailable." }, 503);
+
+  const contentType = request.headers.get("content-type") || "";
+  let archiveBytes = null;
+  let urls = [];
+  let clarification = "";
+  let tierId = "slopcheck";
+
+  if (contentType.includes("multipart/form-data")) {
+    const form = await request.formData().catch(() => null);
+    if (!form) return json({ error: "Malformed form upload." }, 400);
+    const metaRaw = form.get("metadata");
+    if (typeof metaRaw === "string" && metaRaw.trim()) {
+      try {
+        const meta = JSON.parse(metaRaw);
+        urls = Array.isArray(meta.urls) ? meta.urls.map((u) => String(u).trim()).filter(Boolean) : [];
+        clarification = typeof meta.clarification === "string" ? meta.clarification.trim().slice(0, 1200) : "";
+        if (typeof meta.tierId === "string") tierId = meta.tierId;
+      } catch {
+        return json({ error: "Invalid intake metadata JSON." }, 400);
+      }
+    }
+    const file = form.get("archive");
+    if (file && typeof file.arrayBuffer === "function") {
+      if (file.size > MAX_INTAKE_BYTES) {
+        return json({ error: `Archive exceeds the ${Math.round(MAX_INTAKE_BYTES / 1024 / 1024)} MB intake limit.` }, 413);
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (bytes.length > MAX_INTAKE_BYTES) {
+        return json({ error: `Archive exceeds the ${Math.round(MAX_INTAKE_BYTES / 1024 / 1024)} MB intake limit.` }, 413);
+      }
+      if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b || (bytes[2] !== 0x03 && bytes[2] !== 0x05)) {
+        return json({ error: "Uploaded intake archive must be a valid ZIP file." }, 400);
+      }
+      archiveBytes = bytes;
+    }
+  } else {
+    const body = await readJsonBody(request);
+    if (!body) return json({ error: "Invalid JSON intake payload." }, 400);
+    urls = Array.isArray(body.urls) ? body.urls.map((u) => String(u).trim()).filter(Boolean) : [];
+    clarification = typeof body.clarification === "string" ? body.clarification.trim().slice(0, 1200) : "";
+    if (typeof body.tierId === "string") tierId = body.tierId;
+  }
+
+  if (!archiveBytes && urls.length === 0) {
+    return json({ error: "Provide at least one repository URL or ZIP archive." }, 400);
+  }
+  if (urls.length > 10) {
+    return json({ error: "A single SlopCheck assessment supports up to 10 repository URLs." }, 400);
+  }
+
+  // Server-side ZIP validation & multi-repo commercial eligibility guard
+  if (archiveBytes) {
+    try {
+      const parsedZip = await parseZipArchive(archiveBytes, { maxCompressedBytes: MAX_INTAKE_BYTES });
+      const detected = detectArchiveRepositories(parsedZip, "uploaded-archive");
+      if (detected.groups.length > 1) {
+        const repoSummaries = detected.groups.map((grp) => {
+          const built = buildRepoTreeFromEntries({
+            name: grp.name,
+            paths: grp.paths,
+            entries: grp.entries,
+            limits: { maxFiles: 250, maxTotalBytes: 2 * 1024 * 1024 },
+          });
+          return { id: grp.id, name: grp.name, paths: built.paths, files: built.files };
+        });
+        const clarifications = {};
+        if (clarification) {
+          for (let i = 0; i < repoSummaries.length; i++) {
+            for (let j = i + 1; j < repoSummaries.length; j++) {
+              const pairKey = [repoSummaries[i].name, repoSummaries[j].name].sort().join("<->");
+              clarifications[pairKey] = clarification;
+            }
+          }
+        }
+        const rel = analyseProjectRelationships(repoSummaries, { clarifications });
+        const eligibility = evaluateCommercialEligibility(rel, { clarificationNote: clarification });
+        if (!eligibility.eligible) {
+          return json(
+            {
+              ok: false,
+              code: eligibility.code,
+              error: eligibility.reason,
+              clusters: eligibility.clusters || rel.clusters,
+              unrelatedRepos: eligibility.unrelatedRepos || rel.unrelatedRepos,
+            },
+            422
+          );
+        }
+      }
+    } catch (err) {
+      if (err instanceof ZipSecurityError || /zip|archive|deflate|traversal|symlink/i.test(err?.message || "")) {
+        return json({ ok: false, code: "invalid_zip", error: err.message }, 400);
+      }
+      return json({ ok: false, code: "invalid_zip", error: "Uploaded ZIP archive could not be parsed cleanly." }, 400);
+    }
+  }
+
+  const intakeId = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+  const createdAt = now().toISOString();
+  const expiresAt = new Date(now().getTime() + INTAKE_TTL_MS).toISOString();
+  await store.putIntake(intakeId, {
+    archiveBytes,
+    metadata: {
+      intakeId,
+      tierId,
+      urls,
+      clarification: clarification || null,
+      hasArchive: Boolean(archiveBytes),
+      archiveBytes: archiveBytes ? archiveBytes.length : 0,
+      createdAt,
+      expiresAt,
+    },
+  });
+
+  return json({
+    ok: true,
+    intakeId,
+    checkoutToken: `intake:${intakeId}`,
+    expiresAt,
+  });
+}
+
+async function handleInternalIntake(request, intakeId, { env, store }) {
+  if (!verifyRunnerAuth(request, env.RUNNER_AUTH_TOKEN)) {
+    return json({ error: "Unauthorised runner token." }, 401);
+  }
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(intakeId)) {
+    return json({ error: "Invalid intake identifier." }, 400);
+  }
+  if (request.method === "DELETE") {
+    await store.deleteIntake(intakeId);
+    return json({ ok: true, deleted: true });
+  }
+  if (request.method !== "GET") {
+    return json({ error: "Method not allowed." }, 405);
+  }
+  const meta = await store.getIntakeMeta(intakeId);
+  if (!meta) return json({ error: "Intake not found." }, 404);
+  const url = new URL(request.url);
+  if (url.searchParams.get("part") === "archive") {
+    const archive = await store.getIntakeArchive(intakeId);
+    if (!archive) return json({ error: "No archive stored for this intake." }, 404);
+    return new Response(archive.bytes, {
+      status: 200,
+      headers: { "Content-Type": "application/zip", "Cache-Control": "no-store" },
+    });
+  }
+  return json({ ok: true, metadata: meta });
+}
+
+async function handleOpsStatus(request, { env, store }) {
+  if (!methodAllowed(request, ["GET"])) return json({ error: "Method not allowed." }, 405);
+  if (!verifyRunnerAuth(request, env.RUNNER_AUTH_TOKEN)) {
+    return json({ error: "Unauthorised runner token." }, 401);
+  }
+  const orderKeys = await store.listKeys("orders/");
+  const jobKeys = await store.listStoredKeys("jobs/");
+  const scheduledKeys = await store.listStoredKeys("scheduled-deliveries/");
+  const orders = [];
+  for (const key of orderKeys.slice(-50)) {
+    const rec = await store.getJson(key);
+    if (!rec) continue;
+    orders.push({
+      id: rec.id,
+      repository: rec.repository,
+      status: rec.status,
+      amount: rec.amount ?? null,
+      currency: rec.currency ?? null,
+      createdAt: rec.createdAt,
+      updatedAt: rec.updatedAt,
+      scheduledDeliveryAt: rec.scheduledDeliveryAt || null,
+      deliveredAt: rec.deliveredAt || null,
+      confirmationEmailSent: Boolean(rec.confirmationEmailSent),
+      failureCode: rec.failureCode || null,
+      refundId: rec.refundId || null,
+      ticketCount: rec.tickets ?? null,
+    });
+  }
+  orders.sort((a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")));
+  const countsByStatus = {};
+  for (const o of orders) {
+    countsByStatus[o.status || "unknown"] = (countsByStatus[o.status || "unknown"] || 0) + 1;
+  }
+  const recentOrders = orders.slice(0, 20);
+  return json({
+    ok: true,
+    totalOrders: orderKeys.length,
+    totalJobs: jobKeys.length,
+    pendingScheduledDeliveries: scheduledKeys.length,
+    countsByStatus,
+    recentOrders,
+  });
+}
+
+async function handleOpsDispatchDue(request, { env, fulfilment }) {
+  if (!methodAllowed(request, ["POST"])) return json({ error: "Method not allowed." }, 405);
+  if (!verifyRunnerAuth(request, env.RUNNER_AUTH_TOKEN)) {
+    return json({ error: "Unauthorised runner token." }, 401);
+  }
+  const result = await fulfilment.dispatchDueDeliveries();
+  return json(result, result.ok ? 200 : 502);
+}
+
 export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = console } = {}) {
   return async function fetch(request, env = {}, ctx = null) {
     const seed = now();
@@ -303,7 +652,15 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
     const store = createOrderStore(env);
     const fulfilment = createFulfilment({ env, fetchImpl, now, logger, store });
 
-    if (path === "/webhook/stripe" || path === "/webhook/stripe/") {
+    if (isRemovedPath(path)) {
+      return removedPageResponse(path);
+    }
+
+    if (path === "/api/intake") {
+      return handleApiIntake(request, { store, now });
+    }
+
+    if (path === "/webhook/stripe") {
       return handleWebhook(request, { env, store, fulfilment, ctx, seed });
     }
 
@@ -312,7 +669,24 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
     }
 
     if (path === "/api/lead") {
-      return handleLead(request, { env });
+      return handleLead(request, { env, ctx, seed });
+    }
+
+    if (path === "/internal/ops/status") {
+      return handleOpsStatus(request, { env, store });
+    }
+
+    if (path === "/internal/ops/dispatch-due") {
+      return handleOpsDispatchDue(request, { env, fulfilment });
+    }
+
+    const intakeMatch = path.match(/^\/internal\/intake\/([A-Za-z0-9_-]+)$/);
+    if (intakeMatch) {
+      return handleInternalIntake(request, intakeMatch[1], { env, store });
+    }
+
+    if (path.startsWith("/internal/jobs/")) {
+      return handleInternalJobs(request, path, { env, store, fulfilment, now });
     }
 
     const download = path.match(/^\/report\/([A-Za-z0-9_.:-]+)$/);
@@ -328,8 +702,24 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
   };
 }
 
+export function createScheduledHandler({ fetchImpl = fetch, now = () => new Date(), logger = console } = {}) {
+  return async function scheduled(_controller, env = {}) {
+    const store = createOrderStore(env);
+    const fulfilment = createFulfilment({ env, fetchImpl, now, logger, store });
+    return fulfilment.dispatchDueDeliveries();
+  };
+}
+
 export default {
   fetch(request, env, ctx) {
     return createApp()(request, env, ctx);
+  },
+  scheduled(controller, env, ctx) {
+    const work = createScheduledHandler()(controller, env).catch((err) => {
+      console.error("scheduled dispatch error", err && err.message);
+      return null;
+    });
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(work);
+    return work;
   },
 };

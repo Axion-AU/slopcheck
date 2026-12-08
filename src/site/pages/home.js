@@ -1,0 +1,325 @@
+import { renderPage, SITE_URL, STRIPE_URL, CHECKOUT_ENABLED } from "../layout.js";
+
+// Funnel attributes only describe the click; no repository or buyer data is
+// included. A checkout-started event is emitted only when checkout is enabled.
+function upgradeFunnel(sourceCta) {
+  return `data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"${sourceCta}"}' data-funnel-price${CHECKOUT_ENABLED ? ' data-checkout-rail="stripe"' : ''}`;
+}
+
+const HOME_SCHEMA = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://axionventures.com.au/#organization",
+      "name": "Axion Ventures",
+      "url": "https://axionventures.com.au",
+      "email": "hello@axionventures.com.au",
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      "name": "Slopcheck",
+      "url": `${SITE_URL}/`,
+      "publisher": { "@id": "https://axionventures.com.au/#organization" },
+      "inLanguage": "en-AU",
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "Slopcheck",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Web",
+      "url": `${SITE_URL}/`,
+      "description":
+        "Free browser four-area codebase assessment for public GitHub repositories and local private ZIP archives, paired with an automated A$79 full-system PDF report and Markdown ticket backlog.",
+      "offers": [
+        {
+          "@type": "Offer",
+          "name": "SlopCheck Free",
+          "price": "0",
+          "priceCurrency": "AUD",
+          "availability": "https://schema.org/InStock",
+          "description":
+            "Ad-supported single-repository browser assessment across engineering quality, interface design, copywriting, and product simplicity with copyable agent prompts.",
+        },
+        {
+          "@type": "Offer",
+          "name": "SlopCheck",
+          "price": "79",
+          "priceCurrency": "AUD",
+          "availability": CHECKOUT_ENABLED ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+          "url": new URL(STRIPE_URL, SITE_URL).toString(),
+          "description":
+            "Automated full-tree single or multi-repository A$79 assessment running containerised native scanners and delivering a consolidated PDF report, Wave 1 to 3 Markdown backlog, and JSON evidence.",
+        },
+      ],
+    },
+  ],
+};
+
+export function renderHomePage() {
+  const mainHtml = `  <section class="hero wrap">
+    <h1>Understand what to fix, what to simplify, and what to leave alone</h1>
+    <p class="lede">
+      Assess a public GitHub repository or upload a local ZIP archive directly in your browser. SlopCheck evaluates engineering quality, interface design, copywriting, and product simplicity without requiring an account or uploading private source code.
+    </p>
+
+    <div class="source-tabs" role="group" aria-label="Source input method">
+      <button type="button" class="source-tab active" data-source-mode="github" aria-pressed="true">Public GitHub URL</button>
+      <button type="button" class="source-tab" data-source-mode="zip" aria-pressed="false">Local ZIP archive (private stays in browser)</button>
+    </div>
+
+    <form id="scan-form" class="scanbar" autocomplete="off" novalidate data-funnel-scan-form>
+      <div id="source-panel-github" class="source-panel">
+        <label class="sr-only" for="repo-input">Public GitHub repository</label>
+        <span class="prefix" aria-hidden="true">github.com/</span>
+        <input id="repo-input" name="repo" type="text" placeholder="owner/repository" spellcheck="false" autocapitalize="off" autocorrect="off" aria-describedby="scan-hint">
+      </div>
+      <div id="source-panel-zip" class="source-panel zip-panel" hidden>
+        <label id="zip-dropzone" class="zip-dropzone" for="zip-input">
+          <span class="drop-label">Drop a .zip archive here or click to choose a local repository (up to 500 text files / 6 MB, zero upload)</span>
+          <input id="zip-input" type="file" accept=".zip,application/zip" class="sr-only">
+        </label>
+      </div>
+      <button type="submit" id="scan-btn">Assess repository</button>
+    </form>
+
+    <div class="scan-meta">
+      <p class="hint" id="scan-hint">
+        Single repository or monorepo per free scan (up to 250 prioritised GitHub files or 500 local ZIP files). Private ZIP code never leaves your device.
+      </p>
+      <label class="history-toggle">
+        <input type="checkbox" id="history-opt-in">
+        <span>Save recent scan summaries in this browser only</span>
+      </label>
+    </div>
+
+    <div id="local-history" class="local-history" hidden>
+      <div class="history-head">
+        <strong>Recent browser scans</strong>
+        <button type="button" id="clear-history-btn" class="link-btn">Clear history</button>
+      </div>
+      <ul id="local-history-list"></ul>
+    </div>
+
+    <div id="multi-repo-picker" class="notice" hidden>
+      <strong>Multiple repositories detected in this ZIP archive</strong>
+      <p>SlopCheck Free assesses one repository at a time (legitimate monorepos are supported as one). Choose one repository below to inspect free, or <a href="/report/">assess the whole multi-repository system together (A$79)</a>.</p>
+      <div id="multi-repo-options" class="picker-actions"></div>
+    </div>
+
+    <div id="progress" class="progress" role="status" aria-live="polite" hidden>
+      <p class="progress-label" id="progress-label"></p>
+      <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress-fill"></div></div>
+    </div>
+    <div id="error" class="notice error" role="alert" hidden></div>
+    <noscript>
+      <p class="notice error">Slopcheck needs JavaScript enabled to inspect repositories and archives locally in your browser.</p>
+    </noscript>
+  </section>
+
+  <section id="result" class="result wrap" hidden aria-labelledby="result-heading"
+           data-funnel-result data-score="" data-grade="" data-findings="">
+    <h2 id="result-heading" class="sr-only" tabindex="-1">Assessment result</h2>
+
+    <div class="verdict-banner" id="scorecard">
+      <div class="verdict-main">
+        <p class="repo-line">
+          <a id="repo-link" href="https://github.com" target="_blank" rel="noopener noreferrer"><span id="repo-name">owner/repository</span></a>
+          <span class="repo-note" id="repo-note">Browser scan</span>
+        </p>
+        <p class="grade-line">
+          <span class="grade-label">Overall verdict</span>
+          <strong id="grade-value" class="verdict-badge neutral">-</strong>
+        </p>
+        <p class="summary" id="summary"></p>
+        <p class="coverage" id="coverage"></p>
+      </div>
+    </div>
+
+    <div id="areas-grid" class="area-grid" aria-label="Four-area assessment summary"></div>
+
+    <div id="working-well" class="working-well-card" hidden>
+      <h2>What is working well (leave alone)</h2>
+      <ul id="working-well-list"></ul>
+    </div>
+
+    <div class="findings-head">
+      <div>
+        <h2 id="findings-title">Actionable findings</h2>
+        <p>Every computed finding in scope is shown in full, with file evidence and a copyable prompt for your coding agent.</p>
+      </div>
+      <div class="area-filters" role="group" aria-label="Filter findings by area">
+        <button type="button" class="filter-pill active" data-area-filter="all">All</button>
+        <button type="button" class="filter-pill" data-area-filter="engineering">Engineering</button>
+        <button type="button" class="filter-pill" data-area-filter="design">Design</button>
+        <button type="button" class="filter-pill" data-area-filter="copywriting">Copywriting</button>
+        <button type="button" class="filter-pill" data-area-filter="product">Product</button>
+      </div>
+    </div>
+    <div id="findings" class="findings"></div>
+
+    <aside id="sponsor-slot" class="sponsor-slot" aria-label="Sponsor" data-ad-provider="direct" hidden></aside>
+
+    <div class="share" id="share" hidden>
+      <label for="share-link">Share or save this assessment</label>
+      <div id="share-public-row" class="share-row">
+        <input id="share-link" type="text" readonly aria-describedby="copy-status">
+        <button type="button" id="copy-btn" class="btn-secondary">Copy link</button>
+        <button type="button" id="copy-summary-btn" class="btn-secondary">Copy summary</button>
+        <button type="button" id="print-btn" class="btn-secondary">Print / Save PDF</button>
+      </div>
+      <div id="share-private-note" class="private-share-note" hidden>
+        <strong>Private ZIP archive mode:</strong> Public share links are disabled so local source code and private findings are never exposed. You can still copy the Markdown summary locally or print this page.
+      </div>
+      <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="result-cta" id="result-cta">
+      <div class="result-cta-copy">
+        <p id="result-cta-title"><strong>Need full-tree native verification or multi-repository system analysis?</strong></p>
+        <p id="result-cta-detail">The automated A$79 assessment runs containerised Gitleaks, OSV-Scanner CVEs, Opengrep SAST, TypeScript Compiler AST, dependency-cruiser, Impeccable CLI, and Vale across up to 1,500–2,500 files, then emails a consolidated PDF report and Wave 1 to 3 Markdown backlog.</p>
+      </div>
+      <div class="result-cta-actions">
+        <a class="btn" href="${STRIPE_URL}" ${upgradeFunnel('result-panel')}>Upgrade to A$79 assessment</a>
+        <a class="btn ghost" href="/report/#precheck">Multi-repo / ZIP check</a>
+        <a class="btn ghost" href="#invoice" data-funnel="lead_form_viewed">No card? Request an invoice</a>
+        <button type="button" id="copy-repo-url-btn" class="btn-secondary">Copy repo URL</button>
+        <a class="btn ghost" href="/sample-report/">Sample output</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="block wrap">
+    <div class="split-band">
+      <div>
+        <h2>One methodology across Free and Paid</h2>
+        <p class="section-lede">
+          SlopCheck Free is not a superficial marketing score. It runs the same four-area model, terminology, and deep structural patterns in your browser, withholding nothing we can compute cleanly at zero cost.
+        </p>
+        <ul class="check-index">
+          <li><strong>Engineering quality</strong><span>Detects command injection, hardcoded fallback secrets, unvalidated manifest paths, unsafe HTML, missing tests, and silencer markers.</span></li>
+          <li><strong>Interface design</strong><span>Checks contrast, heading hierarchy, focus outlines, inline style overload, and responsive layout patterns.</span></li>
+          <li><strong>Copywriting</strong><span>Highlights placeholder wording, generic hype, wordy phrasing, redundant headings, and ambiguous buttons.</span></li>
+          <li><strong>Product simplicity</strong><span>Maps reachable pages, dead-end flows, duplicate screens, and essential auth/payment safeguards to keep.</span></li>
+        </ul>
+        <p class="section-link"><a href="/methodology/">Read methodology, OWASP CWE/ASVS mapping, and benchmarks</a></p>
+      </div>
+
+      <div>
+        <article class="finding high">
+          <div class="finding-head">
+            <span class="sev high">High</span>
+            <span class="area-tag">Engineering quality</span>
+            <span class="std-pill">CWE-78 · ASVS V5.3.8</span>
+            <h3>Example finding: Interpolated shell clone in runtime installer</h3>
+          </div>
+          <dl>
+            <div class="row"><dt>Why it matters</dt><dd>External URLs or branch arguments concatenated into shell strings allow arbitrary command execution.</dd></div>
+            <div class="row"><dt>What to change</dt><dd>Pass static binary arguments via <code>execFile</code> / <code>spawn</code> with an explicit array and <code>shell: false</code>.</dd></div>
+            <div class="row"><dt>Scope note</dt><dd>Shown in full on both SlopCheck Free and SlopCheck A$79 with copyable coding-agent prompts.</dd></div>
+          </dl>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="report" class="block wrap">
+    <div class="split-band offer-band">
+      <div>
+        <h2>When to upgrade to the A$79 system assessment</h2>
+        <p class="section-lede">
+          Use SlopCheck Free for fast single-repository or local-ZIP checks. Choose SlopCheck (A$79) when you need full-tree native scanners, connected multi-repository analysis across frontend + backend + extension repos, and client-ready deliverables.
+        </p>
+        <div class="deliverable-stack">
+          <article class="deliverable-item">
+            <h3>1. Multi-repository system intelligence</h3>
+            <p>Ingests combinations of GitHub URLs and private ZIPs, validates true system relationships, and detects cross-repo API mismatches, dependency drift, and extension contract gaps.</p>
+          </article>
+          <article class="deliverable-item">
+            <h3>2. Hardened container scanners &amp; PDF deliverables</h3>
+            <p>Runs Gitleaks, OSV-Scanner, Opengrep, TypeScript AST, dependency-cruiser, Lizard, Impeccable CLI, and Vale, delivering one PDF report, Wave 1–3 Markdown backlog, and JSON evidence.</p>
+          </article>
+        </div>
+        <p class="section-link">
+          <a href="/sample-report/">Inspect a full sample output</a> · <a href="/report/">Prepare multi-repo check or buy A$79</a>
+        </p>
+      </div>
+
+      <article class="offer primary">
+        <div class="offer-top">
+          <span class="badge">Ad-free · Multi-repo system ready</span>
+          <h3>SlopCheck Comprehensive Assessment</h3>
+          <p class="price">A$79 <small>one-off, inc GST</small></p>
+        </div>
+        <ul>
+          <li>Single repo (1,500 files) or connected multi-repo system (up to 10 repos / 2,500 files, public URLs or private ZIPs)</li>
+          <li>Full containerised scanner stack (Gitleaks, OSV-Scanner CVEs, Opengrep, TypeScript AST, dep-cruiser, Lizard, Impeccable, Vale)</li>
+          <li>Clear executive judgement, what to keep untouched, consolidated PDF with architecture diagrams, and Wave 1–3 Markdown backlog</li>
+          <li>Stripe payment receipt immediately, report email in 30 to 90 minutes, private source wiped immediately, full automatic refund on unreadable repos</li>
+        </ul>
+        <div class="offer-actions">
+          <a class="btn" href="${STRIPE_URL}" ${upgradeFunnel('intent-page')}>Buy the report (A$79)</a>
+          <a class="btn ghost" href="/report/#precheck">Check multiple repos / ZIPs</a>
+          <a class="btn ghost" href="#invoice" data-funnel="lead_form_viewed">Request an invoice</a>
+        </div>
+        <p class="fine">
+          Refunded in full automatically if the repository cannot be read; 14-day refund if not delivered as described (<a href="/terms/">terms</a>, <a href="/methodology/">methodology</a>).
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section id="invoice" class="block wrap narrow">
+    <h2>Request the A$79 report by invoice</h2>
+    <p>
+      Send the repository and the email address to use. We will reply with an
+      invoice and the delivery details. Nothing is charged here, and Stripe
+      sends the payment receipt once the invoice is paid.
+    </p>
+    <form id="leadForm" class="lead-form" action="mailto:reports@axionventures.com.au"
+          method="post" enctype="text/plain"
+          data-funnel-submit="lead_email_submitted"
+          data-funnel-props='{"rail":"invoice"}'>
+      <label>Repository URL or owner/repo
+        <input name="repo" type="text" required autocomplete="off" placeholder="owner/repo"></label>
+      <label>Email for the invoice
+        <input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label>
+      <label>Anything to know? (optional)
+        <textarea name="note" rows="2" maxlength="2000"></textarea></label>
+      <button type="submit" class="btn">Request an invoice</button>
+    </form>
+    <p id="leadStatus" role="status"></p>
+    <p class="fine">
+      Prefer email? Write to
+      <a href="mailto:reports@axionventures.com.au">reports@axionventures.com.au</a>.
+    </p>
+  </section>
+
+  <section class="block wrap">
+    <div class="proof-strip">
+      <div>
+        <h2>Inspect a live sample or run it in CI</h2>
+        <p>Download sample PDF, Markdown backlog, and JSON evidence outputs, or enforce checks on pull requests with the free GitHub Action.</p>
+      </div>
+      <div class="proof-actions">
+        <a class="btn ghost" href="/sample-report/">View sample output</a>
+        <a class="btn ghost" href="/ci/">Install GitHub Action</a>
+      </div>
+    </div>
+  </section>`;
+
+  return renderPage({
+    title: "SlopCheck: four-area codebase assessment and engineering ticket backlog",
+    description:
+      "Assess any public GitHub repository or local private ZIP archive free in your browser across engineering quality, design, copywriting, and product simplicity.",
+    canonicalPath: "/",
+    activeNav: "/",
+    ogTitle: "SlopCheck: codebase assessment and engineering ticket backlog",
+    jsonLd: HOME_SCHEMA,
+    skipTarget: "#scan-form",
+    skipLabel: "Skip to the scan form",
+    mainHtml,
+    scripts: ["/app.js"],
+  });
+}

@@ -112,10 +112,13 @@ const LOCKFILE_MANAGERS = [
   ["yarn.lock", "yarn"],
   ["bun.lock", "bun"],
   ["bun.lockb", "bun"],
+  ["uv.lock", "uv"],
+  ["poetry.lock", "poetry"],
 ];
 
 function findManifest(files, paths) {
   if (typeof files["package.json"] === "string") return "package.json";
+  if (typeof files["pyproject.toml"] === "string") return "pyproject.toml";
   const nested = paths
     .filter((path) => path.endsWith("/package.json"))
     .filter((path) => !path.includes("node_modules/") && !path.includes("/test/") && !path.includes("/fixtures/"))
@@ -167,6 +170,54 @@ function readResolved(lockText) {
   return rows;
 }
 
+function readPnpmResolved(lockText) {
+  if (typeof lockText !== "string") return [];
+  const lines = lockText.split(/\r?\n/);
+  const rows = [];
+  let inPackages = false;
+
+  for (const line of lines) {
+    if (/^packages:\s*$/.test(line)) {
+      inPackages = true;
+      continue;
+    }
+    if (inPackages && /^[a-zA-Z0-9_-]+:/.test(line)) {
+      inPackages = false;
+      continue;
+    }
+    if (!inPackages) continue;
+    const match = line.match(/^  ['"]?\/?((?:@[^/'"]+\/)?[^@/'"]+)[@/]([0-9][^:'"( ]*)/);
+    if (match) {
+      rows.push({ name: match[1], version: match[2], licence: null, scope: "resolved" });
+    }
+  }
+  return rows;
+}
+
+function readYarnResolved(lockText) {
+  if (typeof lockText !== "string") return [];
+  const lines = lockText.split(/\r?\n/);
+  const rows = [];
+  let currentName = null;
+
+  for (const line of lines) {
+    if (!line.startsWith(" ") && !line.startsWith("#") && line.endsWith(":")) {
+      const firstSpec = line.split(",")[0].trim().replace(/^['"]|['"]:$/g, "").replace(/:$/, "");
+      const atIdx = firstSpec.lastIndexOf("@");
+      currentName = atIdx > 0 ? firstSpec.slice(0, atIdx) : null;
+      continue;
+    }
+    if (currentName) {
+      const verMatch = line.match(/^\s{2,4}version(?::\s*|\s+)["']?([^"'\s]+)["']?/);
+      if (verMatch) {
+        rows.push({ name: currentName, version: verMatch[1], licence: null, scope: "resolved" });
+        currentName = null;
+      }
+    }
+  }
+  return rows;
+}
+
 const WILDCARD = /^(?:\*|latest|next|workspace:\*)$/i;
 
 /**
@@ -179,7 +230,7 @@ export function buildInventory(tree) {
 
   const manifestPath = findManifest(files, paths);
   const manifestText = manifestPath ? files[manifestPath] : null;
-  const manifest = manifestText ? safeJSON(manifestText) : null;
+  const manifest = manifestPath?.endsWith("package.json") && manifestText ? safeJSON(manifestText) : null;
 
   const scopes = {
     prod: [],
@@ -202,7 +253,26 @@ export function buildInventory(tree) {
     add("optionalDependencies", scopes.optional);
   }
 
-  const lockPath = paths.find((path) => LOCKFILE_MANAGERS.some(([name]) => path === name || path.endsWith(`/${name}`)));
+  const manifestDir = manifestPath && manifestPath.includes("/")
+    ? manifestPath.slice(0, manifestPath.lastIndexOf("/") + 1)
+    : "";
+  const isFixturePath = (p) => /(?:^|\/)(?:node_modules|test|tests|__tests__|fixtures)\//i.test(p);
+  const manifestInFixture = manifestPath ? isFixturePath(manifestPath) : false;
+
+  const findMatchingLockfile = (candidatePaths) => {
+    for (const [name] of LOCKFILE_MANAGERS) {
+      const found = candidatePaths.find((p) => p === name || p.endsWith(`/${name}`));
+      if (found) return found;
+    }
+    return null;
+  };
+
+  const sameDirCandidates = paths.filter((p) => {
+    if (!manifestDir) return !p.includes("/");
+    return p.startsWith(manifestDir) && !p.slice(manifestDir.length).includes("/");
+  });
+  const nonFixtureCandidates = manifestInFixture ? paths : paths.filter((p) => !isFixturePath(p));
+  const lockPath = findMatchingLockfile(sameDirCandidates) || findMatchingLockfile(nonFixtureCandidates) || null;
   const managerEntry = lockPath
     ? LOCKFILE_MANAGERS.find(([name]) => lockPath === name || lockPath.endsWith(`/${name}`))
     : null;
@@ -210,8 +280,14 @@ export function buildInventory(tree) {
 
   let resolvedRows = null;
   let lockParsed = false;
-  if (lockPath && manager === "npm" && typeof files[lockPath] === "string") {
-    resolvedRows = readResolved(files[lockPath]);
+  if (lockPath && typeof files[lockPath] === "string") {
+    if (manager === "npm") {
+      resolvedRows = readResolved(files[lockPath]);
+    } else if (manager === "pnpm") {
+      resolvedRows = readPnpmResolved(files[lockPath]);
+    } else if (manager === "yarn") {
+      resolvedRows = readYarnResolved(files[lockPath]);
+    }
     lockParsed = Array.isArray(resolvedRows) && resolvedRows.length > 0;
   }
 
@@ -312,6 +388,7 @@ export function buildInventory(tree) {
   return {
     manager,
     manifestPath,
+    manifestParsed: Boolean(manifest),
     lockfilePath: lockPath || null,
     declared: {
       prod: prodCount,
@@ -328,11 +405,15 @@ export function buildInventory(tree) {
     unknownCount: unknown,
     rootLicence,
     flags: flags.sort((a, b) => severityRank(b.severity) - severityRank(a.severity) || (a.name < b.name ? -1 : 1)),
-    limits: lockParsed
-      ? "Versions and licences come from the lockfile as committed. Transitive packages are counted once each, and a package with no licence field in the lockfile is reported as not declared."
+    limits: manifestPath === "pyproject.toml"
+      ? "Python project metadata is present. This inventory does not enumerate Python package licences. See the dependency advisory evidence for checked versions and development scope."
+      : lockParsed
+      ? manager === "npm"
+        ? "Versions and licences come from the lockfile as committed. Transitive packages are counted once each, and a package with no licence field in the lockfile is reported as not declared."
+        : `Resolved package versions come from ${lockPath}. ${manager} lockfiles do not embed SPDX licence metadata, so package licences are reported as not declared.`
       : manager === "none"
       ? "No lockfile was present, so only declared ranges could be read. Installed versions and licences are unknown for this project."
-      : `A ${manager} lockfile is present but this report only parses npm lockfiles, so versions and licences are limited to what package.json declares.`,
+      : `A ${manager} lockfile is present, but no resolved packages could be read from it (this report only parses npm lockfiles with full licence metadata, or populated pnpm/yarn lockfiles).`,
   };
 }
 

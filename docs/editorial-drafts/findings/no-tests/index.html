@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>No tests in an AI-built codebase: cost and fix | Slopcheck</title>
+<meta name="description" content="A missing test suite was the most common fault in our audit of 145 repositories. What it costs, what a scan can and cannot see, and the order to fix it in.">
+<link rel="canonical" href="https://slopcheck.axionventures.com.au/findings/no-tests/">
+<meta property="og:title" content="No tests in an AI-built codebase: what it costs and how to fix it">
+<meta property="og:description" content="A missing test suite was the most common fault in our audit of 145 repositories. What it costs and the order to fix it in.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://slopcheck.axionventures.com.au/findings/no-tests/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%235eead4' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      "@id": "https://slopcheck.axionventures.com.au/findings/no-tests/#article",
+      "headline": "No tests in an AI-built codebase: what it costs and how to fix it",
+      "description": "A missing test suite was the most common fault in our audit of 145 repositories. What it costs, what a scan can and cannot see, and the order to fix it in.",
+      "datePublished": "2026-12-06",
+      "dateModified": "2026-12-06",
+      "author": { "@type": "Organization", "name": "Axion Ventures", "url": "https://axionventures.com.au" },
+      "publisher": { "@type": "Organization", "name": "Slopcheck", "url": "https://slopcheck.axionventures.com.au/" },
+      "mainEntityOfPage": { "@type": "WebPage", "@id": "https://slopcheck.axionventures.com.au/findings/no-tests/" },
+      "inLanguage": "en-AU"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "Slopcheck", "item": "https://slopcheck.axionventures.com.au/" },
+        { "@type": "ListItem", "position": 2, "name": "Audit findings", "item": "https://slopcheck.axionventures.com.au/findings/" },
+        { "@type": "ListItem", "position": 3, "name": "No tests", "item": "https://slopcheck.axionventures.com.au/findings/no-tests/" }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "How many tests does a codebase need to be safe?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "There is no safe number. Coverage that matters is the kind that would fail if a money path, an auth path or a data write broke. One test on the checkout calculation is worth more than fifty on formatting, because it protects the thing a regression would cost you."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I add tests to code that was written without them?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Start with pure functions that take input and return output: pricing, totals, reducers, parsers. They need no database, network or browser. Pin those first, then add a test around each bug you fix, so the suite grows from real failures rather than from a coverage target."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does a passing test suite mean the code is correct?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. A test proves that one behaviour still does what the test asserts. It does not prove the requirement was right, that the code is secure, or that the parts not tested work. The audit found one project where 127 of 276 tests failed, so a suite that exists is not the same as a suite that protects."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#start">Skip to the finding</a>
+
+<header class="site">
+  <div class="wrap site-inner">
+    <a class="brand" href="/" aria-label="Slopcheck home">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 24l6-16 5 11 6-11"></path></svg>
+      <span>Slopcheck</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="/findings/">Audit findings</a>
+      <a href="/methodology/">Methodology</a>
+      <a href="/">Free scan</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero page-hero wrap">
+    <p class="eyebrow">Fault class &middot; no tests</p>
+    <h1>No tests in an AI-built codebase: what it costs and how to fix it</h1>
+    <p class="lede">
+      It is the fault we found most often, and the one that makes every other fault
+      worse. A missing test suite is not a style problem. It is the reason the next
+      change is a guess.
+    </p>
+    <p class="cta-row">
+      <a class="btn" href="/#scan-form">Check a repo for tests</a>
+      <span class="cta-note">Free, in your browser. No account.</span>
+    </p>
+  </section>
+
+  <section id="start" class="block wrap narrow prose">
+    <h2>What the check sees</h2>
+    <p>
+      Slopcheck looks for test files across the whole file tree and for a real test
+      script in <code>package.json</code>. If it finds neither, it reports
+      <strong>no tests</strong> as a high-severity finding worth 16 points. If it
+      finds a test script but no test files, the finding still fires, because a
+      script with nothing to run protects nothing.
+    </p>
+    <p>
+      The check is deliberately narrow, and it says so. It can establish that no test
+      file is visible. It cannot establish that the tests that do exist assert
+      anything, and a custom test setup it does not recognise will look like an
+      absence. Presence is not quality.
+    </p>
+
+    <h2>What we found across 145 repositories</h2>
+    <p>
+      In our audit of 145 repositories, 18 were examined closely enough to record a
+      specific fault. Seven of those 18 had no test files at all. The code was often
+      readable and the demos worked; what was missing was any way to know that a
+      change had broken something.
+    </p>
+    <p>
+      The sharper lesson came from the one project with a substantial suite. It ran
+      276 tests and 127 of them failed. A suite that exists is not the same as a suite
+      that protects. If the tests are red, ignored, or brittle enough that nobody
+      trusts them, the practical position is the same as no tests at all.
+    </p>
+    <p>
+      This is also why a clean scan is not reassurance. The scan counts structure. It
+      cannot tell you whether the passing tests are meaningful, or whether the code
+      they cover is the code that takes the money.
+    </p>
+
+    <h2>What it costs after the demo</h2>
+    <p>
+      Without tests, the only specification of correct behaviour is the current
+      behaviour. That has three consequences a buyer feels:
+    </p>
+    <ul>
+      <li><strong>Every fix risks another.</strong> The first person to touch a payment, auth or data path discovers the breakage in production, not in a branch.</li>
+      <li><strong>A quote becomes a range.</strong> An agency inheriting the code cannot bound a change, so it prices the uncertainty, or declines.</li>
+      <li><strong>Refactoring stops.</strong> The team knows the code is messy and cannot safely improve it. The mess compounds because nobody can move.</li>
+    </ul>
+    <p>
+      The cost is not the hours spent writing the first tests. It is the cost of every
+      change after the demo, paid repeatedly, with interest.
+    </p>
+
+    <h2>How to fix it, in order</h2>
+    <p>
+      Do not start with a coverage target. Start with the things a break would cost
+      you. This order works on a codebase that was never written for tests:
+    </p>
+    <ol>
+      <li><strong>Pin the money path first.</strong> Price, totals, tax, discounts and the checkout calculation. These are usually pure functions and need no browser.</li>
+      <li><strong>Pin the auth and permission path.</strong> Who can register, what role they get, what a request without a session returns. This is where the audit found the most expensive single bug.</li>
+      <li><strong>Pin the data writes.</strong> The create, update and delete paths that touch money or personal data. Test them against a real or disposable database, not a mock that always says yes.</li>
+      <li><strong>Put the suite in CI and make it fail the build.</strong> A suite nobody runs is a document. Add the test command to the deploy workflow and block on it.</li>
+      <li><strong>Add a test with every bug fix.</strong> This is how the suite grows from real failures instead of from a number. It is also the cheapest habit to keep.</li>
+    </ol>
+    <p>
+      Do not quote a duration from an article. Measure the first two steps on your own
+      tree before committing to a timeline. After those paths are pinned, breadth is
+      optional; the floor is not.
+    </p>
+
+    <h2>What a missing suite does not tell you</h2>
+    <p>
+      A no-tests finding is a starting point, not a verdict. It does not tell you the
+      app is unsafe, that the code is bad or that the previous developer was careless.
+      It tells you that nothing is pinned, so the first thing to do is pin what
+      matters. The scan is the first hour of a review, not the review.
+    </p>
+    <p>
+      The <a href="/methodology/">methodology</a> explains what a static scan can and
+      cannot establish. The <a href="/report/">paid assessment</a> extends the same
+      checks across the full tree and orders the findings into a fix plan; it is a
+      one-off report, not a subscription.
+    </p>
+  </section>
+
+  <section class="block wrap narrow">
+    <h2>Questions this page gets</h2>
+    <div class="faq">
+      <article>
+        <h3>How many tests does a codebase need to be safe?</h3>
+        <p>There is no safe number. One test on the checkout calculation is worth more than fifty on formatting, because it protects the thing a regression would cost you.</p>
+      </article>
+      <article>
+        <h3>Can I add tests to code that was written without them?</h3>
+        <p>Yes. Start with pure functions: pricing, totals, reducers, parsers. Then add a test around each bug you fix, so the suite grows from real failures rather than from a coverage target.</p>
+      </article>
+      <article>
+        <h3>Does a passing test suite mean the code is correct?</h3>
+        <p>No. A test proves one behaviour still does what the test asserts. The audit found a project where 127 of 276 tests failed, so a suite that exists is not the same as a suite that protects.</p>
+      </article>
+    </div>
+
+    <div class="related">
+      <h2>Keep reading</h2>
+      <ul>
+        <li><a href="/findings/">What recurred across the audited portfolio, ranked</a></li>
+        <li><a href="/">Run the free browser scanner</a></li>
+        <li><a href="/methodology/">Methodology, OWASP mapping and coverage limits</a></li>
+        <li><a href="/report/#precheck">Multi-repository and ZIP pre-check</a></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap site-inner">
+    <p>Slopcheck is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
+    <p class="muted">The free scan runs in your browser. The paid report is generated automatically; the human review is done by a person.</p>
+  </div>
+</footer>
+</body>
+</html>

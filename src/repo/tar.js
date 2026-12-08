@@ -141,7 +141,8 @@ export async function extractTarGz(compressed, limits = {}) {
       pendingLongName = null;
 
       const relative = stripRoot(name);
-      if (relative && !relative.endsWith("/") && allPaths.length < config.maxEntries) {
+      const isOsJunk = /(?:^|\/)(?:\._[^/]+|\.DS_Store)$/.test(relative);
+      if (relative && !relative.endsWith("/") && !isOsJunk && allPaths.length < config.maxEntries) {
         allPaths.push(relative);
         if (size > 0 && size <= config.maxFileBytes) {
           const body = decompressed.subarray(dataStart, dataEnd);
@@ -244,4 +245,33 @@ export async function fetchRepository(
     );
   }
   return buffer;
+}
+
+
+/** Resolve the default branch once, then download that exact revision. */
+export async function resolveRepositoryRevision({ owner, repo, token, fetchImpl = fetch }) {
+  const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/HEAD`;
+  const headers = { Accept: "application/vnd.github.sha", "User-Agent": "slopcheck-report/3" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let response;
+  try {
+    response = await fetchImpl(url, { headers, redirect: "error" });
+  } catch {
+    throw new RepoError("network", "Could not reach GitHub to resolve the repository revision.");
+  }
+  if (!response.ok) {
+    const code = { 404: "not_found", 401: "forbidden", 403: "forbidden", 429: "rate_limited" }[response.status] || "http_error";
+    throw new RepoError(code, `GitHub returned ${response.status} while resolving the repository revision.`);
+  }
+  const commitSha = (await response.text()).trim();
+  if (!/^[a-f0-9]{40}$/.test(commitSha)) {
+    throw new RepoError("http_error", "GitHub did not return a valid commit SHA.");
+  }
+  return commitSha;
+}
+
+export async function fetchPinnedRepository(options, limits = {}) {
+  const commitSha = await resolveRepositoryRevision(options);
+  const compressed = await fetchRepository({ ...options, ref: commitSha }, limits);
+  return { compressed, commitSha };
 }

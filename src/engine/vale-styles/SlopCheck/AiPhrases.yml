@@ -1,0 +1,18 @@
+extends: existence
+message: "Generic AI-style phrase '%s' adds staging without telling the user anything concrete."
+level: warning
+ignorecase: true
+tokens:
+  - delve
+  - tapestry
+  - testament
+  - in today's fast-paced
+  - let's dive in
+  - here's what you need to know
+  - at its core
+  - what really matters
+  - fundamentally
+  - stands as a testament
+  - evolving landscape
+  - indelible mark
+  - exciting times ahead

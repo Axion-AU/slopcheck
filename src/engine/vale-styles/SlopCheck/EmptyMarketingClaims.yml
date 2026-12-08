@@ -1,0 +1,20 @@
+extends: existence
+message: "Empty marketing claim '%s' makes a broad promise without showing how the product helps."
+level: warning
+ignorecase: true
+tokens:
+  - revolutionary
+  - game-changing
+  - best-in-class
+  - world-class
+  - next-generation
+  - cutting-edge
+  - unlock the power
+  - supercharge
+  - seamless
+  - seamlessly
+  - effortless
+  - effortlessly
+  - paradigm shift
+  - transformative
+  - industry-leading
