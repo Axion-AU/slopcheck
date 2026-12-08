@@ -1,0 +1,61 @@
+import { esc, renderPage, SITE_URL } from "../layout.js";
+
+export const assessmentGuides = [
+  {
+    slug: "production-readiness",
+    title: "Production readiness checklist for an AI-built app",
+    description: "Check how an AI-built app handles a release, a critical user journey and a failed deployment. Use SlopCheck to collect source evidence before runtime verification.",
+    answer: "Before taking real users or payments, prove that you can reproduce a deployment, exercise a critical user journey and recover from a failed release. Run static checks first to find the files and configuration that need inspection, then verify the running behaviour in staging.",
+    checks: [
+      ["Reproduce the release", "Start from a clean checkout. Follow the README and compare the package manager lockfile, build command and deployment configuration. A missing lockfile or undocumented build step makes the release harder to reproduce."],
+      ["Exercise a critical user journey", "Pick the action that creates the most risk for a customer, such as account recovery, payment or data export. Check whether a test asserts the expected result and the failure case. Run it in staging with test data and confirm what a user sees when it fails."],
+      ["Rehearse recovery", "Identify the release owner, the previous working deployment and any database changes the release applies. Rehearse the rollback or restoration in staging and record how you would know the system had recovered."],
+    ],
+    evidence: "The scanner can surface missing test files, apparent workflow gaps and observable dependency configuration. A workflow file alone does not prove that it ran or that a deployment can be rolled back.",
+    next: { href: "/guides/codebase-handover/", title: "Review a codebase before handover" },
+  },
+  {
+    slug: "codebase-handover",
+    title: "AI-built codebase handover checklist",
+    description: "Review repository ownership, reproducibility and change risk before you accept an AI-built application from a contractor, agency or previous developer.",
+    answer: "Ask for a source export or read access before agreeing to take over an application. Identify who controls the repository and deployment, prove a fresh checkout can run, and trace one change through the code before estimating ongoing work.",
+    checks: [
+      ["Record who owns each system", "List the repository, hosting account, domain, payment provider and database. For each, record whose organisation controls it, who can grant access and which integrations depend on it. Ask for environment-variable names without requesting credential values."],
+      ["Trace one requested change", "Use an actual upcoming change, such as adding a field to a customer form. Trace it from the visible screen to validation, storage and tests. Write down where assumptions are undocumented or the same rule needs changing in multiple places."],
+      ["Agree on the evidence for acceptance", "Give each open risk an owner, an affected file or service and an observable acceptance check. Separate work needed to operate the application from improvements that can wait. Confirm deployment access and billing ownership with the current operator."],
+    ],
+    evidence: "A local ZIP assessment keeps the source in your browser. Compare its evidence with the sample report before choosing deeper analysis. Confirm cloud access, release history and service ownership separately with the current operator.",
+    next: { href: "/guides/production-readiness/", title: "Verify production readiness" },
+  },
+];
+
+export function renderAssessmentGuide(guide) {
+  const canonicalPath = `/guides/${guide.slug}/`;
+  return renderPage({
+    title: `${guide.title} | SlopCheck`,
+    description: guide.description,
+    activeNav: "/methodology/",
+    canonicalPath,
+    ogType: "article",
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      headline: guide.title,
+      description: guide.description,
+      mainEntityOfPage: `${SITE_URL}${canonicalPath}`,
+      publisher: { "@id": "https://axionventures.com.au/#organization", "@type": "Organization", name: "Axion Ventures" },
+      inLanguage: "en-AU",
+    },
+    mainHtml: `<article class="block wrap narrow">
+    <h1>${esc(guide.title)}</h1>
+    <p class="lede">${esc(guide.answer)}</p>
+    ${guide.checks.map(([heading, text]) => `<section><h2>${esc(heading)}</h2><p>${esc(text)}</p></section>`).join("\n    ")}
+    <section>
+      <h2>What source inspection can establish</h2>
+      <p>${esc(guide.evidence)}</p>
+      <p><a href="/">Run the free assessment</a> · <a href="/methodology/">Review the scanner’s coverage</a> · <a href="/sample-report/">Inspect the sample output</a></p>
+    </section>
+    <p><a href="${esc(guide.next.href)}">${esc(guide.next.title)}</a></p>
+    </article>`,
+  });
+}

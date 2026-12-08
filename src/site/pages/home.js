@@ -57,7 +57,7 @@ const HOME_SCHEMA = {
   ],
 };
 
-export function renderHomePage() {
+export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
   const mainHtml = `  <section class="hero wrap">
     <h1>Understand what to fix, what to simplify, and what to leave alone</h1>
     <p class="lede">
@@ -162,12 +162,38 @@ export function renderHomePage() {
     <aside id="sponsor-slot" class="sponsor-slot" aria-label="Sponsor" data-ad-provider="direct" hidden></aside>
 
     <div class="share" id="share" hidden>
-      <label for="share-link">Share or save this assessment</label>
+      <p class="fine">Share or save this assessment</p>
       <div id="share-public-row" class="share-row">
-        <input id="share-link" type="text" readonly aria-describedby="copy-status">
+        <input id="share-link" type="text" aria-label="Public repository assessment link" readonly aria-describedby="copy-status">
         <button type="button" id="copy-btn" class="btn-secondary">Copy link</button>
         <button type="button" id="copy-summary-btn" class="btn-secondary">Copy summary</button>
         <button type="button" id="print-btn" class="btn-secondary">Print / Save PDF</button>
+      </div>
+      <div id="score-sharing" hidden>
+        <div class="share-row score-actions">
+          <button type="button" id="download-scorecard" class="btn-secondary">Download scorecard</button>
+          <a id="score-x" target="_blank" rel="noopener noreferrer" data-funnel="score_share_opened" data-funnel-props='{"platform":"x"}'>X</a>
+          <a id="score-linkedin" target="_blank" rel="noopener noreferrer" data-funnel="score_share_opened" data-funnel-props='{"platform":"linkedin"}'>LinkedIn</a>
+          <a id="score-bluesky" target="_blank" rel="noopener noreferrer" data-funnel="score_share_opened" data-funnel-props='{"platform":"bluesky"}'>Bluesky</a>
+        </div>
+        <div id="share-promotion" hidden>
+          <h3>Share your score. Unlock 80% off your full assessment.</h3>
+          <p>Share on Bluesky to get the same A$79 assessment for A$15.80. Keep the verdict, discount disclosure and link in the public post. Any verdict qualifies. Each source version can earn one checkout.</p>
+          <button type="button" id="prepare-share-promotion" class="btn-secondary">Prepare Bluesky post</button>
+          <form id="verify-share-form" hidden>
+            <div class="share-row">
+              <a id="share-promotion-compose" target="_blank" rel="noopener noreferrer">Open draft on Bluesky</a>
+              <button type="button" id="copy-share-draft" class="btn-secondary">Copy draft</button>
+            </div>
+            <label for="share-post-url">Public Bluesky post link</label>
+            <div class="share-row">
+              <input type="url" id="share-post-url" required placeholder="https://bsky.app/profile/…/post/…">
+              <button type="submit" class="btn-secondary">Verify and get checkout</button>
+            </div>
+          </form>
+          <p id="share-promotion-status" role="status"></p>
+          <a id="share-promotion-checkout" class="btn" hidden data-funnel="checkout_started" data-funnel-props='{"price":15.8,"currency":"AUD","offer":"share"}'>Continue to A$15.80 checkout</a>
+        </div>
       </div>
       <div id="share-private-note" class="private-share-note" hidden>
         <strong>Private ZIP archive mode:</strong> Public share links are disabled so local source code and private findings are never exposed. You can still copy the Markdown summary locally or print this page.
@@ -270,6 +296,10 @@ export function renderHomePage() {
     </div>
   </section>
 
+  <aside class="wrap fine assessment-activity">
+    <p><strong id="assessment-activity-count" data-research-assessments="${benchmarkAssessments}">${1 + benchmarkAssessments}</strong> <span id="assessment-activity-label">example and benchmark assessments recorded</span></p>
+  </aside>
+
   <section id="invoice" class="block wrap narrow">
     <h2>Request the A$79 report by invoice</h2>
     <p>
@@ -307,6 +337,7 @@ export function renderHomePage() {
         <a class="btn ghost" href="/ci/">Install GitHub Action</a>
       </div>
     </div>
+    <p class="fine"><a href="/guides/production-readiness/">Production readiness checklist</a> · <a href="/guides/codebase-handover/">Codebase handover checklist</a></p>
   </section>`;
 
   return renderPage({
@@ -320,6 +351,6 @@ export function renderHomePage() {
     skipTarget: "#scan-form",
     skipLabel: "Skip to the scan form",
     mainHtml,
-    scripts: ["/app.js"],
+    scripts: ["/app.js", "/activity.js"],
   });
 }

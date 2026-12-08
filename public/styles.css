@@ -993,3 +993,31 @@ footer.site {
 }
 .data-table tbody tr:last-child th,
 .data-table tbody tr:last-child td { border-bottom: 0; }
+
+.score-actions {
+  margin-top: 0.75rem;
+  align-items: center;
+}
+
+.score-actions a,
+#share-promotion-compose {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+#share-promotion {
+  margin-top: 1rem;
+  border-top: 1px solid var(--rule);
+  padding-top: 1rem;
+}
+
+#share-promotion form {
+  margin-top: 0.75rem;
+}
+
+.assessment-activity p {
+  padding: 0.75rem 0;
+  border-block-end: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+}

@@ -79,6 +79,10 @@ export async function getRepoMeta(owner, repo) {
   return getJson(`${API_ROOT}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`);
 }
 
+export async function getRepoRevision(owner, repo) {
+  return getJson(`${API_ROOT}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/HEAD`);
+}
+
 export async function getTree(owner, repo, branch) {
   const ref = String(branch || 'HEAD')
     .split('/')

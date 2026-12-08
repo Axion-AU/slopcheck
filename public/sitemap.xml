@@ -2,30 +2,26 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://slopcheck.axionventures.com.au/</loc>
-    <lastmod>2026-12-06</lastmod>
   </url>
   <url>
     <loc>https://slopcheck.axionventures.com.au/report/</loc>
-    <lastmod>2026-12-06</lastmod>
   </url>
   <url>
     <loc>https://slopcheck.axionventures.com.au/methodology/</loc>
-    <lastmod>2026-12-06</lastmod>
   </url>
   <url>
     <loc>https://slopcheck.axionventures.com.au/ci/</loc>
-    <lastmod>2026-12-06</lastmod>
   </url>
   <url>
     <loc>https://slopcheck.axionventures.com.au/terms/</loc>
-    <lastmod>2026-12-06</lastmod>
+  </url>
+  <url>
+    <loc>https://slopcheck.axionventures.com.au/guides/production-readiness/</loc>
+  </url>
+  <url>
+    <loc>https://slopcheck.axionventures.com.au/guides/codebase-handover/</loc>
   </url>
   <url>
     <loc>https://slopcheck.axionventures.com.au/sample-report/</loc>
-    <lastmod>2026-12-06</lastmod>
-  </url>
-  <url>
-    <loc>https://slopcheck.axionventures.com.au/pricing.md</loc>
-    <lastmod>2026-12-06</lastmod>
   </url>
 </urlset>

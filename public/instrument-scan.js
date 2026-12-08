@@ -20,20 +20,13 @@
       : Date.now();
   }
 
-  document.addEventListener(
-    'submit',
-    function (event) {
-      var form = event.target && event.target.closest
-        ? event.target.closest('[data-funnel-scan-form]')
-        : null;
-      if (!form) return;
-      startedAt = now();
-      completed = false;
-      reportSeen = false;
-      F.track('scan_started', { repo_public: true });
-    },
-    { capture: true }
-  );
+  document.addEventListener('slopcheck-scan-started', function (event) {
+    startedAt = now();
+    completed = false;
+    reportSeen = false;
+    var acquisition = F.utm().utm_campaign;
+    F.track('scan_started', { ...event.detail, referred: acquisition === 'slopcheck-share-assessment' });
+  });
 
   function readResult(element) {
     var score = element.getAttribute('data-score');
@@ -63,7 +56,7 @@
 
       if (!completed) {
         completed = true;
-        var props = { scan_ok: true, repo_public: true };
+        var props = { scan_ok: true, repo_public: target.getAttribute("data-repo-public") === "true", referred: F.utm().utm_campaign === "slopcheck-share-assessment" };
         var key;
         for (key in result) {
           if (result[key] !== undefined) props[key] = result[key];

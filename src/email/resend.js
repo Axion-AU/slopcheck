@@ -166,6 +166,7 @@ export function buildReportEmail(report, { link, backlogLink, evidenceLink, link
       mdLink ? `Markdown backlog: ${mdLink}` : null,
       evidenceLink ? `Technical evidence (JSON): ${evidenceLink}` : null,
       ``,
+      `After working through the first backlog items, run a fresh scan on the updated source and compare the findings and coverage: https://slopcheck.axionventures.com.au/`,
       `Source code and any temporary intake files were discarded after generating this report.`,
       `Questions? Reply directly to this email.`,
     ]
@@ -189,6 +190,7 @@ export function buildReportEmail(report, { link, backlogLink, evidenceLink, link
           ? `<p style="margin:0 0 14px;font:13px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif"><a href="${escapeHtml(evidenceLink)}" style="color:#0f6f63">Download structured JSON evidence</a></p>`
           : "",
         `<p style="margin:0 0 14px;font:12px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#6b7785">Download links expire on ${escapeHtml(linkExpiresOn)}. The attached PDF and Markdown files do not expire.</p>`,
+        `<p>After working through the first backlog items, <a href="https://slopcheck.axionventures.com.au/">scan the updated source</a> and compare the findings and coverage.</p>`,
         paragraph("Temporary repository archives were discarded after building this assessment. Reply directly to this email with any questions."),
       ].join("")
     );

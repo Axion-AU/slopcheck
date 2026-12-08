@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => {
         entrypoint: "./src/worker.js",
         observability: { enabled: true },
         assets: {
-          notFoundHandling: "single-page-application",
+          notFoundHandling: "404-page",
           runWorkerFirst: [
             "/webhook/*",
             "/report/*",
@@ -87,7 +87,7 @@ export default defineConfig(({ mode }) => {
       observability: { enabled: true },
       domains: ["slopcheck.axionventures.com.au"],
       assets: {
-        notFoundHandling: "single-page-application",
+        notFoundHandling: "404-page",
         runWorkerFirst: [
           "/webhook/*",
           "/report/*",

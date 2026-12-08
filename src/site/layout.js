@@ -126,8 +126,7 @@ export function renderPage({
 
   // Privacy-safe funnel instrumentation: no repository names, emails or source
   // content leave the browser. The collector honours Do Not Track in analytics.js.
-  const funnelTags = `<script async src="https://analytics.axionventures.com.au/script.js" data-website-id="7694f18a-7ce0-4b5e-afba-05d35c75e499" data-exclude-search="true" data-exclude-hash="true" data-do-not-track="true"></script>
-<script defer src="/analytics.js"></script>
+  const funnelTags = `<script defer src="/analytics.js"></script>
 <script defer src="/instrument-scan.js"></script>`;
 
   return `<!DOCTYPE html>
