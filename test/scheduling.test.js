@@ -297,6 +297,7 @@ test("verified Bluesky share queues the pinned A$15.80 report and public cron de
       assert.equal(options.body.get("discounts[0][coupon]"), "coupon_fixture");
       assert.equal(options.body.has("allow_promotion_codes"), false);
       assert.equal(options.body.get("metadata[repo]"), "example/messy-repo");
+      assert.equal(new URL(options.body.get("cancel_url")).searchParams.get("repo"), "example/messy-repo");
       return Response.json({
         id: checkoutId, url: checkoutUrl, livemode: false, currency: "aud",
         amount_subtotal: 7900, amount_total: 1580, total_details: { amount_discount: 6320 },
@@ -321,8 +322,9 @@ test("verified Bluesky share queues the pinned A$15.80 report and public cron de
   assert.equal((await promo(verification)).status, 422);
   assert.equal(stripeCreations, 0);
   returnPost = true;
-  assert.deepEqual(await (await promo(verification)).json(), { checkout: checkoutUrl });
-  assert.deepEqual(await (await promo(verification)).json(), { checkout: checkoutUrl });
+  const issued = { checkout: checkoutUrl, expiresAt: now.getTime() + 3600_000 };
+  assert.deepEqual(await (await promo(verification)).json(), issued);
+  assert.deepEqual(await (await promo(verification)).json(), issued);
   const repeat = await (await promo(start)).json();
   validText = repeat.text;
   validLink = validText.split("\n").at(-1);

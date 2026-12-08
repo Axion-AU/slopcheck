@@ -57,10 +57,12 @@ async function verifyBlueskyPost({ fetchImpl, postUrl, challenge }) {
 }
 
 async function createCheckout({ fetchImpl, env, challenge, claimKey }) {
+  const cancelUrl = new URL("/", env.PUBLIC_BASE_URL);
+  cancelUrl.searchParams.set("repo", challenge.repository);
   const form = new URLSearchParams({
     mode: "payment",
-    success_url: `${env.PUBLIC_BASE_URL}/thanks/`,
-    cancel_url: `${env.PUBLIC_BASE_URL}/`,
+    success_url: new URL("/thanks/", env.PUBLIC_BASE_URL).toString(),
+    cancel_url: cancelUrl.toString(),
     "adaptive_pricing[enabled]": "false",
     "line_items[0][price]": env.SHARE_STRIPE_STANDARD_PRICE,
     "line_items[0][quantity]": "1",
@@ -119,6 +121,7 @@ export async function handleSharePromotion(request, { env, store, fetchImpl, see
       const signature = await signDownload({ orderId: `share:${payload}`, expiresAt, secret: env.SHARE_SIGNING_KEY });
       return reply({
         token: `${expiresAt}.${payload}.${signature}`,
+        expiresAt: expiresAt * 1000,
         text: `${scoreLine}\n${DISCLOSURE}\n${shareUrl}`,
       });
     }
@@ -149,7 +152,7 @@ export async function handleSharePromotion(request, { env, store, fetchImpl, see
     await store.createJson(claimKey, { challengeId: challenge.id, startedAt: now });
     const claim = await store.getStoredJson(claimKey);
     if (claim?.challengeId !== challenge.id) return reply({ error: "This assessment has already qualified. Run a new assessment after a source change." }, 409);
-    if (claim.checkout?.expiresAt > now) return reply({ checkout: claim.checkout.url });
+    if (claim.checkout?.expiresAt > now) return reply({ checkout: claim.checkout.url, expiresAt: claim.checkout.expiresAt });
     if (claim.checkout || now - claim.startedAt >= CHALLENGE_MS) {
       return reply({ error: "This checkout expired." }, 409);
     }
@@ -160,7 +163,7 @@ export async function handleSharePromotion(request, { env, store, fetchImpl, see
     });
     const version = await store.getVersionedJson(claimKey);
     if (!version.value.checkout) await store.replaceJson(claimKey, { ...version.value, checkout }, version.version);
-    return reply({ checkout: checkout.url });
+    return reply({ checkout: checkout.url, expiresAt: checkout.expiresAt });
   } catch {
     return reply({ error: "Verification or checkout is temporarily unavailable. Try again." }, 502);
   }

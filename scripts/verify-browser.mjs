@@ -76,8 +76,8 @@ async function startStaticServer() {
           for await (const chunk of req) chunks.push(chunk);
           const data = JSON.parse(Buffer.concat(chunks).toString());
           res.end(JSON.stringify(data.action === "start"
-            ? { token: "fixture", text: "Fixture verdict and discount disclosure" }
-            : { checkout: "https://checkout.stripe.com/c/pay/cs_test_fixture" }));
+            ? { token: "fixture", text: "Fixture verdict and discount disclosure", expiresAt: Date.now() + 3600000 }
+            : { checkout: "https://checkout.stripe.com/c/pay/cs_test_fixture", expiresAt: Date.now() + 3600000 }));
         }
         return;
       }
@@ -526,6 +526,10 @@ async function main() {
     const mobileOverflow = await evalJs(`document.documentElement.scrollWidth - window.innerWidth`);
     assert.ok(mobileOverflow <= 1, `Scan results mobile horizontal overflow: ${mobileOverflow}`);
     await saveShot("scan-results-mobile.png");
+
+    await navigate("/?repo=example/checkout-app");
+    await waitFor(`!document.getElementById('share-promotion-checkout').hidden`, 8000);
+    assert.equal(await evalJs(`document.getElementById('verify-share-form').hidden`), true);
 
     // 2f. Local ZIP private scan & multi-repo bypass check in browser
     await setViewport(1440, 900, false);

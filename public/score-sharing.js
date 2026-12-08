@@ -38,6 +38,44 @@ async function promotionRequest(body) {
   return result;
 }
 
+const SHARE_SESSION_KEY = 'slopcheck_share_session';
+
+function showDraft(draft) {
+  challenge = draft;
+  byId('share-promotion-compose').href = blueskyIntent(draft.text);
+  verifyForm.hidden = false;
+  prepare.hidden = true;
+  status.textContent = 'Publish the draft, then paste its public post link.';
+}
+
+function showCheckout(url) {
+  verifyForm.hidden = true;
+  prepare.hidden = true;
+  checkout.href = url;
+  checkout.hidden = false;
+  status.textContent = 'Share verified. Your assessment is A$15.80.';
+}
+
+function saveProgress(assessment, progress) {
+  try {
+    window.sessionStorage.setItem(SHARE_SESSION_KEY, JSON.stringify({ tree: assessment.tree, ...progress }));
+  } catch {
+    // The current page still works when storage is blocked.
+  }
+}
+
+function restoreProgress(assessment) {
+  let saved;
+  try {
+    saved = JSON.parse(window.sessionStorage.getItem(SHARE_SESSION_KEY) || 'null');
+  } catch {
+    return;
+  }
+  if (!saved || saved.tree !== assessment.tree || saved.expiresAt <= Date.now()) return;
+  if (saved.checkout) showCheckout(saved.checkout);
+  else if (saved.token) showDraft(saved);
+}
+
 export function updateScoreSharing(outcome, tree) {
   if (!section) return;
   challenge = null;
@@ -60,7 +98,9 @@ export function updateScoreSharing(outcome, tree) {
   if (!tree) return;
 
   fetch('/api/share-promotion').then((response) => response.json()).then(({ enabled }) => {
-    if (current === assessment) promotion.hidden = enabled !== true;
+    if (current !== assessment || enabled !== true) return;
+    promotion.hidden = false;
+    restoreProgress(assessment);
   }).catch(() => {});
 }
 
@@ -124,10 +164,8 @@ prepare?.addEventListener('click', async () => {
       files: assessment.outcome.coverage.sampledFiles,
     });
     if (current !== assessment) return;
-    challenge = started;
-    byId('share-promotion-compose').href = blueskyIntent(started.text);
-    verifyForm.hidden = false;
-    status.textContent = 'Publish the draft, then paste its public post link.';
+    showDraft(started);
+    saveProgress(assessment, started);
     window.slopcheckFunnel?.track('share_promotion_started', { platform: 'bluesky' });
   } catch (error) {
     if (current === assessment) status.textContent = error.message;
@@ -143,7 +181,8 @@ byId('copy-share-draft')?.addEventListener('click', async () => {
 verifyForm?.addEventListener('submit', async (event) => {
   event.preventDefault();
   const attempt = challenge;
-  if (!attempt) return;
+  const assessment = current;
+  if (!attempt || !assessment) return;
   const submit = verifyForm.querySelector('button[type="submit"]');
   submit.disabled = true;
   status.textContent = 'Verifying your public post…';
@@ -154,11 +193,8 @@ verifyForm?.addEventListener('submit', async (event) => {
       post: byId('share-post-url').value.trim(),
     });
     if (challenge !== attempt) return;
-    verifyForm.hidden = true;
-    prepare.hidden = true;
-    checkout.href = result.checkout;
-    checkout.hidden = false;
-    status.textContent = 'Share verified. Your assessment is A$15.80.';
+    showCheckout(result.checkout);
+    saveProgress(assessment, result);
     checkout.focus();
     window.slopcheckFunnel?.track('share_promotion_qualified', { platform: 'bluesky' });
   } catch (error) {
