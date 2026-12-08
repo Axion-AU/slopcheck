@@ -59,18 +59,27 @@ test("a mocked checkout.session.completed produces a real PDF written to disk", 
   assert.ok(emailCall, "Resend was called");
   assert.deepEqual(emailCall.json.to, ["buyer@example.com"]);
   assert.match(emailCall.json.subject, /messy-repo/);
-  assert.equal(emailCall.json.attachments.length, 1);
+  assert.equal(emailCall.json.attachments.length, 2);
   assert.match(emailCall.json.attachments[0].filename, /\.pdf$/);
+  assert.match(emailCall.json.attachments[1].filename, /-backlog\.md$/);
   const attachment = Buffer.from(emailCall.json.attachments[0].content, "base64");
   assert.equal(attachment.subarray(0, 8).toString("latin1"), "%PDF-1.4");
+  const backlogAttachment = Buffer.from(emailCall.json.attachments[1].content, "base64").toString("utf8");
+  assert.match(backlogAttachment, /# Slopcheck Remediation Backlog/);
 
   // The report link in the email must work: same signature, same expiry.
-  const link = emailCall.json.text.match(/https:\/\/slopcheck\.test\/report\/\S+/)[0];
+  const link = emailCall.json.text.match(/https:\/\/slopcheck\.test\/report\/[^\s]+/)[0];
   const download = await app(fetchImpl)(new Request(link), env);
   assert.equal(download.status, 200);
   assert.equal(download.headers.get("content-type"), "application/pdf");
   const downloaded = new Uint8Array(await download.arrayBuffer());
   assert.equal(new TextDecoder("latin1").decode(downloaded.subarray(0, 8)), "%PDF-1.4");
+
+  const mdLink = emailCall.json.text.match(/https:\/\/slopcheck\.test\/report\/[^\s]+format=md/)[0];
+  const mdDownload = await app(fetchImpl)(new Request(mdLink), env);
+  assert.equal(mdDownload.status, 200);
+  assert.match(mdDownload.headers.get("content-type"), /text\/markdown/);
+  assert.match(await mdDownload.text(), /SLOP-01/);
 });
 
 test("the webhook rejects a bad signature and does no work", async () => {
@@ -151,7 +160,7 @@ test("an unreadable repository emails the buyer, refunds, and stores no report",
   assert.match(String(refund.body), /payment_intent=pi_test_1/);
 
   const email = calls.find((call) => call.url.startsWith("https://api.resend.com/emails"));
-  assert.match(email.json.subject, /could not build/i);
+  assert.match(email.json.subject, /could not (?:complete|build)/i);
   assert.match(email.json.text, /refunded in full/i);
 
   assert.equal(
@@ -235,4 +244,52 @@ test("unknown routes fall through to static assets when bound", async () => {
   const { fetch: fetchImpl } = makeFetch();
   const response = await app(fetchImpl)(new Request("https://slopcheck.test/about"), env);
   assert.equal(await response.text(), "static");
+});
+
+test("removed editorial and marketing routes return HTTP 410 Gone instead of SPA fallback", async () => {
+  const env = makeEnv({
+    ASSETS: { fetch: async () => new Response("spa shell", { status: 200 }) },
+  });
+  const { fetch: fetchImpl } = makeFetch();
+  for (const path of ["/teardowns/", "/teardowns/zetto/", "/care/", "/check/", "/nextjs-code-review/", "/ai-code-review/"]) {
+    const res = await app(fetchImpl)(new Request(`https://slopcheck.test${path}`), env);
+    assert.equal(res.status, 410, `${path} should return 410 Gone`);
+    assert.equal(res.headers.get("x-robots-tag"), "noindex, nofollow");
+    assert.match(await res.text(), /This page has been removed/);
+  }
+  const ok = await app(fetchImpl)(new Request("https://slopcheck.test/"), env);
+  assert.equal(ok.status, 200);
+});
+
+test("async webhook accepts a 50% discounted A$39.50 checkout and refunds the exact paid amount on failure", async () => {
+  const env = makeEnv({
+    ANALYSIS_MODE: "async",
+    CHECKOUT_LIVEMODE: "false",
+    SLOPCHECK_PAYMENT_LINK_ID: "plink_sandbox",
+    RUNNER_AUTH_TOKEN: "tok_discount_test",
+  });
+  env.REPORT_BUCKET.list = async () => ({ objects: [], truncated: false });
+  const { fetch: fetchImpl, calls } = makeFetch();
+
+  const ev = checkoutEvent({
+    eventId: "evt_disc_1",
+    sessionId: "cs_test_disc_1",
+    repo: "https://github.com/example/bad repo",
+  });
+  ev.data.object.amount_subtotal = 7900;
+  ev.data.object.amount_total = 3950;
+  ev.data.object.total_details = { amount_discount: 3950 };
+  const payload = JSON.stringify(ev);
+  const header = await stripeHeader(payload, SECRET, nowSeconds);
+
+  const res = await app(fetchImpl)(webhookRequest(payload, header), env);
+  assert.equal(res.status, 200);
+  const order = await orderRecord(env, "cs_test_disc_1");
+  assert.equal(order.status, "refunded");
+  assert.equal(order.amount, 3950);
+  assert.equal(order.amountSubtotal, 7900);
+  assert.equal(order.amountDiscount, 3950);
+  const refundCall = calls.find((c) => c.url === "https://api.stripe.com/v1/refunds");
+  assert.ok(refundCall);
+  assert.match(String(refundCall.body), /amount=3950/);
 });

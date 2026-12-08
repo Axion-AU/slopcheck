@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+<head><title>Privacy Consent</title></head>
+<body>
+  <header><nav><a href="/">Home</a><a href="/login">Sign in</a><a href="/checkout">Billing</a><a href="/confirm-delete">Delete account</a></nav></header>
+  <main>
+    <h1>Privacy and consent</h1>
+    <p>Please review the terms of service and privacy policy before enabling cloud sync.</p>
+    <form action="/checkout" method="post">
+      <input name="consentAgree" type="checkbox" required />
+      <button type="submit">Agree and continue</button>
+    </form>
+  </main>
+  <footer><a href="/">Home</a><a href="/consent">Privacy</a></footer>
+</body>
+</html>

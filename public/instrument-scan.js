@@ -46,10 +46,13 @@
     };
   }
 
+  var resultPolls = 0;
+
   function observeResult() {
     var target = document.querySelector('[data-funnel-result]');
     if (!target) {
-      setTimeout(observeResult, 400);
+      // Only the scanner page renders a result. Stop polling on other pages.
+      if (resultPolls++ < 25) setTimeout(observeResult, 400);
       return;
     }
 
@@ -88,62 +91,39 @@
     var form = document.getElementById('leadForm');
     if (!form || typeof form.addEventListener !== 'function') return;
 
-    var settled = false;
-    var timer = null;
+    var status = document.getElementById('leadStatus');
+    var submit = form.querySelector('button[type="submit"]');
 
-    function finishWithMailClient() {
-      if (settled) return;
-      settled = true;
-      if (timer) clearTimeout(timer);
-      // The document submit tracker has already emitted lead_email_submitted.
-      form.submit();
-    }
-
-    function finishStored() {
-      if (settled) return;
-      settled = true;
-      if (timer) clearTimeout(timer);
-      var message = document.createElement('p');
-      message.className = 'ok';
-      message.textContent =
-        'Request received. Check your email for the invoice details.';
-      form.replaceWith(message);
-    }
-
-    form.addEventListener('submit', function (event) {
-      if (typeof window.fetch !== 'function') return; // native mailto path
+    form.addEventListener('submit', async function (event) {
+      if (typeof window.fetch !== 'function') return;
       event.preventDefault();
+      if (submit.disabled) return;
+      submit.disabled = true;
+      status.textContent = 'Sending request…';
 
-      var data = {};
-      var entries = new FormData(form);
-      entries.forEach(function (value, key) {
-        data[key] = value;
-      });
-      data.source = 'slopcheck';
-
-      // If the Worker is slow or absent, fall back to the buyer's mail client.
-      timer = setTimeout(finishWithMailClient, 6000);
-
-      fetch('/api/lead', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-      })
-        .then(function (response) {
-          return response.json().catch(function () {
-            return null;
-          });
-        })
-        .then(function (result) {
-          if (result && result.ok === true && result.email_sent === true) {
-            finishStored();
-          } else {
-            finishWithMailClient();
-          }
-        })
-        .catch(function () {
-          finishWithMailClient();
+      try {
+        var data = Object.fromEntries(new FormData(form));
+        var response = await fetch('/api/lead', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
         });
+        var result = await response.json();
+        if (response.ok && result.stored === true) {
+          status.textContent = 'Request received. We will reply with the invoice and delivery details.';
+          form.hidden = true;
+          return;
+        }
+        status.textContent = result.error === 'invalid_repo'
+          ? 'Enter a public GitHub repository URL or owner/repo.'
+          : result.error === 'rate_limited'
+            ? 'Too many requests. Use the email link below if you still need an invoice.'
+            : 'We could not confirm receipt. You can use the email link below.';
+      } catch {
+        status.textContent = 'We could not confirm receipt. You can use the email link below.';
+      } finally {
+        submit.disabled = false;
+      }
     });
   }
 

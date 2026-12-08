@@ -3,13 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Your report is on its way | Slopcheck</title>
-<meta name="description" content="Your Slopcheck written report is being generated and will arrive by email shortly.">
+<title>Your order is confirmed | Slopcheck</title>
+<meta name="description" content="Your SlopCheck payment succeeded. Stripe sends your receipt immediately and your PDF report and Markdown backlog arrive within 30 to 90 minutes.">
 <meta name="robots" content="noindex,follow">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%235eead4' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta property="og:title" content="Your order is confirmed | Slopcheck">
+<meta property="og:description" content="Your SlopCheck payment succeeded. Stripe sends your receipt immediately and your PDF report and Markdown backlog arrive within 30 to 90 minutes.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://slopcheck.axionventures.com.au">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d5e56'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%23ffffff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/styles.css">
-<script async src="https://analytics.axionventures.com.au/script.js" data-website-id="7694f18a-7ce0-4b5e-afba-05d35c75e499"></script>
+<script async src="https://analytics.axionventures.com.au/script.js" data-website-id="7694f18a-7ce0-4b5e-afba-05d35c75e499" data-exclude-search="true" data-exclude-hash="true" data-do-not-track="true"></script>
 <script defer src="/analytics.js"></script>
+<script defer src="/instrument-scan.js"></script>
+
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -21,37 +27,70 @@
       <span>Slopcheck</span>
     </a>
     <nav aria-label="Main">
-      <a href="/#how">What it reads</a>
-      <a href="/#limits">What it cannot do</a>
-      <a href="/#report">Written report</a>
+      <a href="/">Scanner</a>
+      <a href="/report/" aria-current="page">Paid report</a>
+      <a href="/methodology/">Methodology</a>
+      <a href="/ci/">GitHub Action</a>
     </nav>
+    <a class="btn header-cta" href="/report/#purchase"
+       data-funnel="upgrade_intent"
+       data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"header"}'
+       data-funnel-price>Fix report (A$79)</a>
   </div>
 </header>
 
 <main id="main">
   <section class="page-hero wrap narrow">
-    <p class="eyebrow">Payment received</p>
-    <h1>Your report is being generated</h1>
-    <p class="lede">
-      It is built from the repository you named and sent to the email address you used at
-      checkout. Most reports arrive within a few minutes. Check the spam folder before
-      assuming it has not arrived.
+    <h1>Your order is confirmed</h1>
+    <p class="lede">Thank you for ordering a Slopcheck assessment.</p>
+    <p>
+      Stripe will send your payment receipt immediately, and your assessment is queued for processing now. You will receive one SlopCheck email containing your PDF report, Wave 1 to 3 Markdown backlog, and secure download links within 30 to 90 minutes.
     </p>
     <p>
-      If the repository could not be read, you will get an email explaining why and a
-      refund. If nothing arrives within an hour, write to
-      <a href="mailto:hello@axionventures.com.au">hello@axionventures.com.au</a> with the
-      order reference from your Stripe receipt.
+      If we are unable to access or assess your submission, we will send you an explanation by email and automatically issue a full refund via Stripe.
     </p>
-    <p><a class="btn" href="/">Run another scan</a></p>
+    <p>
+      If your report has not arrived within two hours, check your spam folder before contacting <a href="mailto:hello@axionventures.com.au">hello@axionventures.com.au</a> from your checkout email address.
+    </p>
+    <p class="cta-row">
+      <a class="btn" href="/">Run another scan</a>
+      <a class="btn ghost" href="/terms/">Terms of sale</a>
+    </p>
   </section>
 </main>
 
 <footer class="site">
-  <div class="wrap site-inner">
-    <p>Slopcheck is a free tool by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne. ABN 31 279 957 127.</p>
-    <p class="muted">Terms of sale: <a href="/terms/">/terms/</a></p>
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <p><strong>Slopcheck</strong> by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne.</p>
+      <p class="muted">ABN 31 279 957 127. Browser scans run locally against GitHub; paid reports discard source after build.</p>
+    </div>
+    <div class="footer-col">
+        <h2>Product</h2>
+        <ul>
+          <li><a href="/">Free browser scanner</a></li>
+          <li><a href="/report/">Paid assessment (A$79)</a></li>
+          <li><a href="/sample-report/">Sample report</a></li>
+          <li><a href="/ci/">GitHub Action</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Documentation</h2>
+        <ul>
+          <li><a href="/methodology/">Methodology and limits</a></li>
+          <li><a href="/pricing.md">Pricing (Markdown)</a></li>
+          <li><a href="/llms.txt">llms.txt</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Terms and contact</h2>
+        <ul>
+          <li><a href="/terms/">Terms of sale</a></li>
+          <li><a href="mailto:hello@axionventures.com.au">Contact</a></li>
+        </ul>
+      </div>
   </div>
 </footer>
+
 </body>
 </html>

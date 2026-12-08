@@ -13,21 +13,24 @@ scan result is the sharing unit.
 
 ## Channels, in order of expected return
 
-### 1. SEO: intent pages, not a homepage
-Six pages, each answering one query and ending in the scanner with the input
-focused:
+### 1. SEO: evidence-backed pages, not a homepage
 
-- `/check/` — "free GitHub repository risk check" (transactional)
-- `/ai-code-review/` — "AI generated code review" (commercial)
-- `/technical-due-diligence/` — "codebase due diligence checklist" (commercial)
-- `/vibe-coding-risks/` — "vibe coding risks" (informational, top of funnel)
-- `/nextjs-code-review/`, `/lovable-app-review/`, `/bolt-app-review/` — stack
-  and tool specific, where the volume actually is
-- `/findings/no-tests/` etc. — one page per check, the evidence and the fix
+The thin intent pages listed here in the original plan (`/check/`,
+`/ai-code-review/`, `/technical-due-diligence/`, `/vibe-coding-risks/`,
+`/nextjs-code-review/`, `/lovable-app-review/`, `/bolt-app-review/`) were removed
+in `700aa55` and now return HTTP 410. `docs/editorial-standards.md` supersedes
+this section: quality-gated publication replaces any calendar or page quota.
 
-Each page: the query in the H1, a worked example with a real (permissioned or
-public) repository, the limitation stated, and a scanner embedded. No blog
-sprawl.
+The live SEO surface is the scanner, the methodology and the evidence-backed
+findings pages:
+
+- `/` — the free scanner, with the source input focused
+- `/methodology/` — coverage, OWASP mapping and limits
+- `/findings/` — what recurred across the audited portfolio, ranked
+- `/findings/no-tests/` — the most common fault, its cost and the fix order
+
+Each findings page states the query intent, a worked example from the audit,
+the limitation, and the evidence behind every count. No blog sprawl.
 
 Metrics: Search Console impressions and clicks, position for the six head
 terms, scan starts from organic, scans completed, share-link copies.

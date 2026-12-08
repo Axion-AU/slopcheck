@@ -2,58 +2,30 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://slopcheck.axionventures.com.au/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://slopcheck.axionventures.com.au/check/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://slopcheck.axionventures.com.au/ai-code-review/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://slopcheck.axionventures.com.au/technical-due-diligence/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://slopcheck.axionventures.com.au/vibe-coding-risks/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://slopcheck.axionventures.com.au/nextjs-code-review/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://slopcheck.axionventures.com.au/lovable-app-review/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://slopcheck.axionventures.com.au/bolt-app-review/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://slopcheck.axionventures.com.au/findings/</loc>
     <lastmod>2026-12-06</lastmod>
   </url>
   <url>
-    <loc>https://slopcheck.axionventures.com.au/findings/no-tests/</loc>
+    <loc>https://slopcheck.axionventures.com.au/report/</loc>
     <lastmod>2026-12-06</lastmod>
   </url>
   <url>
-    <loc>https://slopcheck.axionventures.com.au/teardowns/</loc>
-    <lastmod>2026-12-05</lastmod>
+    <loc>https://slopcheck.axionventures.com.au/methodology/</loc>
+    <lastmod>2026-12-06</lastmod>
   </url>
   <url>
-    <loc>https://slopcheck.axionventures.com.au/teardowns/zetto/</loc>
-    <lastmod>2026-12-05</lastmod>
+    <loc>https://slopcheck.axionventures.com.au/ci/</loc>
+    <lastmod>2026-12-06</lastmod>
   </url>
   <url>
     <loc>https://slopcheck.axionventures.com.au/terms/</loc>
-    <lastmod>2026-12-05</lastmod>
+    <lastmod>2026-12-06</lastmod>
   </url>
   <url>
-    <loc>https://slopcheck.axionventures.com.au/care/</loc>
-    <lastmod>2026-12-05</lastmod>
+    <loc>https://slopcheck.axionventures.com.au/sample-report/</loc>
+    <lastmod>2026-12-06</lastmod>
+  </url>
+  <url>
+    <loc>https://slopcheck.axionventures.com.au/pricing.md</loc>
+    <lastmod>2026-12-06</lastmod>
   </url>
 </urlset>

@@ -23,7 +23,20 @@ const name = basename(source);
 
 const work = await mkdtemp(join(tmpdir(), "slopcheck-preview-"));
 const archive = join(work, "repo.tar.gz");
-execFileSync("tar", ["-czf", archive, "-C", resolve(source, ".."), name]);
+execFileSync(
+  "tar",
+  [
+    "--exclude=.git",
+    "--exclude=node_modules",
+    "--exclude=.tmp",
+    "-czf",
+    archive,
+    "-C",
+    resolve(source, ".."),
+    name,
+  ],
+  { env: { ...process.env, COPYFILE_DISABLE: "1" } }
+);
 const compressed = new Uint8Array(await readFile(archive));
 await rm(work, { recursive: true, force: true });
 
@@ -41,17 +54,21 @@ const report = buildReport({
 const pdf = renderReportPdf(report);
 await mkdir(".tmp", { recursive: true });
 const out = ".tmp/report.pdf";
+const backlogOut = ".tmp/backlog.md";
 await writeFile(out, pdf);
+await writeFile(backlogOut, report.backlogMarkdown || "", "utf8");
 
 console.log(
   JSON.stringify(
     {
       out,
+      backlogOut,
       bytes: pdf.length,
-      pages: undefined,
       score: report.score,
       grade: report.grade.label,
+      posture: report.decisionPosture && report.decisionPosture.label,
       findings: report.findings.length,
+      tickets: report.backlog ? report.backlog.tickets.length : 0,
       plan: report.plan.total,
       inventory: {
         manager: report.inventory.manager,

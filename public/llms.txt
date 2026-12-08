@@ -1,50 +1,43 @@
-# Slopcheck
+# SlopCheck
 
-Slopcheck is a free, browser-only risk scan for fast-built web applications. It
-reads a public GitHub repository and reports structural problems that make a
-codebase expensive to own.
+SlopCheck provides a unified four-area static assessment across engineering quality, interface design, copywriting, and product simplicity for software built by teams or AI coding agents.
 
 URL: https://slopcheck.axionventures.com.au/
+Paid system assessment: https://slopcheck.axionventures.com.au/report/
+Multi-repo pre-check: https://slopcheck.axionventures.com.au/report/#precheck
+Sample output: https://slopcheck.axionventures.com.au/sample-report/
+Methodology & benchmarks: https://slopcheck.axionventures.com.au/methodology/
+Machine-readable smoke benchmarks: https://slopcheck.axionventures.com.au/benchmarks/results.json
+GitHub Action: https://slopcheck.axionventures.com.au/ci/
+Pricing (structured Markdown): https://slopcheck.axionventures.com.au/pricing.md
+Terms & privacy: https://slopcheck.axionventures.com.au/terms/
 
-## What it checks
+## SlopCheck Free
 
-- whether test files exist, and whether tests are sparse against the source count
-- TypeScript suppression markers, `as any` casts, and strict mode in tsconfig
-- committed `.env` files and key-shaped strings in sampled source files
-- committed `node_modules/`, `dist/`, `build/`, `.next/` and `coverage/` directories
-- a `package.json` without a lockfile, or lockfiles from more than one package manager
-- `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`,
-  `document.write`, `eval` and `new Function`
-- sampled source files over 900 lines
+- Runs completely in the user's browser on one public GitHub repository (up to 250 prioritised files / 3 MB) or one local ZIP archive (up to 500 text files / 6 MB, zero server upload).
+- Uses the same four-area methodology and verdicts as the paid assessment (`Fix now`, `Investigate`, `Simplify`, `Working well`, `Partial coverage`, `Not applicable`), showing unblurred findings and copyable coding-agent prompts.
+- Supported by at most one zero-cookie contextual sponsor slot.
 
-## What it does not do
+## SlopCheck (A$79 AUD inc GST, one-off)
 
-It is a heuristic scan, not a security audit or a code review. It reads at most
-40 files, 80 KB each and 600 KB in total, from the default branch. It does not
-run the code, test authentication, scan dependencies for vulnerabilities, check
-licensing or read git history. Every finding states what was checked, why it
-matters, its confidence and its limitation.
+- Assesses a single repository (up to 1,500 files / 8 MB) or a connected multi-repository software system (up to 10 repositories / 2,500 files / 14 MB from GitHub URLs and/or private ZIP intake packages) inside hardened Docker containers.
+- Verifies true project relationships via inference-free semantic and structural matching and detects cross-repository API, dependency, extension contract, and CI parity gaps.
+- Payment receipt is sent immediately by Stripe; SlopCheck delivers one email containing the consolidated PDF report, a Wave 1 to 3 Markdown ticket backlog, and JSON evidence within 30 to 90 minutes (or sends an explanation email and an automatic full refund).
+
+## What it is not
+
+It is a heuristic static scan, not a security audit, penetration test or code review by a person. It does not boot the application, test authentication, probe for vulnerabilities, check licensing or read git history. Static findings are observations at one point in time, each with a stated confidence and limitation. A clean result is not an assurance of safety or fitness for purpose.
 
 ## Who it is for
 
-A technical lead or agency principal who has inherited an AI-assisted codebase
-and needs a fast, checkable read on its structural risk before quoting for
-maintenance or a rebuild.
+A technical lead or agency principal who has inherited an AI-assisted codebase and needs a fast, checkable read on its structural risk before quoting for maintenance or a rebuild.
 
 ## Where to start
 
-- [Free codebase risk check](https://slopcheck.axionventures.com.au/check/) — what the scan covers and what it doesn't.
-- [AI code review](https://slopcheck.axionventures.com.au/ai-code-review/) — what to check when the code was generated.
-- [Technical due diligence](https://slopcheck.axionventures.com.au/technical-due-diligence/) — a first pass before buying or inheriting a codebase.
-- [Vibe coding risks](https://slopcheck.axionventures.com.au/vibe-coding-risks/) — the structural risks that survive the demo.
-- [Next.js code review](https://slopcheck.axionventures.com.au/nextjs-code-review/) — router, client boundary and build checks.
-- [Lovable app review](https://slopcheck.axionventures.com.au/lovable-app-review/) — keys, row level security and the exported repo.
-- [Bolt app review](https://slopcheck.axionventures.com.au/bolt-app-review/) — what travels with a StackBlitz export.
-- [What AI-built codebases get wrong](https://slopcheck.axionventures.com.au/findings/) — what recurred across 145 audited repositories, ranked by frequency.
-- [No tests in an AI-built codebase](https://slopcheck.axionventures.com.au/findings/no-tests/) — the most common fault, what it costs, and how to fix it.
+- [Run the free browser scanner](https://slopcheck.axionventures.com.au/) — public GitHub repositories and local ZIP archives, with no upload.
+- [Read the methodology and coverage limits](https://slopcheck.axionventures.com.au/methodology/).
+- [Prepare a paid multi-repository assessment](https://slopcheck.axionventures.com.au/report/).
 
-## Paid product
+## Planned roadmap
 
-An automated written report at A$79 (inc GST) is in preparation: every finding
-in plain English, a remediation order and effort estimates, delivered by email.
-A human review at A$490 is available now.
+SlopCheck Care, Care Pro, Remediate and Deep are planned tiers on the shared ingestion and evidence model. They are not on sale and have no public page in this release.

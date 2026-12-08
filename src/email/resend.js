@@ -1,7 +1,10 @@
-/* Resend email delivery and the two messages the fulfilment path sends.
+/* Resend email delivery and the two customer messages the fulfilment path sends:
+ *   1. Report delivery email (PDF + Markdown backlog attached + signed links)
+ *   2. Assessment failure email (clear reason + Stripe refund status)
  *
+ * Payment receipts and refund receipts are delegated to Stripe.
  * Copy rules, same as the site: no claim that the code is secure or safe, no
- * apology theatre, and the buyer is told exactly what to do next.
+ * apology theatre, no internal session IDs, and clear next steps.
  */
 
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
@@ -31,7 +34,7 @@ function toBase64(bytes) {
  * @param {string} input.subject
  * @param {string} input.text
  * @param {string} [input.html]
- * @param {Array<{filename: string, bytes: Uint8Array}>} [input.attachments]
+ * @param {Array<{filename: string, bytes: Uint8Array, contentType?: string}>} [input.attachments]
  * @param {Function} [input.fetchImpl]
  */
 export async function sendEmail({
@@ -41,6 +44,7 @@ export async function sendEmail({
   text,
   html,
   attachments = [],
+  idempotencyKey,
   from = DEFAULT_FROM,
   fetchImpl = fetch,
 }) {
@@ -61,7 +65,7 @@ export async function sendEmail({
     body.attachments = attachments.map((file) => ({
       filename: file.filename,
       content: toBase64(file.bytes),
-      content_type: "application/pdf",
+      content_type: file.contentType || "application/pdf",
     }));
   }
 
@@ -72,6 +76,7 @@ export async function sendEmail({
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
       body: JSON.stringify(body),
     });
@@ -122,22 +127,100 @@ function htmlShell(title, bodyHtml) {
 </body></html>`;
 }
 
-/** The delivery email: PDF attached and a signed link as a fallback. */
-export function buildReportEmail(report, { link, linkExpiresOn }) {
-  const { repository } = report.meta;
-  const subject = `Your Slopcheck report for ${repository}`;
+/** Format minor currency units cleanly for customer copy (e.g. 3950, "aud" -> "A$39.50"). */
+export function formatMoney(amountMinor, currency = "aud") {
+  if (typeof amountMinor !== "number" || !Number.isFinite(amountMinor)) return null;
+  const major = (amountMinor / 100).toFixed(2);
+  const cur = String(currency || "aud").trim().toLowerCase();
+  if (cur === "aud") return `A$${major}`;
+  if (cur === "usd") return `US$${major}`;
+  if (cur === "gbp") return `£${major}`;
+  if (cur === "eur") return `€${major}`;
+  return `${cur.toUpperCase()} ${major}`;
+}
+
+/** The delivery email: PDF + Markdown backlog attached and signed links as fallback. */
+export function buildReportEmail(report, { link, backlogLink, evidenceLink, linkExpiresOn }) {
+  const repository = report?.meta?.repository || "your repository";
+  const mdLink = backlogLink || (link ? `${link}&format=md` : null);
+
+  if (report.adjudicated) {
+    const first = report.executive?.first;
+    const next = first ? `${first.title}. ${first.action}` : "Read the executive summary and backlog first.";
+    const counts = report.adjudicated.counts || {};
+    const ticketsCount = report.backlog && Array.isArray(report.backlog.tickets) ? report.backlog.tickets.length : 0;
+    const summaryLine = `${report.adjudicated.verdictLabel || "Assessment complete"}${ticketsCount ? ` across ${ticketsCount} prioritised ticket${ticketsCount === 1 ? "" : "s"}` : ""}${Number.isFinite(counts.fixNow) ? ` (${counts.fixNow} fix-first, ${counts.investigate || 0} to verify)` : ""}.`;
+    const primaryDownloads = [
+      ["Download PDF assessment", link, true],
+      ["Download Markdown backlog", mdLink, false],
+    ].filter(([, url]) => url);
+
+    const text = [
+      `Your SlopCheck assessment for ${repository} is ready.`,
+      ``,
+      summaryLine,
+      `Next step: ${next}`,
+      ``,
+      `Your PDF assessment and Wave 1 to 3 Markdown backlog are attached. You can also download all deliverables until ${linkExpiresOn}:`,
+      link ? `PDF assessment: ${link}` : null,
+      mdLink ? `Markdown backlog: ${mdLink}` : null,
+      evidenceLink ? `Technical evidence (JSON): ${evidenceLink}` : null,
+      ``,
+      `Source code and any temporary intake files were discarded after generating this report.`,
+      `Questions? Reply directly to this email.`,
+    ]
+      .filter((line) => line !== null)
+      .join("\n");
+
+    const html = htmlShell(
+      `Your assessment for ${repository}`,
+      [
+        paragraph(`Your SlopCheck assessment is attached as a PDF report and Wave 1 to 3 Markdown backlog.`),
+        paragraph(summaryLine),
+        paragraph(next),
+        `<p style="margin:18px 0 10px">${primaryDownloads
+          .map(([label, url, primary], idx) =>
+            primary
+              ? `<a href="${escapeHtml(url)}" style="display:inline-block;background:#0f6f63;color:#ffffff;text-decoration:none;padding:11px 18px;border-radius:6px;font:600 14px -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">${escapeHtml(label)}</a>`
+              : `<a href="${escapeHtml(url)}" style="display:inline-block;margin-left:${idx > 0 ? "8px" : "0"};border:1px solid #cbd5e1;color:#0b1015;text-decoration:none;padding:10px 16px;border-radius:6px;font:600 14px -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">${escapeHtml(label)}</a>`
+          )
+          .join(" ")}</p>`,
+        evidenceLink
+          ? `<p style="margin:0 0 14px;font:13px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif"><a href="${escapeHtml(evidenceLink)}" style="color:#0f6f63">Download structured JSON evidence</a></p>`
+          : "",
+        `<p style="margin:0 0 14px;font:12px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#6b7785">Download links expire on ${escapeHtml(linkExpiresOn)}. The attached PDF and Markdown files do not expire.</p>`,
+        paragraph("Temporary repository archives were discarded after building this assessment. Reply directly to this email with any questions."),
+      ].join("")
+    );
+
+    return {
+      subject: `Your SlopCheck assessment for ${repository}`,
+      text,
+      html,
+    };
+  }
+
+  const subject = `Your SlopCheck report for ${repository}`;
+  const ticketCount = report.backlog && Array.isArray(report.backlog.tickets) ? report.backlog.tickets.length : 0;
+  const totalEffort = report.backlog && report.backlog.totalEffort ? report.backlog.totalEffort : report.plan.total;
+
+  const headlineRowText = `Score: ${report.score} of 100 (${report.grade.label})`;
+  const headlineRowHtml = `<tr><td style="padding:6px 0;color:#6b7785">Score</td><td style="padding:6px 0;text-align:right;font-weight:600">${report.score} / 100 (${escapeHtml(
+    report.grade.label
+  )})</td></tr>`;
 
   const text = [
-    `Your report for ${repository} is attached as a PDF.`,
+    `Your SlopCheck report and engineering ticket backlog for ${repository} are attached (PDF and Markdown).`,
     ``,
-    `Score: ${report.score} of 100 — ${report.grade.label}`,
+    headlineRowText,
+    report.decisionPosture ? `Posture: ${report.decisionPosture.label}. ${report.decisionPosture.guidance}` : ``,
     `Findings: ${report.summary.totals.findings} (${report.summary.totals.high} high severity)`,
-    `Estimated remediation: ${report.plan.total.min} to ${report.plan.total.max} hours`,
+    `Tickets: ${ticketCount} actionable tickets across 3 waves`,
+    `Estimated remediation: ${totalEffort.min} to ${totalEffort.max} hours`,
     ``,
-    `If the attachment does not open, download it here until ${linkExpiresOn}:`,
-    link,
-    ``,
-    `Order ${report.meta.orderId}. Generated ${report.meta.generatedAtLabel}.`,
+    `If the attachments do not open, download them here until ${linkExpiresOn}:`,
+    `PDF report: ${link}`,
+    `Markdown backlog: ${mdLink}`,
     ``,
     `The first three items in the plan:`,
     ...report.summary.topActions.map(
@@ -146,73 +229,75 @@ export function buildReportEmail(report, { link, linkExpiresOn }) {
     ``,
     `This report is a heuristic review of the repository at one commit. It is not a security audit or professional advice, and a clean result is not a guarantee.`,
     ``,
-    `Questions: reply to this email and they are answered within two business days.`,
-  ].join("\n");
+    `Questions: reply directly to this email.`,
+  ]
+    .filter((line) => line !== undefined)
+    .join("\n");
 
   const html = htmlShell(
     `Your report for ${repository}`,
     [
       paragraph(
-        `Your report is attached as a PDF. The copy below is the same document, available to download until ${linkExpiresOn}.`
+        `Your written report (PDF) and agent-ready ticket backlog (Markdown) are attached. Both files are also available to download until ${linkExpiresOn}.`
       ),
       `<table style="width:100%;border-collapse:collapse;margin:0 0 18px;font:14px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#2a3038">
-        <tr><td style="padding:6px 0;color:#6b7785">Score</td><td style="padding:6px 0;text-align:right;font-weight:600">${report.score} / 100 — ${escapeHtml(
-        report.grade.label
-      )}</td></tr>
+        ${headlineRowHtml}
         <tr><td style="padding:6px 0;color:#6b7785">Findings</td><td style="padding:6px 0;text-align:right">${
           report.summary.totals.findings
         } (${report.summary.totals.high} high)</td></tr>
+        <tr><td style="padding:6px 0;color:#6b7785">Tickets</td><td style="padding:6px 0;text-align:right">${ticketCount} across 3 waves</td></tr>
         <tr><td style="padding:6px 0;color:#6b7785">Remediation</td><td style="padding:6px 0;text-align:right">${
-          report.plan.total.min
-        }–${report.plan.total.max} hours</td></tr>
+          totalEffort.min
+        } to ${totalEffort.max} hours</td></tr>
       </table>`,
       paragraph("What to fix first:"),
       `<ol style="margin:0 0 18px;padding-left:22px;font:14px/1.6 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#2a3038">${report.summary.topActions
         .map((action) => `<li style="margin-bottom:8px">${escapeHtml(action.title)} <span style="color:#6b7785">(${
         action.effort.min
-      }–${action.effort.max} h)</span></li>`)
+      }-${action.effort.max} h)</span></li>`)
         .join("")}</ol>`,
-      `<p style="margin:0 0 6px"><a href="${escapeHtml(
+      `<p style="margin:0 0 8px"><a href="${escapeHtml(
         link
-      )}" style="display:inline-block;background:#0f6f63;color:#ffffff;text-decoration:none;padding:11px 18px;border-radius:6px;font:600 14px -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">Download the report</a></p>
-      <p style="margin:0 0 14px;font:12px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#6b7785">This link expires on ${linkExpiresOn}. The attachment does not.</p>`,
-      paragraph(
-        `Order ${report.meta.orderId}. Generated ${report.meta.generatedAtLabel}. No source code is kept after the report is built.`
-      ),
+      )}" style="display:inline-block;background:#0f6f63;color:#ffffff;text-decoration:none;padding:11px 18px;border-radius:6px;font:600 14px -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">Download PDF report</a>
+      <a href="${escapeHtml(
+        mdLink
+      )}" style="display:inline-block;margin-left:8px;border:1px solid #cbd5e1;color:#0b1015;text-decoration:none;padding:10px 16px;border-radius:6px;font:600 14px -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">Download Markdown backlog</a></p>
+      <p style="margin:0 0 14px;font:12px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#6b7785">Links expire on ${escapeHtml(linkExpiresOn)}. The email attachments do not.</p>`,
+      paragraph("No source code is kept after the report is built. Reply directly to this email with any questions."),
     ].join("")
   );
 
   return { subject, text, html };
 }
 
-/** Sent when the report could not be built. Says what happens about the money. */
-export function buildFailureEmail({ repository, orderId, reason, refunded, refundNote }) {
-  const subject = `We could not build your Slopcheck report for ${repository}`;
+/** Sent when the report could not be built. Explains failure reason and refund status. */
+export function buildFailureEmail({ repository, reason, refunded, refundNote, amount = null, currency = "aud" }) {
+  const subject = `We could not complete your SlopCheck assessment for ${repository}`;
+  const formattedAmount = formatMoney(amount, currency);
+  const paidClause = formattedAmount ? ` of ${formattedAmount}` : "";
   const money = refunded
-    ? "The payment has been refunded in full to the card you paid with. Your bank usually shows it within five business days."
-    : "The payment has been marked for refund and is returned in full. " +
+    ? `Your payment${paidClause} has been refunded in full to your original payment method. Stripe sends a separate refund receipt, and banks usually post the credit within five business days.`
+    : `Your payment${paidClause} has been queued for a full refund. ` +
       (refundNote || "No action is needed from you.");
 
   const text = [
-    `We could not build the report for ${repository}.`,
+    `We could not complete the SlopCheck assessment for ${repository}.`,
     ``,
     `What happened: ${reason}`,
     ``,
     money,
     ``,
-    `Order ${orderId}. If you would like to try again, reply to this email with the repository URL and we will re-run it at no charge.`,
-    ``,
-    `Sorry for the trouble.`,
+    `If you would like to run the assessment against an updated repository link or archive, reply directly to this email and we can re-run it cleanly.`,
   ].join("\n");
 
   const html = htmlShell(
-    `We could not build your report for ${repository}`,
+    `We could not complete your assessment for ${repository}`,
     [
-      paragraph(`We could not build the report for ${repository}.`),
+      paragraph(`We could not complete the SlopCheck assessment for ${repository}.`),
       paragraph(`What happened: ${reason}`),
       paragraph(money),
       paragraph(
-        `Order ${orderId}. If you would like to try again, reply with the repository URL and it will be re-run at no charge.`
+        "If you would like to run the assessment against an updated repository link or archive, reply directly to this email."
       ),
     ].join("")
   );

@@ -1,0 +1,7 @@
+extends: existence
+message: "Manufactured contrast '%s' frames a simple statement dramatically instead of stating what the product does."
+level: warning
+ignorecase: true
+raw:
+  - '\b(?:it''?s|that''?s|this is) not (?:just |only |merely )?[^.\n]{2,50},\s*(?:it''?s|but)\b'
+  - '\bnot (?:just|only|merely) [^.\n]{2,50},\s*but\b'
