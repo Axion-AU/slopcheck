@@ -24,10 +24,10 @@ const prepareIntakeBtn = document.getElementById('prepare-intake-btn');
 const intakeTokenBox = document.getElementById('intake-token-box');
 const intakeTokenInput = document.getElementById('intake-token-value');
 const copyIntakeTokenBtn = document.getElementById('copy-intake-token-btn');
-const stripeCheckoutLink = document.getElementById('precheck-checkout-link');
 
 let lastSubmission = null;
 let lastZipFiles = [];
+let inputRevision = 0;
 
 function el(tag, className, text) {
   const n = document.createElement(tag);
@@ -55,9 +55,21 @@ async function fetchPublicSummaryRepo(parsed) {
   };
 }
 
+function clearPreparedCheckout() {
+  lastSubmission = null;
+  prepareIntakeBtn.hidden = true;
+  intakeTokenBox.hidden = true;
+  intakeTokenInput.value = '';
+}
+
+function renderError(title, message) {
+  const banner = el('div', 'precheck-banner error');
+  banner.append(el('strong', null, title), el('p', null, message));
+  outputBox.replaceChildren(banner);
+}
+
 function renderPrecheckResult(submission, relResult) {
   outputBox.replaceChildren();
-  outputBox.hidden = false;
 
   const statusTone = !relResult.systemCoherent
     ? 'error'
@@ -102,21 +114,20 @@ function renderPrecheckResult(submission, relResult) {
     prepareIntakeBtn.hidden = !eligible || (!hasPrivateZips && relResult.profiles.length <= 1);
     prepareIntakeBtn.disabled = !eligible;
   }
-
-  if (stripeCheckoutLink && stripeCheckoutLink.dataset.baseHref) {
-    const baseHref = stripeCheckoutLink.dataset.baseHref;
-    if (baseHref.startsWith('https://buy.stripe.com/') && submission.repositories.length === 1 && !hasPrivateZips) {
-      // Nothing extra needed; customer can enter repo URL at Stripe checkout
-      stripeCheckoutLink.href = baseHref;
-    }
-  }
 }
 
 if (form) {
+  form.addEventListener('input', () => {
+    inputRevision++;
+    clearPreparedCheckout();
+    outputBox.replaceChildren();
+  });
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    outputBox.hidden = false;
-    outputBox.replaceChildren(el('p', 'muted', 'Inspecting repository structures and contracts in browser...'));
+    const revision = ++inputRevision;
+    clearPreparedCheckout();
+    outputBox.replaceChildren(el('p', 'muted', 'Checking sources in your browser…'));
     checkBtn.disabled = true;
 
     try {
@@ -148,6 +159,8 @@ if (form) {
         fetchUrlRepoFn: fetchPublicSummaryRepo,
       });
 
+      if (revision !== inputRevision) return;
+
       if (!submission.ok) {
         throw new Error(submission.message || 'Source validation failed.');
       }
@@ -166,10 +179,9 @@ if (form) {
       const relResult = analyseProjectRelationships(submission.repositories, { clarifications });
       renderPrecheckResult(submission, relResult);
     } catch (err) {
-      outputBox.replaceChildren();
-      const errDiv = el('div', 'precheck-banner error');
-      errDiv.append(el('strong', null, 'Pre-check could not proceed'), el('p', null, err?.message || 'Check your inputs and try again.'));
-      outputBox.append(errDiv);
+      if (revision === inputRevision) {
+        renderError('Could not check sources', err?.message || 'Check your inputs and try again.');
+      }
     } finally {
       checkBtn.disabled = false;
     }
@@ -179,7 +191,10 @@ if (form) {
 if (prepareIntakeBtn) {
   prepareIntakeBtn.addEventListener('click', async () => {
     if (!lastSubmission) return;
+    const revision = inputRevision;
     prepareIntakeBtn.disabled = true;
+    checkBtn.disabled = true;
+    outputBox.replaceChildren(el('p', 'muted', 'Preparing checkout…'));
     try {
       const fd = new FormData();
       fd.set('metadata', JSON.stringify({
@@ -192,22 +207,21 @@ if (prepareIntakeBtn) {
       }
       const res = await fetch('/api/intake', { method: 'POST', body: fd });
       const body = await res.json();
+      if (revision !== inputRevision) return;
       if (!res.ok || !body.ok) {
         throw new Error(body.error || 'Could not prepare checkout intake package.');
       }
-      if (intakeTokenBox && intakeTokenInput) {
-        intakeTokenInput.value = body.checkoutToken;
-        intakeTokenBox.hidden = false;
-      }
-      if (stripeCheckoutLink && stripeCheckoutLink.dataset.baseHref?.startsWith('https://buy.stripe.com/')) {
-        const u = new URL(stripeCheckoutLink.dataset.baseHref);
-        u.searchParams.set('client_reference_id', body.checkoutToken);
-        stripeCheckoutLink.href = u.toString();
-      }
+      intakeTokenInput.value = body.checkoutToken;
+      intakeTokenBox.hidden = false;
+      outputBox.replaceChildren();
+      intakeTokenBox.querySelector('p').focus();
     } catch (err) {
-      alert(err?.message || 'Could not prepare checkout token.');
+      if (revision === inputRevision) {
+        renderError('Could not prepare checkout', err?.message || 'Try preparing checkout again.');
+      }
     } finally {
       prepareIntakeBtn.disabled = false;
+      checkBtn.disabled = false;
     }
   });
 }
