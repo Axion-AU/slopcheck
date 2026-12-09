@@ -11,6 +11,12 @@
 
 import { formatLocation } from "../engine/schema.js";
 
+const PRIORITY_TIERS = {
+  1: "Launch blockers",
+  2: "Short-term fixes",
+  3: "Structural hardening",
+};
+
 const WAVE_TITLES = {
   1: "Wave 1: Fix confirmed problems",
   2: "Wave 2: Check open concerns and verification seams",
@@ -82,6 +88,7 @@ function makeTicket(draft, repoName, ref, projectRepositories = null) {
     id: draft.id,
     wave: draft.wave,
     waveTitle: WAVE_TITLES[draft.wave],
+    priorityTier: PRIORITY_TIERS[draft.wave] || "Short-term fixes",
     area: draft.area || "engineering",
     areaLabel: AREA_LABELS[draft.area || "engineering"] || "Engineering quality",
     kind: draft.kind || "remediation",
@@ -1123,6 +1130,17 @@ export function renderBacklogMarkdown(report) {
   if (backlog.tickets.length === 0) {
     lines.push("No confirmed remediation or investigation tickets were generated from the checks performed.");
     lines.push("");
+  } else {
+    lines.push("## Priority Sequence");
+    lines.push("");
+    lines.push("| Priority tier | Wave | Tickets | Effort (hours) | Ready now |");
+    lines.push("|---|---|---:|---:|---|");
+    for (const wave of backlog.waves) {
+      const tier = PRIORITY_TIERS[wave.wave] || "Short-term fixes";
+      const readyIds = wave.tickets.filter((t) => (t.blockedBy || []).length === 0).map((t) => t.id).join(", ") || "None";
+      lines.push(`| ${tier} | Wave ${wave.wave} | ${wave.tickets.length} | ${wave.effort.min}-${wave.effort.max} | ${readyIds} |`);
+    }
+    lines.push("");
   }
 
   for (const wave of backlog.waves) {
@@ -1132,6 +1150,7 @@ export function renderBacklogMarkdown(report) {
     for (const t of wave.tickets) {
       lines.push(`### ${t.id}: ${t.title}`);
       lines.push("");
+      lines.push(`- **Priority tier:** ${t.priorityTier || PRIORITY_TIERS[t.wave] || "Short-term fixes"}`);
       lines.push(`- **Area:** ${t.areaLabel || "Engineering quality"}`);
       lines.push(`- **Kind:** ${t.kind}${t.requiresOperatorAuthorisation ? " (requires operator authorisation before destructive changes)" : ""}`);
       lines.push(`- **Severity:** ${t.severity}`);

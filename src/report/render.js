@@ -41,8 +41,11 @@ function renderPartAStartHere(pdf, r, tocAnchors) {
   renderAssessmentSummaryVisual(pdf, r);
   if (r.adjudicated?.counts && Array.isArray(r.backlog?.tickets)) {
     const c = r.adjudicated.counts;
+    const w1 = r.backlog.waves?.[0]?.tickets?.length || 0;
+    const w2 = r.backlog.waves?.[1]?.tickets?.length || 0;
+    const w3 = r.backlog.waves?.[2]?.tickets?.length || 0;
     pdf.para(
-      `Totals: ${r.backlog.tickets.length} backlog tickets consolidated from ${c.confirmedSignals} confirmed findings, ${c.inferredSignals} items to check, and ${c.simplificationSignals} simplification candidates (${c.observations} non-blocking observations in Appendix C).`,
+      `Totals: ${r.backlog.tickets.length} backlog tickets (Launch blockers: ${w1}, Short-term fixes: ${w2}, Structural hardening: ${w3}) consolidated from ${c.confirmedSignals} confirmed findings, ${c.inferredSignals} items to check, and ${c.simplificationSignals} simplification candidates (${c.observations} non-blocking observations in Appendix C).`,
       { size: 8.3, color: MUTED, gap: 7 }
     );
   }
@@ -230,21 +233,21 @@ function renderBacklog(pdf, r) {
     : "";
 
   pdf.para(
-    `Contains ${backlog.tickets.length} ticket${backlog.tickets.length === 1 ? "" : "s"}${signalNote} (${backlog.totalEffort.min}-${backlog.totalEffort.max} hours total). Ready now: ${backlog.frontier.join(", ") || "None"}.`,
+    `Contains ${backlog.tickets.length} ticket${backlog.tickets.length === 1 ? "" : "s"}${signalNote} (${backlog.totalEffort.min}-${backlog.totalEffort.max} hours total). Sequence: Launch blockers -> Short-term fixes -> Structural hardening. Ready now: ${backlog.frontier.join(", ") || "None"}.`,
     { gap: 10 }
   );
 
   pdf.table(
     [
       { label: "ID", width: 52, font: "mono" },
-      { label: "Type", width: 72, font: "mono" },
-      { label: "Ticket", width: 173 },
+      { label: "Priority", width: 82, font: "mono" },
+      { label: "Ticket", width: 163 },
       { label: "Blocked by", width: 78, font: "mono" },
       { label: "Effort", width: 52, font: "mono", align: "right" },
     ],
     backlog.tickets.map((t) => [
       t.id,
-      t.kind === "investigation" ? "CHECK (W2)" : t.kind === "simplification" ? "SIMPLIFY" : `FIX (W${t.wave})`,
+      t.wave === 1 ? "BLOCKER (W1)" : t.wave === 2 ? "SHORT-TERM (W2)" : "HARDENING (W3)",
       t.title,
       t.blockedBy.length ? t.blockedBy.join(", ") : "Ready",
       `${t.effort.min}-${t.effort.max} h`,
@@ -260,7 +263,8 @@ function renderBacklog(pdf, r) {
     titleLines.forEach((ln, idx) => {
       pdf.doc.text(M, pdf.y + 11 + idx * 13, ln, { font: "bold", size: 10.2, color: TEXT });
     });
-    const meta = `[${String(t.kind || "remediation").toUpperCase()}] ${t.areaLabel || "Engineering"} | Wave ${t.wave} | ${t.effort.min}-${t.effort.max} h | ${t.blockedBy.length ? `Blocked by ${t.blockedBy.join(", ")}` : "Ready now"}`;
+    const priorityLabel = t.priorityTier || (t.wave === 1 ? "Launch blockers" : t.wave === 2 ? "Short-term fixes" : "Structural hardening");
+    const meta = `[${priorityLabel.toUpperCase()} | ${String(t.kind || "remediation").toUpperCase()}] ${t.areaLabel || "Engineering"} | Wave ${t.wave} | ${t.effort.min}-${t.effort.max} h | ${t.blockedBy.length ? `Blocked by ${t.blockedBy.join(", ")}` : "Ready now"}`;
     pdf.y += titleBlockH + 4;
     pdf.doc.text(M, pdf.y + 7, meta, { font: "mono", size: 7.5, color: MUTED });
     pdf.y += 14;

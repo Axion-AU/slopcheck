@@ -34,6 +34,9 @@ import { runRuffScanner } from "./ruff.js";
 import { runTrivyConfigScanner } from "./trivy.js";
 import { runTsAstScanner } from "./ts-ast.js";
 import { runUiDesignScanner } from "./ui-design.js";
+import { runManagedPlatformScanner } from "./managed-platform.js";
+import { runCommitHistoryScanner } from "./commit-history.js";
+import { runAiGovernanceScanner } from "./ai-governance.js";
 import { analyseArchitecture } from "../../report/architecture.js";
 import { buildInventory } from "../../report/inventory.js";
 import { analyseQuality } from "../../report/quality.js";
@@ -189,6 +192,21 @@ export async function runEngineAssessment({
       : { scannerRun: { tool: "product-journeys", version: "4.0.0", status: SCANNER_STATUS.SKIPPED, durationMs: 0, findingsCount: 0, reason: "Disabled by caller policy" }, evidence: [], productModel: null };
     if (!disabledSet.has("product-journeys")) {
       allResults.push(journeyResult);
+    }
+    if (!disabledSet.has("managed-platform")) {
+      allResults.push(runManagedPlatformScanner({ tree, profile, commitSha }));
+    }
+    if (!disabledSet.has("commit-history")) {
+      allResults.push(runCommitHistoryScanner({
+        commits: tree?.commitHistory || null,
+        sourceKind: tree?.sourceKind || "github",
+        shallow: Boolean(tree?.truncated),
+        repoName: tree?.repoName || "",
+        commitSha,
+      }));
+    }
+    if (!disabledSet.has("ai-governance")) {
+      allResults.push(runAiGovernanceScanner({ tree, commitSha }));
     }
 
     const textPaths = Object.keys(tree.files || {});
