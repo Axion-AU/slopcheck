@@ -57,3 +57,91 @@ test("copywriting audit excludes HTML comments, ignores repeated nav labels, and
   const res = runCopywritingStructuralAudit({ tree, profile });
   assert.equal(res.evidence.length, 0, `expected 0 findings on purposeful copy, got: ${res.evidence.map((e) => e.ruleId).join(", ")}`);
 });
+
+test("copywriting audit flags implementation details in CTAs and checkout plumbing while allowing clean purchase copy", () => {
+  const bloatedTree = {
+    paths: ["package.json", "src/pages/pricing.html"],
+    files: {
+      "package.json": JSON.stringify({ name: "checkout-ui", private: true }),
+      "src/pages/pricing.html": `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>Pricing</title></head>
+<body>
+  <main>
+    <h2>Comprehensive Assessment</h2>
+    <p>Stripe promotion codes accepted at checkout. Stripe sends your payment receipt immediately.</p>
+    <p>Containerised assessment runs on isolated infrastructure and emails a Wave 1 to 3 Markdown backlog.</p>
+    <p>SlopCheck Lite (architecture ready) — Pricing pending review. Pure-JS checks uploaded encrypted over HTTPS.</p>
+    <p>Runs Gitleaks, OSV-Scanner, Opengrep, TypeScript AST, and Vale across your repo.</p>
+    <a class="btn" href="/buy">Proceed to A$79 checkout (supports promo codes)</a>
+    <button type="button">Continue (powered by Stripe)</button>
+    <button type="button">Local ZIP archive (private stays in browser)</button>
+  </main>
+</body>
+</html>`,
+    },
+  };
+  const bloatedRes = runCopywritingStructuralAudit({
+    tree: bloatedTree,
+    profile: classifyRepository(bloatedTree),
+  });
+  const ctaHits = bloatedRes.evidence.filter((e) => e.ruleId === "copy-cta-implementation-detail");
+  const leakageHits = bloatedRes.evidence.filter((e) => e.ruleId === "copy-implementation-leakage");
+  const roadmapHits = bloatedRes.evidence.filter((e) => e.ruleId === "copy-roadmap-leakage");
+  const toolDumpHits = bloatedRes.evidence.filter((e) => e.ruleId === "copy-tool-stack-dump");
+  assert.equal(ctaHits.length, 1, "should group CTA implementation-detail hits");
+  assert.equal(ctaHits[0].evidence.related.length, 2, "should attach offending CTAs including browser qualifier");
+  assert.equal(leakageHits.length, 5, "should catch promo codes, Stripe receipt, isolated infrastructure, Wave 1 to 3 backlog, and Pure-JS / encrypted over HTTPS");
+  assert.equal(roadmapHits.length, 1, "should catch architecture ready / pricing pending review");
+  assert.equal(toolDumpHits.length, 1, "should catch 4+ scanner inventory dump on customer page");
+
+  const techDocsTree = {
+    paths: ["package.json", "src/pages/methodology.html"],
+    files: {
+      "package.json": JSON.stringify({ name: "checkout-ui", private: true }),
+      "src/pages/methodology.html": `<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>Methodology</title></head>
+<body><main><p>Runs Gitleaks, OSV-Scanner, Opengrep, TypeScript AST, and Vale across your repo.</p></main></body></html>`,
+    },
+  };
+  const techDocsRes = runCopywritingStructuralAudit({
+    tree: techDocsTree,
+    profile: classifyRepository(techDocsTree),
+  });
+  assert.equal(
+    techDocsRes.evidence.filter((e) => e.ruleId === "copy-tool-stack-dump").length,
+    0,
+    "should allow scanner inventory lists on methodology/documentation pages"
+  );
+
+  const cleanTree = {
+    paths: ["package.json", "src/pages/pricing.html"],
+    files: {
+      "package.json": JSON.stringify({ name: "checkout-ui", private: true }),
+      "src/pages/pricing.html": `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>Pricing</title></head>
+<body>
+  <main>
+    <h2>Comprehensive Assessment</h2>
+    <p>A$79</p>
+    <p>One-time payment</p>
+    <p>Get a comprehensive assessment of your codebase, with actionable recommendations and a prioritised remediation backlog.</p>
+    <p>Your report will typically arrive by email within 30–90 minutes.</p>
+    <a class="btn" href="/buy">Get my assessment</a>
+    <a class="btn" href="/buy">Buy the report (A$79)</a>
+  </main>
+</body>
+</html>`,
+    },
+  };
+  const cleanRes = runCopywritingStructuralAudit({
+    tree: cleanTree,
+    profile: classifyRepository(cleanTree),
+  });
+  assert.equal(
+    cleanRes.evidence.length,
+    0,
+    `expected 0 findings on clean purchase copy, got: ${cleanRes.evidence.map((e) => e.ruleId).join(", ")}`
+  );
+});

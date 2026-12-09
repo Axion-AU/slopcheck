@@ -631,7 +631,7 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
     return { ok: true, job: res.job, exhausted: res.exhausted, order };
   }
 
-  async function processCheckoutSession(session, { eventId = null } = {}) {
+  async function processCheckoutSession(session, { eventId = null, revision = null } = {}) {
     const { rawRepo, repositories, intakeId, clarification, invalidEntries, email } = readSession(session);
     const id = orderIdFor(session);
     const currentDate = now();
@@ -648,6 +648,7 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
     const order = {
       id,
       eventId,
+      revision,
       repository: rawRepo,
       repositories,
       intakeId,

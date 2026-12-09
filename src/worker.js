@@ -12,6 +12,8 @@
  *   everything else                  Static site via ASSETS binding
  */
 
+import { readAssessmentActivity, refreshAssessmentActivity } from "./assessment-activity.js";
+import { handleSharePromotion, SHARE_PRICE, shareCheckoutKey } from "./share-promotion.js";
 import { parseRepo } from "./analysis.js";
 import { analyseProjectRelationships, evaluateCommercialEligibility } from "./project/relationships.js";
 import { detectArchiveRepositories, buildRepoTreeFromEntries } from "./ingestion/source.js";
@@ -237,16 +239,24 @@ async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
   const session = event.data?.object;
   if (!session) return json({ error: "Checkout event has no session." }, 400);
   const asyncOrder = env.ANALYSIS_MODE === "async";
+  let shareCheckout = null;
   if (asyncOrder) {
     if (!store.durableReports || !env.RUNNER_AUTH_TOKEN || !env.RESEND_API_KEY || !env.STRIPE_SECRET_KEY ||
         !env.SLOPCHECK_PAYMENT_LINK_ID || !["true", "false"].includes(env.CHECKOUT_LIVEMODE)) {
       return json({ error: "Checkout attribution is not configured." }, 503);
     }
-    if (session.payment_link !== env.SLOPCHECK_PAYMENT_LINK_ID || event.livemode !== (env.CHECKOUT_LIVEMODE === "true") ||
+    if (event.livemode !== (env.CHECKOUT_LIVEMODE === "true") ||
         session.mode !== "payment" || session.payment_status !== "paid" || !isValidCheckoutAmount(session) ||
         !/^cs_(?:test|live)_[A-Za-z0-9_]+$/.test(session.id || "") ||
         !/^pi_[A-Za-z0-9_]+$/.test(session.payment_intent || "")) {
       return json({ received: true, ignored: true });
+    }
+    if (session.payment_link !== env.SLOPCHECK_PAYMENT_LINK_ID) {
+      shareCheckout = session.metadata?.share_campaign === "assessment-share-v1" && !session.payment_link &&
+        session.amount_total === SHARE_PRICE && await store.getStoredJson(shareCheckoutKey(session.id));
+      if (!shareCheckout || shareCheckout.repository !== session.metadata.repo) {
+        return json({ received: true, ignored: true });
+      }
     }
   }
   if (asyncOrder ? await store.eventSeen(event.id) : !await store.claimEvent(event.id)) {
@@ -254,7 +264,7 @@ async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
   }
 
   const work = fulfilment
-    .processCheckoutSession(session, { eventId: event.id })
+    .processCheckoutSession(session, { eventId: event.id, revision: shareCheckout?.revision })
     .then(async (result) => {
       if (asyncOrder && result?.ok && event.livemode === true && env.UMAMI_URL && env.UMAMI_WEBSITE_ID) {
         const eventWork = (async () => {
@@ -266,6 +276,7 @@ async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
             price: session.amount_total / 100,
             currency: session.currency.toUpperCase(),
             rail: "stripe",
+            offer: shareCheckout ? "share" : "payment_link",
           });
         })().catch(() => {});
         if (ctx?.waitUntil) ctx.waitUntil(eventWork);
@@ -668,6 +679,16 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
       return handleHealth(env, store);
     }
 
+    if (path === "/api/assessment-activity") {
+      if (request.method !== "GET") return json({ error: "Use GET." }, 405, { Allow: "GET" });
+      const reportsGenerated = await readAssessmentActivity(store);
+      return json({ reportsGenerated }, 200, { "Cache-Control": reportsGenerated === null ? "no-store" : "public, max-age=300" });
+    }
+
+    if (path === "/api/share-promotion") {
+      return handleSharePromotion(request, { env, store, fetchImpl, seed });
+    }
+
     if (path === "/api/lead") {
       return handleLead(request, { env, ctx, seed });
     }
@@ -706,7 +727,11 @@ export function createScheduledHandler({ fetchImpl = fetch, now = () => new Date
   return async function scheduled(_controller, env = {}) {
     const store = createOrderStore(env);
     const fulfilment = createFulfilment({ env, fetchImpl, now, logger, store });
-    return fulfilment.dispatchDueDeliveries();
+    const deliveries = await fulfilment.dispatchDueDeliveries();
+    if (env.ASSETS && store.durableReports && new Date(_controller?.scheduledTime ?? now()).getUTCMinutes() === 7) {
+      await refreshAssessmentActivity(store);
+    }
+    return deliveries;
   };
 }
 

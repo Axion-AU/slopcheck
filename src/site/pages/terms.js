@@ -9,7 +9,7 @@ export function renderTermsPage() {
   <section class="prose wrap narrow">
     <h2>What you are buying</h2>
     <p>
-      The SlopCheck A$79 assessment is an automated static review of one public GitHub repository or a connected multi-repository software system (using public repository URLs and/or an uploaded ZIP intake package). It delivers a client-ready consolidated PDF report, a Wave 1 to 3 Markdown ticket backlog, and structured JSON evidence by email and expiring signed download links.
+      The SlopCheck A$79 assessment is an automated static review of one public GitHub repository or a connected multi-repository software system (using public repository URLs and/or an uploaded ZIP intake package). It delivers a client-ready consolidated PDF report, a prioritised Markdown remediation backlog, and structured JSON evidence by email and expiring signed download links.
     </p>
 
     <h2>What it is not</h2>
@@ -22,7 +22,7 @@ export function renderTermsPage() {
       Standard price is A$79.00 in Australian dollars, including GST, with no subscription or recurring charge. Verified Stripe promotion codes (where offered) reduce the charged amount at checkout, and any automatic refund returns the exact amount paid.
     </p>
 
-    <h2>Delivery and refunds</h2>
+    <h2 id="refunds">Delivery and refunds</h2>
     <p>
       Stripe sends your payment receipt right away, the automated static assessment runs immediately, and your deliverables are emailed to your checkout address within 30 to 90 minutes. If submitted repositories or intake archives cannot be read, are invalid, or fail assessment, you receive an explanation email and an automatic full refund of the paid amount (with refund confirmation sent by Stripe). Otherwise, request a refund within 14 days if deliverables are missing or materially fail this specification.
     </p>
@@ -32,9 +32,10 @@ export function renderTermsPage() {
       Only submit repositories or ZIP archives you are authorised to have reviewed. Multi-repository packages must belong to one software system rather than unrelated client or personal projects bundled together.
     </p>
 
-    <h2>Privacy, local ZIP processing, and advertising</h2>
+    <h2 id="privacy">Privacy, local ZIP processing, and advertising</h2>
     <ul>
       <li><strong>SlopCheck Free (GitHub URLs &amp; local ZIPs):</strong> Browser scans read public GitHub files directly from your browser and inspect locally dropped ZIP archives completely inside browser memory with zero source code uploaded to SlopCheck servers. Public share links are disabled for local ZIP scans, and optional scan summary history stays strictly in browser <code>localStorage</code> with one-click deletion.</li>
+      <li><strong>Public share offer:</strong> When offered, a qualifying public Bluesky post earns one A$15.80 checkout for an eligible assessed source version. Keep the verdict, disclosure and link in the post. SlopCheck reads the public post to verify eligibility and stores a hashed post reference and source version to prevent duplicate claims. The checkout expires and accepts one payment.</li>
       <li><strong>Invoice requests:</strong> We keep your email, repository address and optional note for up to 30 days to respond. Please leave credentials and private source out of the request. A hashed rate-limit key expires after 24 hours.</li>
       <li><strong>Advertising:</strong> SlopCheck Free displays at most one non-intrusive sponsor slot separated from assessment results. Day-1 direct and house placements set zero cookies, zero tracking pixels, and never observe scanned repository contents or source files. If any future privacy-respecting network (such as contextual EthicalAds) or consent-gated provider is enabled, Do Not Track (<code>DNT</code>) and Global Privacy Control (<code>GPC</code>) signals are honoured automatically.</li>
       <li><strong>Paid assessments &amp; private ZIP intakes:</strong> Public repository tarballs and temporary pre-checkout ZIP intake archives fetched for paid assessments are analysed in isolated containers and deleted immediately upon completion or failure. Only the generated deliverables, order record, and checkout email address are retained (signed download links expire after 7 days).</li>
@@ -54,7 +55,7 @@ export function renderTermsPage() {
   </section>`;
 
   return renderPage({
-    title: "Terms for the Slopcheck written report | Slopcheck",
+    title: "Terms for the SlopCheck written report | SlopCheck",
     description:
       "Terms of sale and privacy notice for SlopCheck Free and A$79 assessments: local browser ZIP processing, private intake deletion, refunds, GST, and zero-cookie sponsorship.",
     canonicalPath: "/terms/",
@@ -66,12 +67,12 @@ export function renderTermsPage() {
 export function renderThanksPage() {
   const mainHtml = `  <section class="page-hero wrap narrow">
     <h1>Your order is confirmed</h1>
-    <p class="lede">Thank you for ordering a Slopcheck assessment.</p>
+    <p class="lede">Thank you for ordering a SlopCheck assessment.</p>
     <p>
-      Stripe will send your payment receipt immediately, and your assessment is queued for processing now. You will receive one SlopCheck email containing your PDF report, Wave 1 to 3 Markdown backlog, and secure download links within 30 to 90 minutes.
+      Your assessment is now underway. You will receive your PDF report, prioritised remediation backlog, and download links by email within 30–90 minutes.
     </p>
     <p>
-      If we are unable to access or assess your submission, we will send you an explanation by email and automatically issue a full refund via Stripe.
+      If we are unable to access or assess your submission, we will email you an explanation and automatically issue a full refund.
     </p>
     <p>
       If your report has not arrived within two hours, check your spam folder before contacting <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a> from your checkout email address.
@@ -83,9 +84,9 @@ export function renderThanksPage() {
   </section>`;
 
   return renderPage({
-    title: "Your order is confirmed | Slopcheck",
+    title: "Your order is confirmed | SlopCheck",
     description:
-      "Your SlopCheck payment succeeded. Stripe sends your receipt immediately and your PDF report and Markdown backlog arrive within 30 to 90 minutes.",
+      "Your SlopCheck order is confirmed. Your PDF report and prioritised remediation backlog will arrive by email within 30–90 minutes.",
     canonicalPath: null,
     activeNav: "/report/",
     robots: "noindex,follow",

@@ -65,6 +65,22 @@ async function startStaticServer() {
   const server = http.createServer(async (req, res) => {
     try {
       const reqUrl = new URL(req.url, "http://127.0.0.1");
+      if (reqUrl.pathname === "/api/assessment-activity" || reqUrl.pathname === "/api/share-promotion") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        if (reqUrl.pathname.endsWith("activity")) {
+          res.end(JSON.stringify({ reportsGenerated: 3 }));
+        } else if (req.method === "GET") {
+          res.end(JSON.stringify({ enabled: true }));
+        } else {
+          const chunks = [];
+          for await (const chunk of req) chunks.push(chunk);
+          const data = JSON.parse(Buffer.concat(chunks).toString());
+          res.end(JSON.stringify(data.action === "start"
+            ? { token: "fixture", text: "Fixture verdict and discount disclosure", expiresAt: Date.now() + 3600000 }
+            : { checkout: "https://checkout.stripe.com/c/pay/cs_test_fixture", expiresAt: Date.now() + 3600000 }));
+        }
+        return;
+      }
       let rel = decodeURIComponent(reqUrl.pathname).replace(/^\/+/, "");
       let filePath = resolve(PUBLIC_DIR, rel);
       if (!filePath.startsWith(PUBLIC_DIR)) {
@@ -263,14 +279,18 @@ async function main() {
         await fulfill(200, { default_branch: "main" });
         return;
       }
-      if (url.startsWith("https://api.github.com/repos/example/checkout-app/git/trees/")) {
-        await fulfill(200, { truncated: false, tree: EXAMPLE_TREE });
+      if (url === "https://api.github.com/repos/example/checkout-app/commits/HEAD") {
+        await fulfill(200, { sha: "a".repeat(40) });
         return;
       }
-      if (url.startsWith("https://raw.githubusercontent.com/example/checkout-app/main/")) {
+      if (url.startsWith("https://api.github.com/repos/example/checkout-app/git/trees/")) {
+        await fulfill(200, { truncated: false, sha: "b".repeat(40), tree: EXAMPLE_TREE });
+        return;
+      }
+      if (url.startsWith(`https://raw.githubusercontent.com/example/checkout-app/${"a".repeat(40)}/`)) {
         if (rawFetchDelayMs > 0) await delay(rawFetchDelayMs);
         const rel = decodeURIComponent(
-          url.replace("https://raw.githubusercontent.com/example/checkout-app/main/", "")
+          url.replace(`https://raw.githubusercontent.com/example/checkout-app/${"a".repeat(40)}/`, "")
         );
         if (Object.hasOwn(EXAMPLE_FILES, rel)) {
           await fulfill(200, EXAMPLE_FILES[rel], false);
@@ -334,6 +354,8 @@ async function main() {
       { route: "/report/", expectedNav: "/report/" },
       { route: "/sample-report/", expectedNav: "/report/" },
       { route: "/methodology/", expectedNav: "/methodology/" },
+      { route: "/guides/production-readiness/", expectedNav: "/methodology/" },
+      { route: "/guides/codebase-handover/", expectedNav: "/methodology/" },
       { route: "/ci/", expectedNav: "/ci/" },
       { route: "/terms/", expectedNav: "/report/" },
       { route: "/thanks/", expectedNav: "/report/" },
@@ -398,6 +420,8 @@ async function main() {
     // 2. Interactive scanner journey at Desktop 1440x900
     await setViewport(1440, 900, false);
     await navigate("/");
+
+    await waitFor(`document.getElementById('assessment-activity-count').textContent === '5'`);
 
     // 2a. Empty submit -> error state
     await evalJs(`document.getElementById('scan-btn').click()`);
@@ -476,6 +500,18 @@ async function main() {
     assert.match(scanOutput.ctaHref, /buy\.stripe\.com|\/report\/#purchase/);
     assert.match(scanOutput.ctaTitle, /example\/checkout-app/);
 
+    await waitFor(`!document.getElementById('share-promotion').hidden`);
+    const destinations = await evalJs(`['x', 'linkedin', 'bluesky'].map(
+      (name) => new URL(document.getElementById('score-' + name).href).hostname
+    )`);
+    assert.deepEqual(destinations, ["twitter.com", "www.linkedin.com", "bsky.app"]);
+    await evalJs(`document.getElementById('prepare-share-promotion').click()`);
+    await waitFor(`!document.getElementById('verify-share-form').hidden`);
+    await evalJs(`document.getElementById('share-post-url').value = 'https://bsky.app/profile/example.test/post/abc';
+      document.getElementById('verify-share-form').requestSubmit();`);
+    await waitFor(`!document.getElementById('share-promotion-checkout').hidden`);
+    assert.match(await evalJs(`document.getElementById('share-promotion-checkout').href`), /^https:\/\/checkout\.stripe\.com\//);
+
     // Copy summary button & prompt button interactions
     await evalJs(`document.getElementById('copy-summary-btn').click()`);
     await waitFor(`document.getElementById('copy-status').textContent.length > 0`, 3000);
@@ -490,6 +526,10 @@ async function main() {
     const mobileOverflow = await evalJs(`document.documentElement.scrollWidth - window.innerWidth`);
     assert.ok(mobileOverflow <= 1, `Scan results mobile horizontal overflow: ${mobileOverflow}`);
     await saveShot("scan-results-mobile.png");
+
+    await navigate("/?repo=example/checkout-app");
+    await waitFor(`!document.getElementById('share-promotion-checkout').hidden`, 8000);
+    assert.equal(await evalJs(`document.getElementById('verify-share-form').hidden`), true);
 
     // 2f. Local ZIP private scan & multi-repo bypass check in browser
     await setViewport(1440, 900, false);
