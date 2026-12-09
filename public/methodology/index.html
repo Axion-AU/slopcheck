@@ -122,6 +122,22 @@
       Four BenchmarkPython categories (<code>ldapi</code>, <code>trustbound</code>, <code>xpathi</code>, <code>xxe</code>) remain outside SlopCheck's current detector scope and are reported as unsupported.
     </p>
 
+    <h2>Reproducible offline fixture run (9 December 2026)</h2>
+    <p>We reran the offline smoke suite against SlopCheck revision <code>9f1c71457a3817e9d2c4937a388d739e30de36eb</code>. It evaluates the local, MIT-licensed fixtures without fetching external repositories. These results describe this fixture suite; they are not estimates of detection rates in customer code.</p>
+    <div class="table-wrap">
+      <table class="compare-table">
+        <thead><tr><th>Suite and split</th><th>Cases</th><th>Detected labelled positives</th><th>Flagged negative controls</th></tr></thead>
+        <tbody>
+          <tr><th>JS/TS security, calibration</th><td>26 (14 positive, 12 negative)</td><td>14/14</td><td>0/12</td></tr>
+          <tr><th>JS/TS security, held-out</th><td>18 (10 positive, 8 negative)</td><td>10/10</td><td>0/8</td></tr>
+          <tr><th>Four-area quality, calibration</th><td>8 (4 positive, 4 negative)</td><td>4/4</td><td>0/4</td></tr>
+          <tr><th>Four-area quality, held-out</th><td>8 (4 positive, 4 negative)</td><td>4/4</td><td>0/4</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The JS/TS fixtures cover nine CWE classes. The quality fixtures cover architecture and maintainability, interface design, copywriting, and product simplicity. The positive and negative labels describe intentionally constructed examples; they are not independent labels from production systems. Perfect results on these small, curated suites do not establish general accuracy, security assurance, or production readiness.</p>
+    <p>Reproduce the offline run from the repository root with <code>node scripts/eval-benchmark.mjs --mode=smoke</code>. It writes the detailed output to <a href="/benchmarks/results.json"><code>/benchmarks/results.json</code></a>. The fixture files are maintained in this repository; this report grants no separate reuse licence. Ask Axion before republishing them. Full mode fetches pinned external repositories and is reported separately; it was not part of this offline run.</p>
+
     <h2>Free browser vs Paid full-tree benchmark comparison</h2>
     <p>Evaluated identically across pinned public repositories (without external advisory binaries in offline mode):</p>
     <div class="table-wrap">
