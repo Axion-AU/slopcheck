@@ -728,7 +728,7 @@ footer.site {
   nav a { padding: 0.35rem 0; }
   .scanbar { flex-wrap: wrap; padding: 0.45rem; }
   .prefix { display: none; }
-  #repo-input { flex-basis: 100%; padding: 0.65rem 0.55rem; min-height: 44px; }
+  #repo-input, #url-input { flex-basis: 100%; padding: 0.65rem 0.55rem; min-height: 44px; }
   #scan-btn { width: 100%; min-height: 44px; }
   .finding .row { grid-template-columns: 1fr; }
   .finding dt { padding-top: 0.35rem; }
@@ -1071,3 +1071,37 @@ footer.site {
 .purchase-card .fine {
   margin-top: 0.75rem;
 }
+
+#url-input {
+  flex: 1; min-width: 0; background: transparent; border: 0;
+  color: var(--ink); font-family: var(--mono); font-size: 0.95rem;
+  padding: 0.55rem 0.45rem; outline: none; border-radius: 6px;
+}
+#url-input::placeholder { color: var(--muted); opacity: 1; }
+
+.progress-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 0.5rem; margin-bottom: 0.45rem;
+}
+.progress-head .progress-label { margin: 0; }
+
+.export-guide, .inventory-details {
+  margin-top: 0.85rem;
+  max-width: 44rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 0.65rem 0.95rem;
+  font-size: 0.875rem;
+}
+.inventory-details { max-width: none; margin-bottom: 1rem; }
+.export-guide summary, .inventory-details summary {
+  cursor: pointer; font-weight: 600; color: var(--ink);
+}
+.export-guide ul, .inventory-list {
+  margin: 0.6rem 0 0; padding-left: 1.15rem; display: grid; gap: 0.35rem; color: var(--body);
+}
+.inventory-body { margin-top: 0.65rem; display: grid; gap: 0.55rem; color: var(--body); }
+.inventory-body p { margin: 0; }
+.surface-limitation-box { max-width: none; margin: 0 0 1rem; }
+.surface-limitation-box strong { color: var(--ink); }

@@ -15,6 +15,7 @@ import {
   copyString,
   renderFindingsList,
   renderResultView,
+  renderUrlSurfaceView,
 } from './render-result.js';
 
 const HISTORY_KEY = 'slopcheck_local_history_v1';
@@ -22,11 +23,14 @@ const HISTORY_PREF_KEY = 'slopcheck_save_history_v1';
 
 const form = document.getElementById('scan-form');
 const input = document.getElementById('repo-input');
+const urlInput = document.getElementById('url-input');
 const zipFileInput = document.getElementById('zip-input');
 const zipDropZone = document.getElementById('zip-dropzone');
+const zipExportGuide = document.getElementById('zip-export-guide');
 const sourceModeBtns = document.querySelectorAll('[data-source-mode]');
 const githubPanel = document.getElementById('source-panel-github');
 const zipPanel = document.getElementById('source-panel-zip');
+const urlPanel = document.getElementById('source-panel-url');
 const button = document.getElementById('scan-btn');
 const zipPickerModal = document.getElementById('multi-repo-picker');
 const zipPickerList = document.getElementById('multi-repo-options');
@@ -34,6 +38,7 @@ const zipPickerList = document.getElementById('multi-repo-options');
 const progress = document.getElementById('progress');
 const progressLabel = document.getElementById('progress-label');
 const progressFill = document.getElementById('progress-fill');
+const cancelScanBtn = document.getElementById('cancel-scan-btn');
 const errorBox = document.getElementById('error');
 const result = document.getElementById('result');
 const resultHeading = document.getElementById('result-heading');
@@ -46,8 +51,12 @@ const dom = {
   gradeValue: document.getElementById('grade-value'),
   summary: document.getElementById('summary'),
   coverage: document.getElementById('coverage'),
+  surfaceLimitations: document.getElementById('surface-limitations'),
+  inventoryDetails: document.getElementById('inventory-details'),
+  inventoryBody: document.getElementById('inventory-body'),
   areasGrid: document.getElementById('areas-grid'),
   workingWellWrap: document.getElementById('working-well'),
+  areaFilters: document.querySelector('.area-filters'),
   findingsWrap: document.getElementById('findings'),
   findingsTitle: document.getElementById('findings-title'),
   resultCtaTitle: document.getElementById('result-cta-title'),
@@ -58,6 +67,7 @@ const filterBtns = document.querySelectorAll('[data-area-filter]');
 const share = document.getElementById('share');
 const sharePublicRow = document.getElementById('share-public-row');
 const sharePrivateNote = document.getElementById('share-private-note');
+const scoreSharing = document.getElementById('score-sharing');
 const shareLink = document.getElementById('share-link');
 const copyBtn = document.getElementById('copy-btn');
 const copySummaryBtn = document.getElementById('copy-summary-btn');
@@ -74,6 +84,7 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let sourceMode = 'github';
 let scanning = false;
 let scanToken = 0;
+let activeAbortController = null;
 let lastRenderState = null;
 let lastSummaryText = '';
 let pendingZipFile = null;
@@ -95,6 +106,7 @@ function clearError() {
   errorBox.hidden = true;
   errorBox.replaceChildren();
   input?.removeAttribute('aria-invalid');
+  urlInput?.removeAttribute('aria-invalid');
 }
 
 function showError(title, detail) {
@@ -105,13 +117,22 @@ function showError(title, detail) {
   if (detail) errorBox.append(el('p', null, detail));
   errorBox.hidden = false;
   if (sourceMode === 'github') input?.setAttribute('aria-invalid', 'true');
+  if (sourceMode === 'url') urlInput?.setAttribute('aria-invalid', 'true');
 }
 
 function setBusy(isBusy) {
   scanning = isBusy;
   if (button) {
     button.disabled = isBusy;
-    button.textContent = isBusy ? 'Assessing...' : sourceMode === 'zip' ? 'Assess ZIP archive' : 'Assess repository';
+    if (isBusy) {
+      button.textContent = 'Assessing...';
+    } else if (sourceMode === 'zip') {
+      button.textContent = 'Assess ZIP archive';
+    } else if (sourceMode === 'url') {
+      button.textContent = 'Assess published URL';
+    } else {
+      button.textContent = 'Assess repository';
+    }
   }
   form?.setAttribute('aria-busy', isBusy ? 'true' : 'false');
 }
@@ -128,7 +149,7 @@ function shareUrlFor(owner, repo) {
 }
 
 function updateSourceMode(mode) {
-  sourceMode = mode === 'zip' ? 'zip' : 'github';
+  sourceMode = mode === 'zip' || mode === 'url' ? mode : 'github';
   for (const btn of sourceModeBtns) {
     const active = btn.dataset.sourceMode === sourceMode;
     btn.classList.toggle('active', active);
@@ -136,6 +157,8 @@ function updateSourceMode(mode) {
   }
   if (githubPanel) githubPanel.hidden = sourceMode !== 'github';
   if (zipPanel) zipPanel.hidden = sourceMode !== 'zip';
+  if (urlPanel) urlPanel.hidden = sourceMode !== 'url';
+  if (zipExportGuide) zipExportGuide.hidden = sourceMode !== 'zip';
   if (zipPickerModal) zipPickerModal.hidden = true;
   clearError();
   setBusy(false);
@@ -143,6 +166,17 @@ function updateSourceMode(mode) {
 
 for (const btn of sourceModeBtns) {
   btn.addEventListener('click', () => updateSourceMode(btn.dataset.sourceMode));
+}
+
+if (cancelScanBtn) {
+  cancelScanBtn.addEventListener('click', () => {
+    if (!scanning) return;
+    scanToken += 1;
+    activeAbortController?.abort();
+    activeAbortController = null;
+    setBusy(false);
+    showError('Scan cancelled', 'You cancelled the assessment before it finished.');
+  });
 }
 
 function refreshHistoryUi() {
@@ -177,6 +211,7 @@ function refreshHistoryUi() {
 }
 
 function saveHistoryEntry(rendered) {
+  if (rendered.mode === 'url-surface') return;
   try {
     if (window.localStorage?.getItem(HISTORY_PREF_KEY) !== '1') return;
     const prev = JSON.parse(window.localStorage.getItem(HISTORY_KEY) || '[]');
@@ -240,6 +275,7 @@ function showRenderedOutcome(resultBundle, parsed, meta) {
   if (copyStatus) copyStatus.textContent = '';
 
   lastSummaryText = buildSummaryText({
+    mode: 'source',
     repoFull: rendered.repoFull,
     verdictLabel: rendered.verdictLabel,
     areas: rendered.areas,
@@ -249,11 +285,11 @@ function showRenderedOutcome(resultBundle, parsed, meta) {
   });
 
   // Funnel instrumentation reads these from the DOM; no repository names or
-  // source content enter the analytics payload. The v4.1 UI reports verdicts,
-  // so the legacy risk index is only exposed when the engine supplies one.
+  // source content enter the analytics payload.
   if (result) {
     const legacyScore = resultBundle?.legacy?.score;
     result.setAttribute('data-repo-public', String(!rendered.privateSource));
+    result.setAttribute('data-source-mode', rendered.privateSource ? 'zip' : 'github');
     result.setAttribute('data-grade', rendered.verdictLabel || '');
     result.setAttribute('data-findings', String(rendered.findings.length));
     if (Number.isFinite(legacyScore)) result.setAttribute('data-score', String(Math.round(legacyScore)));
@@ -278,14 +314,59 @@ function showRenderedOutcome(resultBundle, parsed, meta) {
   result?.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
 }
 
+function showUrlSurfaceOutcome(urlResult) {
+  const rendered = renderUrlSurfaceView(dom, urlResult, {
+    onSwitchMode: (mode) => {
+      updateSourceMode(mode);
+      window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+    },
+  });
+  lastRenderState = rendered;
+
+  if (share) share.hidden = false;
+  if (sharePublicRow) sharePublicRow.hidden = true;
+  if (sharePrivateNote) sharePrivateNote.hidden = true;
+  if (scoreSharing) scoreSharing.hidden = true;
+  if (copyRepoUrlBtn) copyRepoUrlBtn.hidden = true;
+  if (copyStatus) copyStatus.textContent = '';
+
+  lastSummaryText = buildSummaryText({
+    mode: 'url-surface',
+    repoFull: rendered.repoFull,
+    verdictLabel: rendered.verdictLabel,
+    areas: rendered.areas,
+    findings: rendered.findings,
+    coverage: rendered.coverage,
+    shareUrl: null,
+  });
+
+  if (result) {
+    result.setAttribute('data-repo-public', 'true');
+    result.setAttribute('data-source-mode', 'url');
+    result.setAttribute('data-grade', rendered.verdictLabel || '');
+    result.setAttribute('data-findings', String(rendered.findings.length));
+    result.removeAttribute('data-score');
+  }
+
+  if (sponsorSlot) mountSponsorSlot(sponsorSlot);
+
+  clearProgress();
+  if (result) result.hidden = false;
+  resultHeading?.focus({ preventScroll: true });
+  result?.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
+}
+
 async function runGithubScan(rawInput) {
   if (scanning) return;
   clearError();
   if (zipPickerModal) zipPickerModal.hidden = true;
   if (result) result.hidden = true;
   setBusy(true);
-  document.dispatchEvent(new CustomEvent('slopcheck-scan-started', { detail: { repo_public: true } }));
+  document.dispatchEvent(new CustomEvent('slopcheck-scan-started', { detail: { repo_public: true, source_mode: 'github' } }));
   const token = ++scanToken;
+  activeAbortController?.abort();
+  const controller = new AbortController();
+  activeAbortController = controller;
 
   let parsed = null;
   try {
@@ -308,14 +389,14 @@ async function runGithubScan(rawInput) {
     const freeEntitlement = getEntitlement('slopcheck-free');
     setProgress('Contacting GitHub', 20);
     const [meta, revision] = await Promise.all([
-      getRepoMeta(parsed.owner, parsed.repo),
-      getRepoRevision(parsed.owner, parsed.repo),
+      getRepoMeta(parsed.owner, parsed.repo, { signal: controller.signal }),
+      getRepoRevision(parsed.owner, parsed.repo, { signal: controller.signal }),
     ]);
     if (token !== scanToken) return;
 
     const branch = revision?.sha || meta?.default_branch || 'HEAD';
     setProgress('Reading the repository tree', 42);
-    const tree = await getTree(parsed.owner, parsed.repo, branch);
+    const tree = await getTree(parsed.owner, parsed.repo, branch, { signal: controller.signal });
     if (token !== scanToken) return;
 
     const entries = Array.isArray(tree?.tree) ? tree.tree : [];
@@ -329,8 +410,16 @@ async function runGithubScan(rawInput) {
       throw new ScanError('Nothing recognised to assess', 'This repository contains no supported source or configuration files.');
     }
 
-    setProgress(`Fetching ${chosen.length} prioritised files`, 68);
-    const sampled = await sampleFiles(parsed.owner, parsed.repo, branch, chosen);
+    setProgress(`Fetching ${chosen.length} prioritised files`, 60);
+    const sampled = await sampleFiles(parsed.owner, parsed.repo, branch, chosen, {
+      signal: controller.signal,
+      onProgress(done, total) {
+        if (token === scanToken) {
+          const pct = 60 + Math.round((done / Math.max(1, total)) * 25);
+          setProgress(`Fetched ${done} of ${total} prioritised files`, pct);
+        }
+      },
+    });
     if (token !== scanToken) return;
 
     if (Object.keys(sampled.files).length === 0) {
@@ -348,6 +437,12 @@ async function runGithubScan(rawInput) {
       bytesRead: sampled.bytesRead,
       truncated: metaForAnalysis.truncated,
       privateSource: false,
+      failedReads: sampled.failedReads,
+      oversizedFiles: sampled.oversizedFiles,
+      binaryFiles: sampled.binaryFiles,
+      emptyFiles: sampled.emptyFiles,
+      budgetSkipped: sampled.budgetSkipped,
+      chosenCount: chosen.length,
     });
     if (token !== scanToken) return;
 
@@ -361,7 +456,10 @@ async function runGithubScan(rawInput) {
       showError('The scan could not finish', error?.message || 'Something failed while assessing this repository.');
     }
   } finally {
-    if (token === scanToken) setBusy(false);
+    if (token === scanToken) {
+      activeAbortController = null;
+      setBusy(false);
+    }
   }
 }
 
@@ -374,7 +472,7 @@ async function runZipScan(file, selectedRepoId = null) {
   if (zipPickerModal) zipPickerModal.hidden = true;
   if (result) result.hidden = true;
   setBusy(true);
-  document.dispatchEvent(new CustomEvent('slopcheck-scan-started', { detail: { repo_public: false } }));
+  document.dispatchEvent(new CustomEvent('slopcheck-scan-started', { detail: { repo_public: false, source_mode: 'zip' } }));
   const token = ++scanToken;
   pendingZipFile = file;
 
@@ -416,6 +514,9 @@ async function runZipScan(file, selectedRepoId = null) {
       bytesRead: target.bytesRead,
       truncated: target.truncated,
       privateSource: true,
+      exclusions: target.exclusions || {},
+      budgetSkipped: target.omissions || [],
+      chosenCount: Object.keys(target.files).length,
     });
     if (token !== scanToken) return;
 
@@ -428,12 +529,65 @@ async function runZipScan(file, selectedRepoId = null) {
   }
 }
 
+async function runUrlScan(rawInput) {
+  if (scanning) return;
+  clearError();
+  if (zipPickerModal) zipPickerModal.hidden = true;
+  if (result) result.hidden = true;
+
+  let candidate = String(rawInput || '').trim();
+  if (!candidate) {
+    showError('Enter a published website URL', 'Paste a public https:// URL to inspect observable headers, metadata, and links.');
+    urlInput?.focus();
+    return;
+  }
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(candidate)) {
+    candidate = `https://${candidate}`;
+  }
+
+  setBusy(true);
+  document.dispatchEvent(new CustomEvent('slopcheck-scan-started', { detail: { repo_public: true, source_mode: 'url' } }));
+  const token = ++scanToken;
+  activeAbortController?.abort();
+  const controller = new AbortController();
+  activeAbortController = controller;
+
+  try {
+    setProgress('Inspecting published headers, HTML metadata, and links', 45);
+    const res = await fetch('/api/url-assess', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: candidate }),
+      signal: controller.signal,
+    });
+    const body = await res.json().catch(() => null);
+    if (token !== scanToken) return;
+    if (!res.ok || !body?.ok) {
+      showError('Published URL could not be assessed', body?.error || `Request failed with HTTP ${res.status}.`);
+      return;
+    }
+    if (urlInput) urlInput.value = body.finalUrl || candidate;
+    showUrlSurfaceOutcome(body);
+  } catch (err) {
+    if (token !== scanToken) return;
+    if (err?.name === 'AbortError') return;
+    showError('Published URL could not be assessed', err?.message || 'The surface check request failed.');
+  } finally {
+    if (token === scanToken) {
+      activeAbortController = null;
+      setBusy(false);
+    }
+  }
+}
+
 if (form) {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     if (sourceMode === 'zip') {
       const f = zipFileInput?.files?.[0] || pendingZipFile;
       runZipScan(f).catch(() => setBusy(false));
+    } else if (sourceMode === 'url') {
+      runUrlScan(urlInput?.value).catch(() => setBusy(false));
     } else {
       runGithubScan(input?.value).catch(() => setBusy(false));
     }
@@ -508,6 +662,9 @@ copyRepoUrlBtn?.addEventListener('click', async () => {
 });
 
 input?.addEventListener('input', () => {
+  if (errorBox && !errorBox.hidden) clearError();
+});
+urlInput?.addEventListener('input', () => {
   if (errorBox && !errorBox.hidden) clearError();
 });
 

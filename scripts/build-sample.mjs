@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { runEngineAssessment } from "../src/engine/scanners/runner-orchestrator.js";
 import { buildReport, serialiseAssessment } from "../src/report/report.js";
 import { renderReportPdf } from "../src/report/render.js";
-import { esc, renderPage } from "../src/site/layout.js";
+import { esc, renderPage, SITE_URL } from "../src/site/layout.js";
 
 export async function generateSampleReportHtml() {
   const paths = ["src/pricing.ts", "src/search-results.ts", "src/search-history.ts", "src/public-filter.ts", "src/staff-filter.ts"];
@@ -38,6 +38,19 @@ export async function generateSampleReportHtml() {
     description: "Download a sample PDF, Markdown backlog and JSON evidence.",
     canonicalPath: "/sample-report/",
     activeNav: "/report/",
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      "headline": "Sample engineering assessment",
+      "url": `${SITE_URL}/sample-report/`,
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://axionventures.com.au/#organization",
+        "name": "Axion Ventures",
+        "url": "https://axionventures.com.au",
+      },
+      "inLanguage": "en-AU",
+    },
     mainHtml: `
       <section class="page-hero wrap">
         <h1>Sample engineering assessment</h1>

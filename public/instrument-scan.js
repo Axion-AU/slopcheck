@@ -25,7 +25,13 @@
     completed = false;
     reportSeen = false;
     var acquisition = F.utm().utm_campaign;
-    F.track('scan_started', { ...event.detail, referred: acquisition === 'slopcheck-share-assessment' });
+    var detail = event && event.detail && typeof event.detail === 'object' ? event.detail : {};
+    var safeMode = detail.source_mode === 'zip' || detail.source_mode === 'url' ? detail.source_mode : 'github';
+    F.track('scan_started', {
+      repo_public: Boolean(detail.repo_public),
+      source_mode: safeMode,
+      referred: acquisition === 'slopcheck-share-assessment'
+    });
   });
 
   function readResult(element) {
@@ -56,7 +62,14 @@
 
       if (!completed) {
         completed = true;
-        var props = { scan_ok: true, repo_public: target.getAttribute("data-repo-public") === "true", referred: F.utm().utm_campaign === "slopcheck-share-assessment" };
+        var modeAttr = target.getAttribute('data-source-mode');
+        var sourceMode = modeAttr === 'zip' || modeAttr === 'url' ? modeAttr : 'github';
+        var props = {
+          scan_ok: true,
+          repo_public: target.getAttribute("data-repo-public") === "true",
+          source_mode: sourceMode,
+          referred: F.utm().utm_campaign === "slopcheck-share-assessment"
+        };
         var key;
         for (key in result) {
           if (result[key] !== undefined) props[key] = result[key];

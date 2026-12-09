@@ -60,6 +60,12 @@ export function renderMethodologyPage() {
       "@type": "TechArticle",
       "headline": "SlopCheck methodology, OWASP calibration, and scope boundaries",
       "url": `${SITE_URL}/methodology/`,
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://axionventures.com.au/#organization",
+        "name": "Axion Ventures",
+        "url": "https://axionventures.com.au",
+      },
       "inLanguage": "en-AU",
     },
     mainHtml,

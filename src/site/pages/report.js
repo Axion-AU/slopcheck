@@ -1,4 +1,4 @@
-import { renderPage, STRIPE_URL, CHECKOUT_ENABLED } from "../layout.js";
+import { renderPage, SITE_URL, STRIPE_URL, CHECKOUT_ENABLED } from "../layout.js";
 
 export function renderReportPage() {
   const checkout = CHECKOUT_ENABLED
@@ -12,6 +12,28 @@ export function renderReportPage() {
       "Assess one repository or a connected multi-repository software system and receive a consolidated PDF report with a prioritised remediation backlog.",
     canonicalPath: "/report/",
     activeNav: "/report/",
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "SlopCheck",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Web",
+      "url": `${SITE_URL}/report/`,
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://axionventures.com.au/#organization",
+        "name": "Axion Ventures",
+        "url": "https://axionventures.com.au",
+      },
+      "offers": {
+        "@type": "Offer",
+        "name": "SlopCheck",
+        "price": "79",
+        "priceCurrency": "AUD",
+        "availability": CHECKOUT_ENABLED ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+        "url": new URL(STRIPE_URL, SITE_URL).toString(),
+      },
+    },
     mainHtml: `
       <section class="page-hero wrap">
         <h1>One comprehensive assessment for your whole software system</h1>

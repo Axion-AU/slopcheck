@@ -144,17 +144,28 @@ export function buildRepoTreeFromEntries({ name, paths, entries, limits }) {
   const files = {};
   let bytesRead = 0;
   let truncated = false;
+  const skippedByBudget = [];
   for (const p of orderedPaths) {
     const item = entryMap.get(p);
     if (!item) continue;
     if (Object.keys(files).length >= maxFiles || bytesRead + item.size > maxBytes) {
       truncated = true;
+      if (skippedByBudget.length < 25) skippedByBudget.push(p);
       continue;
     }
     files[p] = item.text;
     bytesRead += item.size;
   }
-  if (Object.keys(files).length < entryMap.size) truncated = true;
+  const budgetSkippedCount = Math.max(0, entryMap.size - Object.keys(files).length);
+  if (budgetSkippedCount > 0) {
+    truncated = true;
+    for (const p of rest) {
+      if (skippedByBudget.length >= 25) break;
+      if (!Object.hasOwn(files, p) && !skippedByBudget.includes(p)) {
+        skippedByBudget.push(p);
+      }
+    }
+  }
 
   return {
     name,
@@ -162,6 +173,9 @@ export function buildRepoTreeFromEntries({ name, paths, entries, limits }) {
     files,
     bytesRead,
     truncated,
+    eligibleTextFiles: entryMap.size,
+    budgetSkippedCount,
+    skippedByBudget,
   };
 }
 
@@ -254,7 +268,13 @@ export async function ingestProjectSources({
         files: tree.files,
         bytesRead: tree.bytesRead,
         truncated: tree.truncated,
-        omissions: [],
+        omissions: tree.skippedByBudget || [],
+        exclusions: {
+          ...(parsedZip.exclusions || {}),
+          budgetLimit: tree.budgetSkippedCount || 0,
+        },
+        excludedSample: parsedZip.excludedSample || [],
+        eligibleTextFiles: tree.eligibleTextFiles,
       });
     }
   }

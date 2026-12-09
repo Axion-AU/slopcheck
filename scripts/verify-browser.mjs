@@ -65,6 +65,43 @@ async function startStaticServer() {
   const server = http.createServer(async (req, res) => {
     try {
       const reqUrl = new URL(req.url, "http://127.0.0.1");
+      if (reqUrl.pathname === "/api/url-assess" && req.method === "POST") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({
+          ok: true,
+          mode: "url-surface",
+          assessmentLabel: "Published-App Surface Check (Observable Only)",
+          requestedUrl: "https://axionventures.com.au/",
+          finalUrl: "https://axionventures.com.au/",
+          status: 200,
+          bytesRead: 4096,
+          durationMs: 120,
+          verdict: { label: "Surface gaps found", tone: "medium", summary: "Fixture surface check." },
+          checksSummary: {
+            transport: { https: true, status: 200, redirectCount: 0 },
+            headers: { presentCount: 4 },
+            metadata: { inspected: true, lang: "en", hasTitle: true, hasDescription: true, hasViewport: true, h1Count: 1, imgsMissingAlt: 0 },
+            discovery: { robots: { ok: true }, sitemap: { ok: true } },
+            links: { checkedCount: 2, brokenCount: 0, items: [] },
+          },
+          findings: [
+            {
+              id: "missing-csp",
+              severity: "medium",
+              area: "security",
+              areaLabel: "Transport and headers",
+              title: "Missing Content-Security-Policy header",
+              why: "Fixture reason.",
+              issue: "Checked response headers.",
+              action: "Add CSP header.",
+              evidence: ["https://axionventures.com.au/"],
+              agentPrompt: "Add CSP header.",
+            },
+          ],
+          limitations: ["Published-App Surface Check (Observable Only): passive checks only."],
+        }));
+        return;
+      }
       if (reqUrl.pathname === "/api/assessment-activity" || reqUrl.pathname === "/api/share-promotion") {
         res.writeHead(200, { "Content-Type": "application/json" });
         if (reqUrl.pathname.endsWith("activity")) {
@@ -596,6 +633,26 @@ async function main() {
     assert.equal(zipTestResult.resultVisible, true);
     assert.equal(zipTestResult.privateNoteVisible, true, "private ZIP disables public share URL");
     assert.equal(zipTestResult.publicShareHidden, true);
+
+    // 2f-bis. Published App URL surface check tab
+    await navigate("/");
+    const urlTabResult = await evalJs(`(async () => {
+      document.querySelector('[data-source-mode="url"]').click();
+      const input = document.getElementById('url-input');
+      input.value = 'https://axionventures.com.au';
+      document.getElementById('scan-btn').click();
+      await new Promise(r => setTimeout(r, 350));
+      return {
+        resultVisible: !document.getElementById('result').hidden,
+        limitationsVisible: !document.getElementById('surface-limitations').hidden,
+        modeAttr: document.getElementById('result').getAttribute('data-source-mode'),
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    })()`);
+    assert.equal(urlTabResult.resultVisible, true);
+    assert.equal(urlTabResult.limitationsVisible, true);
+    assert.equal(urlTabResult.modeAttr, "url");
+    assert.ok(urlTabResult.overflow <= 1);
 
     // 2g. Real navigation click transition to /report/ & test multi-repo pre-check
     await evalJs(`document.querySelector('header nav a[href="/report/"]').click()`);
