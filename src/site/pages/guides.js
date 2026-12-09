@@ -2,6 +2,19 @@ import { esc, renderPage, SITE_URL } from "../layout.js";
 
 export const assessmentGuides = [
   {
+    slug: "lovable-code-assessment",
+    title: "How to assess a Lovable app’s code before launch",
+    description: "Export a Lovable project to GitHub or a ZIP, then inspect the source and verify the running app before launch.",
+    answer: "Lovable projects can sync to GitHub. Review the connected repository or a downloaded codebase to identify source-level issues, then test the deployed app’s real user flows separately. SlopCheck can assess a public GitHub repository or a local ZIP in your browser.",
+    checks: [
+      ["Connect GitHub or download the code", "In Lovable, open More → Developer → Git → GitHub and connect the project to a repository, or use Download codebase in the Git settings. Connecting GitHub creates a new private repository by default and syncs changes between Lovable and the active branch. Check that the displayed sync status matches before assessing the code."],
+      ["Choose the source that matches your privacy needs", "For a public repository, enter its GitHub URL in SlopCheck. For private code, download the codebase and select its ZIP in the local scanner. The browser ZIP assessment keeps the source on your device. SlopCheck Free assesses one repository at a time, including a monorepo as one repository."],
+      ["Review the evidence and test the live app", "Read the files linked to each finding and check whether the pattern affects your application. Then test authentication, permissions, data changes, payments and recovery in a safe staging environment. A source scan cannot confirm what the running application does."],
+    ],
+    evidence: "SlopCheck assesses source structure across engineering quality, interface design, copywriting and product simplicity. The free scan covers up to 250 prioritised GitHub files or 500 local ZIP files. It does not run the application, test authentication or authorization, or provide a security audit.",
+    next: { href: "/guides/production-readiness/", title: "Check production readiness before launch" },
+  },
+  {
     slug: "production-readiness",
     title: "Production readiness checklist for an AI-built app",
     description: "Check how an AI-built app handles a release, a critical user journey and a failed deployment. Use SlopCheck to collect source evidence before runtime verification.",
