@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 import { parseRepo, pickFiles, analyse } from "../public/analysis.js";
+import { CHECKOUT_ENABLED, STRIPE_URL } from "../src/site/layout.js";
 import { createApp } from "../src/worker.js";
 import { checkoutEvent, makeEnv, makeFetch, stripeHeader, webhookRequest } from "./helpers.js";
 
@@ -23,9 +24,14 @@ test("E2E site assets, SEO internal links, JSON-LD offers, and browser import pa
   assert.match(appJs, /from\s+['"]\.\/assessment-engine\.js['"]/);
   assert.match(indexHtml, /from\s+['"]?\/app\.js['"]?|src="\/app\.js"/);
   assert.match(indexHtml, /rel="canonical"/);
-  assert.match(indexHtml, /href="\/report\/#purchase"/);
-  assert.doesNotMatch(indexHtml, /https:\/\/buy\.stripe\.com/);
-  assert.match(reportHtml, /Checkout is paused while we verify delivery/);
+  assert.ok(indexHtml.includes(`href="${STRIPE_URL}"`));
+  if (CHECKOUT_ENABLED) {
+    assert.ok(reportHtml.includes(`href="${STRIPE_URL}"`));
+    assert.doesNotMatch(reportHtml, /Checkout is paused/);
+  } else {
+    assert.doesNotMatch(indexHtml, /https:\/\/buy\.stripe\.com/);
+    assert.match(reportHtml, /Checkout is paused while we verify delivery/);
+  }
   assert.match(indexHtml, /"@type":\s*"Offer"/);
   assert.match(indexHtml, /"price":\s*"79"/);
   assert.doesNotMatch(indexHtml, /Autonomous Agent Fix PR/i);
