@@ -70,7 +70,7 @@ export function renderMethodologyPage() {
     </p>
 
     <h2>Reproducible offline fixture run (9 December 2026)</h2>
-    <p>We reran the offline smoke suite against SlopCheck revision <code>9f1c71457a3817e9d2c4937a388d739e30de36eb</code>. It evaluates the local, MIT-licensed fixtures without fetching external repositories. These results describe this fixture suite; they are not estimates of detection rates in customer code.</p>
+    <p>We reran the offline smoke suite against SlopCheck revision <code>9f1c71457a3817e9d2c4937a388d739e30de36eb</code>. It evaluates the repository-maintained fixtures without fetching external repositories. These results describe this fixture suite; they are not estimates of detection rates in customer code.</p>
     <div class="table-wrap">
       <table class="compare-table">
         <thead><tr><th>Suite and split</th><th>Cases</th><th>Detected labelled positives</th><th>Flagged negative controls</th></tr></thead>
