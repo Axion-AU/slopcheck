@@ -45,6 +45,7 @@ export async function enqueueJob({ store, order, now = () => new Date(), maxAtte
     updatedAt: ts,
     lastError: null,
   };
+  if (order.revision) await store.createJson(revisionKey(job.id), { revision: order.revision });
   await store.createJson(jobKey(job.id), job);
   return getJob(store, order.id);
 }

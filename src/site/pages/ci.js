@@ -2,7 +2,7 @@ import { ACTION_REPO_URL, renderPage, SITE_URL } from "../layout.js";
 
 export function renderCiPage() {
   const mainHtml = `  <section class="page-hero wrap narrow">
-    <h1>Run Slopcheck on every pull request</h1>
+    <h1>Run SlopCheck on every pull request</h1>
     <p class="lede">
       The free GitHub Action runs the 11 structural checks on pull requests, posts one continuously updated summary comment, and optionally fails CI above a chosen risk score.
     </p>
@@ -42,18 +42,18 @@ jobs:
   <section class="block wrap narrow prose">
     <h2>Recommended workflow options</h2>
     <ul>
-      <li><strong>Risk-index threshold gating:</strong> The <code>threshold</code> parameter gates on the 0 to 100 structural risk index (where 0 is lowest risk and higher numbers indicate greater risk). Setting <code>threshold: 70</code> initially catches severe regressions without blocking legacy codebases; lower it as you clear Wave 1 and Wave 2 tickets.</li>
-      <li><strong>Pair with test and type gates:</strong> Slopcheck checks structural risk, not compiler errors or unit tests. Keep <code>tsc --noEmit</code> and your test suite as required branch protections alongside it.</li>
+      <li><strong>Risk-index threshold gating:</strong> The <code>threshold</code> parameter gates on the 0 to 100 structural risk index (where 0 is lowest risk and higher numbers indicate greater risk). Setting <code>threshold: 70</code> initially catches severe regressions without blocking legacy codebases; lower it as you work through your highest-priority findings.</li>
+      <li><strong>Pair with test and type gates:</strong> SlopCheck checks structural risk, not compiler errors or unit tests. Keep <code>tsc --noEmit</code> and your test suite as required branch protections alongside it.</li>
     </ul>
   </section>`;
 
   return renderPage({
-    title: "GitHub Action: run Slopcheck on pull requests | Slopcheck",
+    title: "GitHub Action: run SlopCheck on pull requests | SlopCheck",
     description:
       "Install Axion-AU/slopcheck-action to check pull requests for missing tests, silenced TypeScript checks, committed secrets, and build output.",
     canonicalPath: "/ci/",
     activeNav: "/ci/",
-    ogTitle: "Slopcheck GitHub Action for pull requests",
+    ogTitle: "SlopCheck GitHub Action for pull requests",
     jsonLd: {
       "@context": "https://schema.org",
       "@type": "TechArticle",

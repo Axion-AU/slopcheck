@@ -6,7 +6,8 @@ import {
   pickFiles,
   runBrowserAssessment,
 } from './assessment-engine.js';
-import { ScanError, getRepoMeta, getTree, sampleFiles } from './github.js';
+import { ScanError, getRepoMeta, getRepoRevision, getTree, sampleFiles } from './github.js';
+import { updateScoreSharing } from './score-sharing.js';
 import { mountSponsorSlot } from './ads.js';
 import {
   el,
@@ -252,6 +253,7 @@ function showRenderedOutcome(resultBundle, parsed, meta) {
   // so the legacy risk index is only exposed when the engine supplies one.
   if (result) {
     const legacyScore = resultBundle?.legacy?.score;
+    result.setAttribute('data-repo-public', String(!rendered.privateSource));
     result.setAttribute('data-grade', rendered.verdictLabel || '');
     result.setAttribute('data-findings', String(rendered.findings.length));
     if (Number.isFinite(legacyScore)) result.setAttribute('data-score', String(Math.round(legacyScore)));
@@ -266,6 +268,7 @@ function showRenderedOutcome(resultBundle, parsed, meta) {
     }
   }
 
+  updateScoreSharing(rendered, meta?.treeSha);
   saveHistoryEntry(rendered);
   if (sponsorSlot) mountSponsorSlot(sponsorSlot);
 
@@ -281,6 +284,7 @@ async function runGithubScan(rawInput) {
   if (zipPickerModal) zipPickerModal.hidden = true;
   if (result) result.hidden = true;
   setBusy(true);
+  document.dispatchEvent(new CustomEvent('slopcheck-scan-started', { detail: { repo_public: true } }));
   const token = ++scanToken;
 
   let parsed = null;
@@ -303,10 +307,13 @@ async function runGithubScan(rawInput) {
   try {
     const freeEntitlement = getEntitlement('slopcheck-free');
     setProgress('Contacting GitHub', 20);
-    const meta = await getRepoMeta(parsed.owner, parsed.repo);
+    const [meta, revision] = await Promise.all([
+      getRepoMeta(parsed.owner, parsed.repo),
+      getRepoRevision(parsed.owner, parsed.repo),
+    ]);
     if (token !== scanToken) return;
 
-    const branch = meta?.default_branch || 'HEAD';
+    const branch = revision?.sha || meta?.default_branch || 'HEAD';
     setProgress('Reading the repository tree', 42);
     const tree = await getTree(parsed.owner, parsed.repo, branch);
     if (token !== scanToken) return;
@@ -331,7 +338,7 @@ async function runGithubScan(rawInput) {
     }
 
     setProgress('Running four-area v4.1 assessment', 90);
-    const metaForAnalysis = { ...(meta || {}), truncated: Boolean(tree?.truncated) || Boolean(sampled.truncated) };
+    const metaForAnalysis = { ...(meta || {}), treeSha: tree?.sha, truncated: Boolean(tree?.truncated) || Boolean(sampled.truncated) };
     const assessed = await runBrowserAssessment({
       repoName: `${parsed.owner}/${parsed.repo}`,
       branch,
@@ -367,6 +374,7 @@ async function runZipScan(file, selectedRepoId = null) {
   if (zipPickerModal) zipPickerModal.hidden = true;
   if (result) result.hidden = true;
   setBusy(true);
+  document.dispatchEvent(new CustomEvent('slopcheck-scan-started', { detail: { repo_public: false } }));
   const token = ++scanToken;
   pendingZipFile = file;
 
