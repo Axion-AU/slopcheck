@@ -1,0 +1,113 @@
+{
+  "schemaVersion": "1.0.0",
+  "description": "8 held-out positive/negative fixtures across SlopCheck's four non-security quality pillars.",
+  "fixtures": [
+    {
+      "id": "ho-arch-slop",
+      "pillar": "architecture-maintainability",
+      "dimension": "architecture_complexity",
+      "positive": true,
+      "path": "benchmarks/quality-held-out/ho-arch-slop",
+      "files": [
+        "package.json",
+        "tsconfig.json",
+        "src/billing.ts",
+        "src/ledger.ts",
+        "src/index.ts"
+      ]
+    },
+    {
+      "id": "ho-arch-clean",
+      "pillar": "architecture-maintainability",
+      "dimension": "architecture_complexity",
+      "positive": false,
+      "path": "benchmarks/quality-held-out/ho-arch-clean",
+      "files": [
+        "package.json",
+        "package-lock.json",
+        "tsconfig.json",
+        "src/tax.ts",
+        "src/index.ts",
+        "test/tax.test.js"
+      ]
+    },
+    {
+      "id": "ho-ui-slop",
+      "pillar": "interface-design",
+      "dimension": "interface_design",
+      "positive": true,
+      "path": "benchmarks/quality-held-out/ho-ui-slop",
+      "files": [
+        "package.json",
+        "src/styles.css",
+        "src/pages/index.html"
+      ]
+    },
+    {
+      "id": "ho-ui-clean",
+      "pillar": "interface-design",
+      "dimension": "interface_design",
+      "positive": false,
+      "path": "benchmarks/quality-held-out/ho-ui-clean",
+      "files": [
+        "package.json",
+        "src/styles.css",
+        "src/pages/index.html"
+      ]
+    },
+    {
+      "id": "ho-copy-slop",
+      "pillar": "copywriting",
+      "dimension": "copywriting",
+      "positive": true,
+      "path": "benchmarks/quality-held-out/ho-copy-slop",
+      "files": [
+        "package.json",
+        "src/pages/index.html"
+      ]
+    },
+    {
+      "id": "ho-copy-clean",
+      "pillar": "copywriting",
+      "dimension": "copywriting",
+      "positive": false,
+      "path": "benchmarks/quality-held-out/ho-copy-clean",
+      "files": [
+        "package.json",
+        "src/pages/index.html"
+      ]
+    },
+    {
+      "id": "ho-journey-slop",
+      "pillar": "product-simplicity",
+      "dimension": "product_journeys",
+      "positive": true,
+      "path": "benchmarks/quality-held-out/ho-journey-slop",
+      "files": [
+        "package.json",
+        "src/pages/index.html",
+        "src/pages/intro-gate.html",
+        "src/pages/form-a.html",
+        "src/pages/form-b.html",
+        "src/pages/orphan-result.html",
+        "src/pages/preferences.html",
+        "src/pages/account-settings.html"
+      ]
+    },
+    {
+      "id": "ho-journey-clean",
+      "pillar": "product-simplicity",
+      "dimension": "product_journeys",
+      "positive": false,
+      "path": "benchmarks/quality-held-out/ho-journey-clean",
+      "files": [
+        "package.json",
+        "src/pages/index.html",
+        "src/pages/login.html",
+        "src/pages/checkout.html",
+        "src/pages/confirm-delete.html",
+        "src/pages/thanks.html"
+      ]
+    }
+  ]
+}

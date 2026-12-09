@@ -123,7 +123,7 @@ export function triageAssessment({
       const highConfRule = /stripe|aws|github|private-key|slack|anthropic|openai/i.test(item.ruleId);
       const isExampleOrDocs =
         role === "docs-template" ||
-        /(?:^|\/)(?:\.env\.(?:example|sample|template)|docs\/.*\.md|readme\.md)$/i.test(item.path);
+        /(?:^|\/)(?:\.env\.(?:example|sample|template)|docs\/.*\.(?:md|rst|txt|adoc)|readme\.(?:md|rst|txt))$/i.test(item.path);
       if (isTestLikeRole(role) || SYNTHETIC_MARKER_RE.test(hay) || (!highConfRule && isExampleOrDocs)) {
         item.classification = CLASSIFICATIONS.OBSERVATION;
         item.severity = "low";

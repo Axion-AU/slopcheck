@@ -312,7 +312,7 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
           <li><strong>Copywriting</strong><span>Highlights placeholder wording, generic hype, wordy phrasing, redundant headings, and ambiguous buttons.</span></li>
           <li><strong>Product simplicity</strong><span>Maps reachable pages, dead-end flows, duplicate screens, and essential auth/payment safeguards to keep.</span></li>
         </ul>
-        <p class="section-link"><a href="/methodology/">Read methodology, OWASP CWE/ASVS mapping, and benchmarks</a></p>
+        <p class="section-link"><a href="/methodology/">How the checks work and what they cover</a></p>
       </div>
 
       <div>
@@ -320,7 +320,6 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
           <div class="finding-head">
             <span class="sev high">High</span>
             <span class="area-tag">Engineering quality</span>
-            <span class="std-pill">CWE-78 · ASVS V5.3.8</span>
             <h3>Example finding: Interpolated shell clone in runtime installer</h3>
           </div>
           <dl>

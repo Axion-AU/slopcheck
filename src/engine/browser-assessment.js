@@ -34,6 +34,7 @@ import { runUiDesignScanner } from "./scanners/ui-design.js";
 import { runManagedPlatformScanner } from "./scanners/managed-platform.js";
 import { runCommitHistoryScanner } from "./scanners/commit-history.js";
 import { runAiGovernanceScanner } from "./scanners/ai-governance.js";
+import { runPythonSecurityScanner } from "./scanners/python-security.js";
 import { analyseArchitecture } from "../report/architecture.js";
 import { buildInventory } from "../report/inventory.js";
 import { analyseQuality } from "../report/quality.js";
@@ -298,6 +299,7 @@ export async function runBrowserAssessment({
     commitSha: branch,
   });
   const governanceRes = runAiGovernanceScanner({ tree, commitSha: branch });
+  const pythonSecRes = runPythonSecurityScanner({ tree, profile, commitSha: branch });
 
   const coreEvidence = adaptCoreChecksToEvidence({
     analysis: coreAnalysis,
@@ -310,6 +312,7 @@ export async function runBrowserAssessment({
   const scannerRuns = [
     { tool: "slopcheck-core", version: "4.1.0", status: SCANNER_STATUS.OK, durationMs: 0, findingsCount: coreEvidence.length },
     deepRes.scannerRun,
+    pythonSecRes.scannerRun,
     uiRes.scannerRun,
     copyRes.scannerRun,
     journeyRes.scannerRun,
@@ -330,6 +333,7 @@ export async function runBrowserAssessment({
   const rawEvidence = [
     ...coreEvidence,
     ...(deepRes.evidence || []),
+    ...(pythonSecRes.evidence || []),
     ...(uiRes.evidence || []),
     ...(copyRes.evidence || []),
     ...(journeyRes.evidence || []),

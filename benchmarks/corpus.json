@@ -1,19 +1,62 @@
 {
-  "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-06",
-  "disclaimer": "Calibration dataset covering offline smoke fixtures and pinned public reference repositories. OWASP Benchmark and ASVS references measure deterministic detector behaviour and never imply OWASP endorsement or certification.",
+  "schemaVersion": "1.1.0",
+  "updatedAt": "2026-12-09",
+  "disclaimer": "Calibration dataset covering offline smoke fixtures, structured JS/TS and quality suites, and dynamically fetched pinned public reference repositories in .tmp/benchmarks/. OWASP Benchmark and ASVS references measure deterministic detector behaviour and never imply OWASP endorsement or certification.",
   "sourceDatasetsInvestigated": [
     {
       "id": "qualityclouds/state-of-ai-code-2026",
+      "repository": "qualityclouds/state-of-ai-code-2026",
+      "revision": "78b2fb3428cd45b4f6965a84a8bccc257eb06b88",
       "licence": "CC-BY-4.0",
-      "scope": "424 AI-generated projects (21.6M LOC, Lovable/AI-built patterns including 14% leaked secrets and 99% security findings rate)",
-      "usage": "Taxonomy & empirical defect priors for AI-generated web apps without hardcoding project rules"
+      "verifiedAggregateMetrics": {
+        "projectsScanned": 424,
+        "totalLoc": 21632176,
+        "totalIssues": 346944,
+        "leakedSecretsProjectRate": 0.14,
+        "overallSecurityFindingsProjectRate": 0.87,
+        "lovableSecurityFindingsProjectRate": 0.99,
+        "supabaseSecurityFindingsProjectRate": 0.98,
+        "nonSupabaseSecurityFindingsProjectRate": 0.77
+      },
+      "usage": "Empirical defect prior only (anonymised aggregate statistics across 424 AI-built projects; cannot be treated as individually labelled source-code test cases)."
     },
     {
-      "id": "yueyueL/tech-debt-ai-coding",
-      "licence": "Research dataset",
-      "scope": "300k+ AI-authored commits across 6,299 repositories",
-      "usage": "Paired pre/post-remediation patterns and long-lived technical debt taxonomy"
+      "id": "owasp-benchmark-python",
+      "repository": "OWASP-Benchmark/BenchmarkPython",
+      "revision": "f1291485808b66e20ddb6b01b10dc71b3df8c8ba",
+      "licence": "GPL-3.0",
+      "fetchMode": "dynamic-tmp-only",
+      "totalCases": 1230,
+      "categories": [
+        "cmdi",
+        "codeinj",
+        "deserialization",
+        "hash",
+        "ldapi",
+        "pathtraver",
+        "redirect",
+        "securecookie",
+        "sqli",
+        "trustbound",
+        "weakrand",
+        "xpathi",
+        "xss",
+        "xxe"
+      ],
+      "usage": "Independently labelled Python security benchmark fetched dynamically into .tmp/benchmarks/BenchmarkPython (never vendored into git). Stratified 70% calibration (861 cases) / 30% held-out validation (369 cases)."
+    },
+    {
+      "id": "owasp-benchmark-java",
+      "repository": "OWASP-Benchmark/BenchmarkJava",
+      "revision": "cf1a3e951c25e07dee587d5d6f5474f22f81928c",
+      "licence": "GPL-2.0",
+      "fetchMode": "scope-boundary-only",
+      "usage": "Documented scope boundary: official BenchmarkJava targets Java servlet taint tracing, which is outside SlopCheck's JS/TS + Python static engine; SlopCheck surfaces an explicit partial-coverage notice for Java repositories."
+    },
+    {
+      "id": "nist-samate-sard",
+      "licence": "Public Domain (NIST)",
+      "usage": "Scope boundary documentation: official NIST SAMATE SARD suites cover C, C++, Java, PHP, and C#, with no official JavaScript/TypeScript or Python test suites. SlopCheck supplements this gap with the 44-case JS/TS security benchmark in benchmarks/js-ts-security/."
     }
   ],
   "entries": [
@@ -46,6 +89,18 @@
       "expectedLanguages": ["Python"]
     },
     {
+      "id": "js-ts-security-calibration",
+      "category": "js-ts-security-suite",
+      "sourceType": "local-benchmark-suite",
+      "path": "benchmarks/js-ts-security/calibration",
+      "manifest": "benchmarks/js-ts-security/manifest.json",
+      "licence": "MIT",
+      "caseCount": 26,
+      "vulnerableCount": 14,
+      "safeCount": 12,
+      "cwes": ["CWE-22", "CWE-78", "CWE-79", "CWE-89", "CWE-94", "CWE-328", "CWE-601", "CWE-798", "CWE-918"]
+    },
+    {
       "id": "aometry-single-pinned",
       "category": "axion-and-fusion",
       "sourceType": "github-pinned",
@@ -68,82 +123,52 @@
     },
     {
       "id": "mature-oss-expressjs",
-      "category": "mature-oss",
+      "category": "mature-oss-negative-control",
       "sourceType": "github-reference",
       "repository": "expressjs/express",
       "revision": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
       "licence": "MIT",
       "releaseTierOnly": false,
-      "notes": "Mature Node HTTP library benchmark (verifies low false-positive rate on idiomatic CJS middleware)"
+      "notes": "Mature Node HTTP library negative control (verifies 0% security false-positive rate on idiomatic CJS middleware)"
     },
     {
-      "id": "mature-oss-vuejs-core",
-      "category": "mature-oss",
+      "id": "mature-oss-flask",
+      "category": "mature-oss-negative-control",
       "sourceType": "github-reference",
-      "repository": "vuejs/core",
-      "licence": "MIT",
-      "releaseTierOnly": true,
-      "notes": "Mature TS monorepo benchmark (distinguishes necessary compiler complexity from accidental slop)"
-    },
-    {
-      "id": "mature-oss-django",
-      "category": "mature-oss",
-      "sourceType": "github-reference",
-      "repository": "django/django",
+      "repository": "pallets/flask",
+      "revision": "49943b5a94413a530761350f04e896f76e8d620e",
       "licence": "BSD-3-Clause",
-      "releaseTierOnly": true
-    },
-    {
-      "id": "mature-oss-tokio",
-      "category": "mature-oss",
-      "sourceType": "github-reference",
-      "repository": "tokio-rs/tokio",
-      "licence": "MIT",
-      "releaseTierOnly": true,
-      "coverageLimitation": "Rust partial coverage reported explicitly"
-    },
-    {
-      "id": "mature-oss-sqlite",
-      "category": "mature-oss",
-      "sourceType": "github-reference",
-      "repository": "sqlite/sqlite",
-      "licence": "Public Domain",
-      "releaseTierOnly": true,
-      "coverageLimitation": "C language reported explicitly as partial/limited coverage"
-    },
-    {
-      "id": "mature-oss-git",
-      "category": "mature-oss",
-      "sourceType": "github-reference",
-      "repository": "git/git",
-      "licence": "GPL-2.0-only",
-      "releaseTierOnly": true,
-      "coverageLimitation": "C/Shell reported explicitly as partial/limited coverage"
-    },
-    {
-      "id": "mature-oss-jellyfin",
-      "category": "mature-oss",
-      "sourceType": "github-reference",
-      "repository": "jellyfin/jellyfin",
-      "licence": "GPL-2.0-only",
-      "releaseTierOnly": true,
-      "coverageLimitation": "C#/.NET reported explicitly as partial/limited coverage"
+      "releaseTierOnly": false,
+      "notes": "Mature Python web framework negative control (verifies 0% security false-positive rate across Flask core and docs)"
     },
     {
       "id": "owasp-juice-shop",
-      "category": "intentionally-vulnerable",
+      "category": "intentionally-vulnerable-oss",
       "sourceType": "github-reference",
       "repository": "juice-shop/juice-shop",
+      "revision": "9fdb1f8f09d13bf12b18219ace3d8f7c3d77222f",
       "licence": "MIT",
-      "releaseTierOnly": true
+      "releaseTierOnly": false,
+      "notes": "Intentionally vulnerable OWASP Node/TypeScript application for Free vs Paid real-world recall comparison"
     },
     {
-      "id": "owasp-benchmark",
-      "category": "owasp-calibration",
-      "sourceType": "paired-calibration-and-reference",
-      "repository": "OWASP/BenchmarkJava",
-      "licence": "Apache-2.0",
-      "notes": "Offline OWASP confusion-matrix paired suite runs in smoke; full BenchmarkJava JS/Node ruleset evaluation runs in release mode"
+      "id": "owasp-benchmark-python",
+      "category": "owasp-python-calibration",
+      "sourceType": "dynamic-gpl-benchmark",
+      "repository": "OWASP-Benchmark/BenchmarkPython",
+      "revision": "f1291485808b66e20ddb6b01b10dc71b3df8c8ba",
+      "licence": "GPL-3.0",
+      "fetchMode": "dynamic-tmp-only",
+      "notes": "Fetched dynamically into .tmp/benchmarks/BenchmarkPython during full evaluation runs; never vendored into git."
+    },
+    {
+      "id": "owasp-benchmark-java-boundary",
+      "category": "owasp-java-scope-boundary",
+      "sourceType": "scope-boundary",
+      "repository": "OWASP-Benchmark/BenchmarkJava",
+      "revision": "cf1a3e951c25e07dee587d5d6f5474f22f81928c",
+      "licence": "GPL-2.0",
+      "coverageLimitation": "Java taint tracing unsupported; SlopCheck surfaces explicit partial-coverage notice for Java."
     }
   ]
 }

@@ -35,10 +35,10 @@ A technical lead or agency principal who has inherited an AI-assisted codebase a
 
 ## Where to start
 
-- [Production readiness checklist](https://slopcheck.axionventures.com.au/guides/production-readiness/) — separate static evidence from staging and rollback checks.
-- [Codebase handover checklist](https://slopcheck.axionventures.com.au/guides/codebase-handover/) — inventory ownership, trace a change and define acceptance.
+- [Production readiness checklist](https://slopcheck.axionventures.com.au/guides/production-readiness/): separate static evidence from staging and rollback checks.
+- [Codebase handover checklist](https://slopcheck.axionventures.com.au/guides/codebase-handover/): inventory ownership, trace a change and define acceptance.
 
-- [Run the free browser scanner](https://slopcheck.axionventures.com.au/) — public GitHub repositories and local ZIP archives, with no upload.
+- [Run the free browser scanner](https://slopcheck.axionventures.com.au/): check public GitHub repositories and local ZIP archives with no upload.
 - [Read the methodology and coverage limits](https://slopcheck.axionventures.com.au/methodology/).
 - [Prepare a paid multi-repository assessment](https://slopcheck.axionventures.com.au/report/).
 

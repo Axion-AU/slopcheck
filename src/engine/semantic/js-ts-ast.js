@@ -23,12 +23,16 @@ import { CLASSIFICATIONS, DIMENSIONS, SCANNER_STATUS, makeEvidenceItem } from ".
 const JS_TS_EXT_RE = /\.(?:[cm]?[jt]sx?|mjs|cjs)$/i;
 const SECRET_ENV_NAME_RE = /(?:API_KEY|SECRET|TOKEN|PASSWORD|SIGNING_KEY|PRIVATE_KEY)/i;
 const PLACEHOLDER_LITERAL_RE = /^(?:test|mock|example|placeholder|dummy|changeme)/i;
+const PROVIDER_SECRET_RE = /(?:sk_(?:live|test)_[A-Za-z0-9]{12,}|whsec_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,})/;
+const SQL_KEYWORD_RE = /\b(?:SELECT|INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE|WITH)\b/i;
+const SQL_METHOD_NAMES = new Set(["query", "execute", "all", "get", "run", "raw"]);
+const REQUEST_INPUT_RE = /\b(?:req|request)\.(?:query|body|params|headers|cookies)\b|\bsearchParams\.get\s*\(/;
 const FS_SINK_NAMES = new Set([
   "cp", "cpSync", "copyFile", "copyFileSync",
   "readFile", "readFileSync", "writeFile", "writeFileSync",
   "rm", "rmSync", "rmdir", "rmdirSync", "unlink", "unlinkSync",
   "mkdir", "mkdirSync", "createReadStream", "createWriteStream",
-  "readdir", "readdirSync",
+  "readdir", "readdirSync", "sendFile",
 ]);
 const WRITE_SINK_NAMES = new Set([
   "writeFile", "writeFileSync", "appendFile", "appendFileSync",
@@ -75,6 +79,59 @@ function hasDynamicConcatOrTemplate(expr) {
   if (ts.isTemplateExpression(n) && n.templateSpans.length > 0) return true;
   if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) {
     return !isStringLiteralLike(n.left) || !isStringLiteralLike(n.right);
+  }
+  return false;
+}
+
+function foldStringLiteralConcat(expr) {
+  const n = unwrapParens(expr);
+  if (!n) return null;
+  if (isStringLiteralLike(n)) return n.text;
+  if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    const left = foldStringLiteralConcat(n.left);
+    const right = foldStringLiteralConcat(n.right);
+    if (left !== null && right !== null) return left + right;
+  }
+  return null;
+}
+
+function isDynamicSqlExpression(expr, sf) {
+  const n = unwrapParens(expr);
+  if (!n) return false;
+  if (ts.isTemplateExpression(n) && n.templateSpans.length > 0) {
+    return SQL_KEYWORD_RE.test(n.getText(sf));
+  }
+  if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    if (foldStringLiteralConcat(n) !== null) return false;
+    return SQL_KEYWORD_RE.test(n.getText(sf));
+  }
+  return false;
+}
+
+function getEnclosingFunctionNode(node) {
+  let cur = node.parent;
+  while (cur) {
+    if (
+      ts.isFunctionDeclaration(cur) ||
+      ts.isFunctionExpression(cur) ||
+      ts.isArrowFunction(cur) ||
+      ts.isMethodDeclaration(cur)
+    ) {
+      return cur;
+    }
+    cur = cur.parent;
+  }
+  return null;
+}
+
+function isRequestDerivedNode(expr, sf, reqVars) {
+  const n = unwrapParens(expr);
+  if (!n) return false;
+  const txt = n.getText(sf);
+  if (REQUEST_INPUT_RE.test(txt)) return true;
+  if (ts.isIdentifier(n) && reqVars.has(n.text)) return true;
+  if (ts.isBinaryExpression(n)) {
+    return isRequestDerivedNode(n.left, sf, reqVars) || isRequestDerivedNode(n.right, sf, reqVars);
   }
   return false;
 }
@@ -408,8 +465,110 @@ export function runJsTsSemanticScanner({ tree, profile, commitSha = "default-bra
     const sf = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, scriptKindFor(path));
     const mod = collectModuleInfo(sf);
     const joinedPathVars = new Map(); // varName -> { line, snippet }
+    const dynamicSqlVars = new Set();
+    const reqDerivedVars = new Set();
 
     const visit = (node) => {
+      // 0. Fold concatenated provider secrets (`"sk_live_" + "..."`), dynamic SQL vars, and req-derived vars
+      if (ts.isVariableDeclaration(node) && node.name && ts.isIdentifier(node.name) && node.initializer) {
+        const folded = foldStringLiteralConcat(node.initializer);
+        if (folded && PROVIDER_SECRET_RE.test(folded)) {
+          const ln = getLine(sf, node);
+          record(`secret-pattern:${path}:${ln}`, role, {
+            ruleId: "secret-pattern",
+            dimension: DIMENSIONS.SECRETS_SECURITY,
+            path,
+            startLine: ln,
+            classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+            severity: "high",
+            confidence: "high",
+            title: "Provider-shaped secret literal detected in source code",
+            summary: `${path}:${ln} assigns a provider-shaped secret literal (\`${node.name.text}\`) in production code.`,
+            evidence: {
+              snippet: node.getText(sf).slice(0, 140),
+              consequence: "Hardcoded provider keys in source code expose account credentials to anyone with repository access.",
+              recommendedAction: "Move the credential to an environment variable or secret manager and rotate the exposed key.",
+            },
+          });
+        }
+        if (isDynamicSqlExpression(node.initializer, sf)) {
+          dynamicSqlVars.add(node.name.text);
+        }
+        if (isRequestDerivedNode(node.initializer, sf, reqDerivedVars)) {
+          reqDerivedVars.add(node.name.text);
+        }
+      }
+
+      // 0b. DOM XSS assignments (`el.innerHTML = ...`, `el.outerHTML = ...`) and JSX `dangerouslySetInnerHTML`
+      if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        ts.isPropertyAccessExpression(node.left) &&
+        (node.left.name.text === "innerHTML" || node.left.name.text === "outerHTML") &&
+        !isStringLiteralLike(node.right)
+      ) {
+        const ln = getLine(sf, node);
+        record(`unsafe-html:${path}:${ln}`, role, {
+          ruleId: "unsafe-html",
+          dimension: DIMENSIONS.SECRETS_SECURITY,
+          path,
+          startLine: ln,
+          classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+          severity: "high",
+          confidence: "high",
+          title: `Unescaped value assigned to ${node.left.name.text}`,
+          summary: `${path}:${ln} assigns a non-literal expression to \`${node.left.name.text}\`, enabling DOM XSS.`,
+          evidence: {
+            snippet: node.getText(sf).slice(0, 160),
+            consequence: "Untrusted markup assigned to `innerHTML`/`outerHTML` executes injected scripts in the browser.",
+            recommendedAction: "Use `textContent` for plain text or sanitize HTML with DOMPurify before insertion.",
+          },
+        });
+      }
+
+      if (ts.isJsxAttribute(node) && node.name.getText(sf) === "dangerouslySetInnerHTML") {
+        const ln = getLine(sf, node);
+        record(`unsafe-html:${path}:${ln}`, role, {
+          ruleId: "unsafe-html",
+          dimension: DIMENSIONS.SECRETS_SECURITY,
+          path,
+          startLine: ln,
+          classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+          severity: "high",
+          confidence: "high",
+          title: "React dangerouslySetInnerHTML injects raw HTML",
+          summary: `${path}:${ln} passes raw HTML into \`dangerouslySetInnerHTML\`.`,
+          evidence: {
+            snippet: node.getText(sf).slice(0, 160),
+            consequence: "Unsanitized strings rendered through `dangerouslySetInnerHTML` execute arbitrary scripts.",
+            recommendedAction: "Render text as normal JSX children (`<div>{text}</div>`) or sanitize with DOMPurify.",
+          },
+        });
+      }
+
+      // 0c. Code injection via `new Function(..., dynamicBody)`
+      if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "Function") {
+        const lastArg = node.arguments && node.arguments[node.arguments.length - 1];
+        if (lastArg && !isStringLiteralLike(lastArg)) {
+          const ln = getLine(sf, node);
+          record(`code-injection:${path}:${ln}`, role, {
+            ruleId: "code-injection",
+            dimension: DIMENSIONS.SECRETS_SECURITY,
+            path,
+            startLine: ln,
+            classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+            severity: "high",
+            confidence: "high",
+            title: "Dynamic code compiled via new Function()",
+            summary: `${path}:${ln} constructs a runtime function from a non-literal string.`,
+            evidence: {
+              snippet: node.getText(sf).slice(0, 160),
+              consequence: "Untrusted input reaching `new Function()` executes arbitrary JavaScript.",
+              recommendedAction: "Replace dynamic code evaluation with structured JSON parsing or a fixed operator dispatch table.",
+            },
+          });
+        }
+      }
       // 1. Hardcoded fallback credentials (`process.env.KEY || 'literal'`)
       if (
         ts.isBinaryExpression(node) &&
@@ -544,12 +703,11 @@ export function runJsTsSemanticScanner({ tree, profile, commitSha = "default-bra
         }
 
         // 5. Manifest / external dynamic path reaching fs sink without intra-module containment guard
-        if (FS_SINK_NAMES.has(cn) && mod.hasJsonParseOrManifest && !mod.hasContainmentGuard) {
+        if (FS_SINK_NAMES.has(cn) && !mod.hasContainmentGuard) {
           for (const arg of node.arguments) {
             if (ts.isIdentifier(arg) && joinedPathVars.has(arg.text)) {
               const srcInfo = joinedPathVars.get(arg.text);
-              // Only flag when joined path came from a property access (`item.path`, `entry.src`, etc.)
-              if (/\.[A-Za-z_]\w*|\[\s*['"\w]+\s*\]/.test(srcInfo.snippet)) {
+              if (mod.hasJsonParseOrManifest && /\.[A-Za-z_]\w*|\[\s*['"\w]+\s*\]/.test(srcInfo.snippet)) {
                 record(`unvalidated-manifest-path:${path}`, role, {
                   ruleId: "unvalidated-manifest-path",
                   dimension: DIMENSIONS.SECRETS_SECURITY,
@@ -569,6 +727,176 @@ export function runJsTsSemanticScanner({ tree, profile, commitSha = "default-bra
                 });
                 break;
               }
+              if (REQUEST_INPUT_RE.test(srcInfo.snippet)) {
+                record(`path-traversal:${path}:${srcInfo.line}`, role, {
+                  ruleId: "path-traversal",
+                  dimension: DIMENSIONS.SECRETS_SECURITY,
+                  path,
+                  startLine: srcInfo.line,
+                  classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+                  severity: "high",
+                  confidence: "high",
+                  title: "Request-derived path joined without containment guard before filesystem access",
+                  summary: `${path}:${srcInfo.line} joins request input into \`${arg.text}\` and passes it to \`${cn}()\` without \`path.relative\` or prefix containment.`,
+                  evidence: {
+                    snippet: node.getText(sf).slice(0, 150),
+                    consequence: "Attackers can supply `../` traversal sequences or absolute paths to read or serve arbitrary host files.",
+                    recommendedAction: "Resolve both root and target paths and reject when `path.relative(root, target).startsWith('..') || path.isAbsolute(rel)`.",
+                  },
+                });
+                break;
+              }
+            }
+          }
+        }
+
+        // 5b. SQL Injection (CWE-89): `.query` / `.execute` / `.all` / `.raw` with interpolated/concatenated SQL
+        if (SQL_METHOD_NAMES.has(cn) && ts.isPropertyAccessExpression(node.expression) && node.arguments.length >= 1) {
+          const recv = node.expression.expression.getText(sf);
+          if (!/^document$|^window$|^url$/i.test(recv)) {
+            const firstArg = node.arguments[0];
+            const directDynamicSql = isDynamicSqlExpression(firstArg, sf);
+            const varDynamicSql = ts.isIdentifier(firstArg) && dynamicSqlVars.has(firstArg.text) && node.arguments.length === 1;
+            if (directDynamicSql || varDynamicSql) {
+              const ln = getLine(sf, node);
+              record(`sql-injection:${path}:${ln}`, role, {
+                ruleId: "sql-injection",
+                dimension: DIMENSIONS.SECRETS_SECURITY,
+                path,
+                startLine: ln,
+                classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+                severity: "high",
+                confidence: "high",
+                title: `Dynamic SQL string passed to .${cn}() without parameterisation`,
+                summary: `${path}:${ln} builds a SQL statement with string interpolation or concatenation in \`.${cn}()\`.`,
+                evidence: {
+                  snippet: node.getText(sf).slice(0, 160),
+                  consequence: "Untrusted values interpolated into SQL queries can bypass authentication or read/modify database tables.",
+                  recommendedAction: "Use parameterised placeholders (`$1` or `?`) with a bound parameter array.",
+                },
+              });
+            }
+          }
+        }
+
+        // 5c. Code Injection (CWE-94): direct `eval(nonLiteral)`
+        if (ts.isIdentifier(node.expression) && node.expression.text === "eval" && node.arguments.length >= 1) {
+          const arg0 = node.arguments[0];
+          if (!isStringLiteralLike(arg0)) {
+            const ln = getLine(sf, node);
+            record(`code-injection:${path}:${ln}`, role, {
+              ruleId: "code-injection",
+              dimension: DIMENSIONS.SECRETS_SECURITY,
+              path,
+              startLine: ln,
+              classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+              severity: "high",
+              confidence: "high",
+              title: "Dynamic expression passed to eval()",
+              summary: `${path}:${ln} evaluates a non-literal expression with \`eval()\`.`,
+              evidence: {
+                snippet: node.getText(sf).slice(0, 160),
+                consequence: "Arbitrary code execution occurs if external input reaches `eval()`.",
+                recommendedAction: "Parse data with `JSON.parse()` or evaluate expressions with a safe allowlisted parser.",
+              },
+            });
+          }
+        }
+
+        // 5d. Weak Hash (CWE-328): `createHash('md5'|'sha1')`
+        if (cn === "createHash" && node.arguments.length >= 1 && isStringLiteralLike(node.arguments[0])) {
+          const algo = unwrapParens(node.arguments[0]).text.toLowerCase();
+          if (algo === "md5" || algo === "sha1") {
+            const ln = getLine(sf, node);
+            record(`weak-hash:${path}:${ln}`, role, {
+              ruleId: "weak-hash",
+              dimension: DIMENSIONS.SECRETS_SECURITY,
+              path,
+              startLine: ln,
+              classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+              severity: "medium",
+              confidence: "high",
+              title: `Weak cryptographic hash algorithm (${algo.toUpperCase()}) in createHash()`,
+              summary: `${path}:${ln} uses \`createHash('${algo}')\`, which is collision-vulnerable.`,
+              evidence: {
+                snippet: node.getText(sf).slice(0, 140),
+                consequence: "MD5 and SHA-1 digests are broken for collision resistance and unsuitable for tokens or passwords.",
+                recommendedAction: "Use `sha256` / `sha512` for integrity digests or `scryptSync` / `argon2` for password hashing.",
+              },
+            });
+          }
+        }
+
+        // 5e. Open Redirect (CWE-601): `res.redirect(req.*)` without allowlist
+        if (
+          cn === "redirect" &&
+          ts.isPropertyAccessExpression(node.expression) &&
+          node.arguments.length >= 1
+        ) {
+          const targetArg = unwrapParens(node.arguments[node.arguments.length - 1]);
+          const isFixedRelativePath =
+            (ts.isTemplateExpression(targetArg) && /^\/[^/]/.test(targetArg.head.text)) ||
+            (ts.isBinaryExpression(targetArg) &&
+              targetArg.operatorToken.kind === ts.SyntaxKind.PlusToken &&
+              isStringLiteralLike(targetArg.left) &&
+              /^\/[^/]/.test(unwrapParens(targetArg.left).text));
+          if (!isStringLiteralLike(targetArg) && !isFixedRelativePath && isRequestDerivedNode(targetArg, sf, reqDerivedVars)) {
+            const fnNode = getEnclosingFunctionNode(node);
+            const scopeText = fnNode ? fnNode.getText(sf) : text;
+            const hasAllowlistGuard = /\.(?:has|includes)\s*\(|\bnew\s+URL\b|\bALLOWED|\bROUTE_MAP\s*\[|startsWith\s*\(\s*['"]\/['"]\s*\)/.test(scopeText);
+            if (!hasAllowlistGuard) {
+              const ln = getLine(sf, node);
+              record(`open-redirect:${path}:${ln}`, role, {
+                ruleId: "open-redirect",
+                dimension: DIMENSIONS.SECRETS_SECURITY,
+                path,
+                startLine: ln,
+                classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+                severity: "medium",
+                confidence: "high",
+                title: "Unvalidated request-controlled redirect target",
+                summary: `${path}:${ln} passes request input directly to \`.redirect()\` without an allowlist check.`,
+                evidence: {
+                  snippet: node.getText(sf).slice(0, 150),
+                  consequence: "Attackers can redirect users from trusted routes to external phishing sites.",
+                  recommendedAction: "Validate redirect targets against an explicit allowlist of safe relative paths or origins.",
+                },
+              });
+            }
+          }
+        }
+
+        // 5f. SSRF (CWE-918): `fetch(req.*)` / `axios(req.*)` without origin allowlist
+        if (
+          (cn === "fetch" || cn === "axios" || (ts.isPropertyAccessExpression(node.expression) && /^(?:axios|got)$/.test(node.expression.expression.getText(sf)))) &&
+          node.arguments.length >= 1
+        ) {
+          const urlArg = node.arguments[0];
+          const isFixedOriginTemplate =
+            ts.isTemplateExpression(unwrapParens(urlArg)) &&
+            /^https?:\/\/[^/]+\//i.test(unwrapParens(urlArg).head.text);
+          if (!isStringLiteralLike(urlArg) && !isFixedOriginTemplate && isRequestDerivedNode(urlArg, sf, reqDerivedVars)) {
+            const fnNode = getEnclosingFunctionNode(node);
+            const scopeText = fnNode ? fnNode.getText(sf) : text;
+            const hasOriginGuard = /\bnew\s+URL\b[\s\S]{0,220}?\b(?:hostname|host|origin|ALLOWED_HOSTS)\b/.test(scopeText);
+            if (!hasOriginGuard) {
+              const ln = getLine(sf, node);
+              record(`ssrf:${path}:${ln}`, role, {
+                ruleId: "ssrf",
+                dimension: DIMENSIONS.SECRETS_SECURITY,
+                path,
+                startLine: ln,
+                classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+                severity: "high",
+                confidence: "high",
+                title: "Server-side HTTP request uses unvalidated request-controlled URL",
+                summary: `${path}:${ln} passes a request-derived URL to \`${cn}()\` without host or scheme allowlisting.`,
+                evidence: {
+                  snippet: node.getText(sf).slice(0, 150),
+                  consequence: "Attackers can probe internal network services or cloud metadata endpoints (`169.254.169.254`).",
+                  recommendedAction: "Parse the URL, require `https:`, and validate `url.hostname` against an explicit allowlist.",
+                },
+              });
             }
           }
         }
