@@ -31,6 +31,9 @@ import { runCopywritingStructuralAudit } from "./scanners/copywriting-core.js";
 import { runDeepPatternsScanner } from "./scanners/deep-patterns.js";
 import { runProductJourneysAnalysis } from "./scanners/product-journeys.js";
 import { runUiDesignScanner } from "./scanners/ui-design.js";
+import { runManagedPlatformScanner } from "./scanners/managed-platform.js";
+import { runCommitHistoryScanner } from "./scanners/commit-history.js";
+import { runAiGovernanceScanner } from "./scanners/ai-governance.js";
 import { analyseArchitecture } from "../report/architecture.js";
 import { buildInventory } from "../report/inventory.js";
 import { analyseQuality } from "../report/quality.js";
@@ -210,6 +213,15 @@ function summarizeCheckStates({ scannerRuns, triaged, truncated, failedReadsCoun
       });
       continue;
     }
+    if (run.status === SCANNER_STATUS.NOT_APPLICABLE || run.status === SCANNER_STATUS.SKIPPED) {
+      states.push({
+        tool: run.tool,
+        state: "not_applicable",
+        label: run.status === SCANNER_STATUS.NOT_APPLICABLE ? "Not applicable" : "Skipped",
+        reason: run.reason || "Not applicable for this submission.",
+      });
+      continue;
+    }
     const toolFindings = items.filter((item) => item.tool?.name === run.tool);
     if (toolFindings.length > 0) {
       states.push({
@@ -256,6 +268,7 @@ export async function runBrowserAssessment({
   emptyFiles = [],
   budgetSkipped = [],
   chosenCount = null,
+  commitHistory = null,
 } = {}) {
   const wallStart = Date.now();
   const normPaths = paths.map(normalizeRepoPath);
@@ -276,6 +289,15 @@ export async function runBrowserAssessment({
   const uiRes = runUiDesignScanner({ tree, profile, commitSha: branch });
   const copyRes = runCopywritingStructuralAudit({ tree, profile, commitSha: branch });
   const journeyRes = runProductJourneysAnalysis({ tree, profile, commitSha: branch });
+  const platformRes = runManagedPlatformScanner({ tree, profile, commitSha: branch });
+  const historyRes = runCommitHistoryScanner({
+    commits: commitHistory,
+    sourceKind: privateSource ? "zip" : "github",
+    shallow: Boolean(truncated),
+    repoName,
+    commitSha: branch,
+  });
+  const governanceRes = runAiGovernanceScanner({ tree, commitSha: branch });
 
   const coreEvidence = adaptCoreChecksToEvidence({
     analysis: coreAnalysis,
@@ -291,6 +313,9 @@ export async function runBrowserAssessment({
     uiRes.scannerRun,
     copyRes.scannerRun,
     journeyRes.scannerRun,
+    platformRes.scannerRun,
+    historyRes.scannerRun,
+    governanceRes.scannerRun,
     ...CONTAINER_TOOLS_UNAVAILABLE.map((t) => ({
       tool: t.tool,
       version: null,
@@ -308,6 +333,9 @@ export async function runBrowserAssessment({
     ...(uiRes.evidence || []),
     ...(copyRes.evidence || []),
     ...(journeyRes.evidence || []),
+    ...(platformRes.evidence || []),
+    ...(historyRes.evidence || []),
+    ...(governanceRes.evidence || []),
   ];
 
   const textPaths = Object.keys(files);
