@@ -14,6 +14,23 @@ export class ScanError extends Error {
   }
 }
 
+function combineSignals(signalA, signalB) {
+  if (!signalA) return signalB;
+  if (!signalB) return signalA;
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function') {
+    return AbortSignal.any([signalA, signalB]);
+  }
+  const ctrl = new AbortController();
+  const abort = () => ctrl.abort();
+  if (signalA.aborted || signalB.aborted) {
+    ctrl.abort();
+  } else {
+    signalA.addEventListener('abort', abort, { once: true });
+    signalB.addEventListener('abort', abort, { once: true });
+  }
+  return ctrl.signal;
+}
+
 function errorFromResponse(response, body) {
   const message = body && typeof body.message === 'string' ? body.message : '';
   const remaining = response.headers.get('x-ratelimit-remaining');
@@ -51,16 +68,20 @@ function errorFromResponse(response, body) {
   return new ScanError('GitHub request failed', detail);
 }
 
-async function getJson(url) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+async function getJson(url, options = {}) {
+  const timeoutCtrl = new AbortController();
+  const timer = setTimeout(() => timeoutCtrl.abort(), 20000);
+  const signal = combineSignals(timeoutCtrl.signal, options.signal);
   let response;
   try {
     response = await fetch(url, {
       headers: { Accept: 'application/vnd.github+json' },
-      signal: controller.signal,
+      signal,
     });
   } catch (error) {
+    if (options.signal?.aborted) {
+      throw new ScanError('Scan cancelled', 'The assessment was cancelled before completing.');
+    }
     throw new ScanError(
       error && error.name === 'AbortError' ? 'GitHub did not respond' : 'Could not reach GitHub',
       error && error.name === 'AbortError'
@@ -75,62 +96,107 @@ async function getJson(url) {
   return body;
 }
 
-export async function getRepoMeta(owner, repo) {
-  return getJson(`${API_ROOT}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`);
+export async function getRepoMeta(owner, repo, options = {}) {
+  return getJson(`${API_ROOT}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, options);
 }
 
-export async function getRepoRevision(owner, repo) {
-  return getJson(`${API_ROOT}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/HEAD`);
+export async function getRepoRevision(owner, repo, options = {}) {
+  return getJson(`${API_ROOT}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/HEAD`, options);
 }
 
-export async function getTree(owner, repo, branch) {
+export async function getTree(owner, repo, branch, options = {}) {
   const ref = String(branch || 'HEAD')
     .split('/')
     .map(encodeURIComponent)
     .join('/');
-  return getJson(`${API_ROOT}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${ref}?recursive=1`);
+  return getJson(`${API_ROOT}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${ref}?recursive=1`, options);
 }
 
-async function fetchRawFile(owner, repo, branch, path) {
+async function fetchRawFile(owner, repo, branch, path, options = {}) {
   const safePath = String(path).split('/').map(encodeURIComponent).join('/');
   const safeBranch = String(branch || 'HEAD').split('/').map(encodeURIComponent).join('/');
   const url = `${RAW_ROOT}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${safeBranch}/${safePath}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  const timeoutCtrl = new AbortController();
+  const timer = setTimeout(() => timeoutCtrl.abort(), 20000);
+  const signal = combineSignals(timeoutCtrl.signal, options.signal);
   try {
-    const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
-    if (!response.ok) return null;
+    const response = await fetch(url, { cache: 'no-store', signal });
+    if (!response.ok) return { path, ok: false, reason: `http_${response.status}` };
     const buffer = await response.arrayBuffer();
-    if (buffer.byteLength === 0 || buffer.byteLength > MAX_FILE_BYTES) return null;
-    return { path, bytes: buffer.byteLength, text: new TextDecoder('utf-8').decode(buffer) };
-  } catch {
-    return null;
+    if (buffer.byteLength === 0) return { path, ok: false, reason: 'empty_file' };
+    if (buffer.byteLength > MAX_FILE_BYTES) return { path, ok: false, reason: 'oversized_file' };
+    const probe = new Uint8Array(buffer, 0, Math.min(4096, buffer.byteLength));
+    for (const byte of probe) {
+      if (byte === 0) return { path, ok: false, reason: 'binary_file' };
+    }
+    return { path, ok: true, bytes: buffer.byteLength, text: new TextDecoder('utf-8').decode(buffer) };
+  } catch (error) {
+    if (options.signal?.aborted) {
+      return { path, ok: false, reason: 'cancelled' };
+    }
+    return { path, ok: false, reason: error?.name === 'AbortError' ? 'timeout' : 'network_error' };
   } finally {
     clearTimeout(timer);
   }
 }
 
-export async function sampleFiles(owner, repo, branch, chosen) {
+export async function sampleFiles(owner, repo, branch, chosen, options = {}) {
   const files = {};
+  const failedReads = [];
+  const oversizedFiles = [];
+  const binaryFiles = [];
+  const emptyFiles = [];
+  const budgetSkipped = [];
   let bytesRead = 0;
   let exceededBudget = false;
   let truncated = false;
 
   for (let index = 0; index < chosen.length; index += BATCH_SIZE) {
+    if (options.signal?.aborted) {
+      throw new ScanError('Scan cancelled', 'The assessment was cancelled before all files were downloaded.');
+    }
     const batch = chosen.slice(index, index + BATCH_SIZE);
-    const fetched = await Promise.all(batch.map((path) => fetchRawFile(owner, repo, branch, path)));
+    const fetched = await Promise.all(batch.map((path) => fetchRawFile(owner, repo, branch, path, options)));
     for (const item of fetched) {
       if (!item) continue;
+      if (!item.ok) {
+        if (item.reason === 'cancelled') {
+          throw new ScanError('Scan cancelled', 'The assessment was cancelled before all files were downloaded.');
+        }
+        if (item.reason === 'oversized_file') oversizedFiles.push(item.path);
+        else if (item.reason === 'binary_file') binaryFiles.push(item.path);
+        else if (item.reason === 'empty_file') emptyFiles.push(item.path);
+        else failedReads.push({ path: item.path, reason: item.reason });
+        continue;
+      }
       if (bytesRead + item.bytes > MAX_TOTAL_BYTES) {
         exceededBudget = true;
         truncated = true;
+        budgetSkipped.push(item.path);
         continue;
       }
       files[item.path] = item.text;
       bytesRead += item.bytes;
     }
-    if (exceededBudget) break;
+    if (typeof options.onProgress === 'function') {
+      options.onProgress(Math.min(chosen.length, index + BATCH_SIZE), chosen.length);
+    }
+    if (exceededBudget) {
+      for (const restPath of chosen.slice(index + BATCH_SIZE)) {
+        budgetSkipped.push(restPath);
+      }
+      break;
+    }
   }
 
-  return { files, bytesRead, truncated };
+  return {
+    files,
+    bytesRead,
+    truncated,
+    failedReads,
+    oversizedFiles,
+    binaryFiles,
+    emptyFiles,
+    budgetSkipped,
+  };
 }

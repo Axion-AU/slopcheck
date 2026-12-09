@@ -59,6 +59,12 @@ jobs:
       "@type": "TechArticle",
       "headline": "Run Slopcheck on every pull request",
       "url": `${SITE_URL}/ci/`,
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://axionventures.com.au/#organization",
+        "name": "Axion Ventures",
+        "url": "https://axionventures.com.au",
+      },
       "inLanguage": "en-AU",
     },
     mainHtml,

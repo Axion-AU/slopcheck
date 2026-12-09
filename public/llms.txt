@@ -15,6 +15,7 @@ Terms & privacy: https://slopcheck.axionventures.com.au/terms/
 ## SlopCheck Free
 
 - Runs completely in the user's browser on one public GitHub repository (up to 250 prioritised files / 3 MB) or one local ZIP archive (up to 500 text files / 6 MB, zero server upload).
+- Also offers a passive Published-App Surface Check (observable HTTP headers, HTML metadata/accessibility, robots.txt/sitemap.xml, and up to 8 same-origin links) when source access is unavailable.
 - Uses the same four-area methodology and verdicts as the paid assessment (`Fix now`, `Investigate`, `Simplify`, `Working well`, `Partial coverage`, `Not applicable`), showing unblurred findings and copyable coding-agent prompts.
 - Supported by at most one zero-cookie contextual sponsor slot.
 

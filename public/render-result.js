@@ -58,26 +58,27 @@ export async function copyString(text) {
 
 export function verdictTone(status) {
   const s = String(status || '').toLowerCase();
-  if (s.includes('fix now') || s.includes('targeted fix')) return 'high';
-  if (s.includes('investigate') || s.includes('partial')) return 'medium';
-  if (s.includes('simplify') || s.includes('improve')) return 'low';
-  if (s.includes('working well') || s.includes('keep')) return 'ok';
+  if (s.includes('fix now') || s.includes('targeted fix') || s.includes('action needed')) return 'high';
+  if (s.includes('investigate') || s.includes('partial') || s.includes('gaps found')) return 'medium';
+  if (s.includes('simplify') || s.includes('improve') || s.includes('minor')) return 'low';
+  if (s.includes('working well') || s.includes('keep') || s.includes('healthy')) return 'ok';
   return 'neutral';
 }
 
 function areaVisualPct(area) {
   if (!area || !area.applicable) return 100;
   const s = String(area.status || '').toLowerCase();
-  if (s.includes('working well')) return 100;
-  if (s.includes('improve')) return 84;
+  if (s.includes('working well') || s.includes('healthy')) return 100;
+  if (s.includes('improve') || s.includes('minor')) return 84;
   if (s.includes('simplify')) return 72;
   if (s.includes('partial')) return 58;
-  if (s.includes('investigate')) return 48;
-  if (s.includes('fix now')) return 28;
+  if (s.includes('investigate') || s.includes('gaps found')) return 48;
+  if (s.includes('fix now') || s.includes('action needed')) return 28;
   return 60;
 }
 
 function areaDetailText(area) {
+  if (area && typeof area.customDetail === 'string') return area.customDetail;
   if (!area || !area.applicable) return 'Not applicable for this type of repository.';
   const parts = [];
   if (area.confirmedCount > 0) parts.push(`${area.confirmedCount} fix now`);
@@ -289,19 +290,22 @@ export function renderFindingsList(findingsWrap, findingsTitle, items, { owner, 
   });
 }
 
-export function buildSummaryText({ repoFull, verdictLabel, areas, findings, coverage, shareUrl }) {
+export function buildSummaryText({ mode = 'source', repoFull, verdictLabel, areas, findings, coverage, shareUrl }) {
+  const isUrl = mode === 'url-surface';
   const lines = [
-    `SlopCheck assessment: ${repoFull}`,
+    isUrl ? `SlopCheck Published-App Surface Check (Observable Only): ${repoFull}` : `SlopCheck assessment: ${repoFull}`,
     `Overall verdict: ${verdictLabel}`,
-    `Coverage: inspected ${coverage.sampledFiles} of ${coverage.totalFiles} files (${Math.round((coverage.bytesRead || 0) / 1024)} KB)`,
-    shareUrl ? `Link: ${shareUrl}` : 'Source: Local ZIP archive processed in browser (not uploaded)',
+    isUrl
+      ? `Coverage: ${Math.round((coverage.bytesRead || 0) / 1024)} KB HTML inspected, ${coverage.sampledFiles} same-origin link(s) checked`
+      : `Coverage: inspected ${coverage.sampledFiles} of ${coverage.totalFiles} files (${Math.round((coverage.bytesRead || 0) / 1024)} KB)`,
+    isUrl ? 'Scope: Passive HTTP headers, HTML metadata, discovery files, and sampled same-origin links' : (shareUrl ? `Link: ${shareUrl}` : 'Source: Local ZIP archive processed in browser (not uploaded)'),
     '',
-    'Four-area verdicts:',
+    isUrl ? 'Surface checks:' : 'Four-area verdicts:',
     ...(areas || []).map((a) => `- ${a.label}: ${a.status}`),
     '',
   ];
   if (findings.length === 0) {
-    lines.push('No confirmed defects or major simplifications fired in the inspected sample.');
+    lines.push(isUrl ? 'No observable surface gaps detected.' : 'No confirmed defects or major simplifications fired in the inspected sample.');
   } else {
     lines.push(`Actionable findings (${findings.length}):`);
     for (const f of findings) {
@@ -309,12 +313,76 @@ export function buildSummaryText({ repoFull, verdictLabel, areas, findings, cove
       lines.push(`- [${String(f.severity || 'low').toUpperCase()}] ${copyText(f.title)}${ev}`);
     }
   }
-  lines.push('', 'Note: Browser static scan on sampled files. The A$79 assessment covers the full codebase with deeper security and dependency checks.');
+  lines.push(
+    '',
+    isUrl
+      ? 'Note: Observable surface check only. Does not inspect backend code, database permissions, or authentication. Upload a Local ZIP or scan a GitHub repo for source inspection.'
+      : 'Note: Browser static scan on sampled files. The A$79 assessment covers the full codebase with deeper security and dependency checks.'
+  );
   return lines.join('\n');
+}
+
+function renderInventoryDetails(wrap, body, coverage) {
+  if (!wrap || !body) return;
+  const inv = coverage?.inventorySummary;
+  const states = coverage?.checkStates;
+  if (!inv) {
+    wrap.hidden = true;
+    body.replaceChildren();
+    return;
+  }
+
+  wrap.hidden = false;
+  body.replaceChildren();
+
+  const summary = el('p', null,
+    `Discovered ${inv.totalDiscovered} paths (${inv.eligibleFiles} eligible source/config files, ${inv.inspectedFiles} inspected in browser).`
+  );
+  body.append(summary);
+
+  const ex = inv.excludedByReason || {};
+  const reasonRows = [
+    ['Dependencies & build folders', ex.dependenciesAndBuild || 0],
+    ['Binary & media assets', ex.binaryOrAsset || 0],
+    ['OS / git metadata', ex.osOrGitMetadata || 0],
+    ['Files above browser size limit', ex.oversizedFiles || 0],
+    ['Empty files', ex.emptyFiles || 0],
+    ['Failed reads', ex.failedReads || 0],
+    ['Skipped by browser file/byte budget', ex.budgetLimit || 0],
+  ].filter(([, count]) => count > 0);
+
+  if (reasonRows.length > 0) {
+    body.append(el('strong', null, 'Exclusions and unread scope'));
+    const ul = el('ul', 'inventory-list');
+    for (const [label, count] of reasonRows) {
+      ul.append(el('li', null, `${label}: ${count}`));
+    }
+    body.append(ul);
+  }
+
+  if (Array.isArray(inv.failedReads) && inv.failedReads.length > 0) {
+    body.append(el('strong', null, 'Failed file reads (first 15)'));
+    const ul = el('ul', 'inventory-list');
+    for (const item of inv.failedReads) {
+      ul.append(el('li', null, `${item.path} (${item.reason})`));
+    }
+    body.append(ul);
+  }
+
+  if (Array.isArray(states) && states.length > 0) {
+    body.append(el('strong', null, 'Check applicability and run status'));
+    const ul = el('ul', 'inventory-list');
+    for (const st of states) {
+      ul.append(el('li', null, `${st.tool}: ${st.label} (${st.reason})`));
+    }
+    body.append(ul);
+  }
 }
 
 export function renderResultView(dom, { resultBundle, parsed, meta }) {
   const { report, coverage, privateSource } = resultBundle;
+  if (dom.surfaceLimitations) dom.surfaceLimitations.hidden = true;
+  if (dom.areaFilters) dom.areaFilters.hidden = false;
   const repoFull = parsed ? `${parsed.owner}/${parsed.repo}` : report.meta.repository;
   const repoUrl = parsed && parsed.owner !== 'local'
     ? `https://github.com/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`
@@ -350,11 +418,16 @@ export function renderResultView(dom, { resultBundle, parsed, meta }) {
   }
   if (dom.coverage) {
     const kb = Math.round((coverage.bytesRead || 0) / 1024);
-    const truncNote = coverage.truncated ? ` · ${coverage.totalFiles - coverage.sampledFiles} not read in the free browser scan` : '';
+    const inv = coverage.inventorySummary;
+    const eligibleNote = inv ? ` (${inv.eligibleFiles} eligible)` : '';
+    const failedCount = inv?.excludedByReason?.failedReads || 0;
+    const failedNote = failedCount > 0 ? ` · ${failedCount} failed read(s)` : '';
+    const truncNote = coverage.truncated ? ` · ${Math.max(0, (inv?.eligibleFiles ?? coverage.totalFiles) - coverage.sampledFiles)} eligible unread in browser cap` : '';
     const appType = String(report.classification?.applicationType || 'software').replace(/-/g, ' ');
-    dom.coverage.textContent = `Inspected ${coverage.sampledFiles} of ${coverage.totalFiles} files (${kb} KB)${truncNote}. Type: ${appType}.`;
+    dom.coverage.textContent = `Inspected ${coverage.sampledFiles} of ${coverage.totalFiles} paths${eligibleNote} (${kb} KB)${truncNote}${failedNote}. Type: ${appType}.`;
   }
 
+  renderInventoryDetails(dom.inventoryDetails, dom.inventoryBody, coverage);
   renderAreaScorecard(dom.areasGrid, report.areas || []);
   renderWorkingWell(dom.workingWellWrap, report.adjudicated?.workingWell, report.executive?.keep);
 
@@ -383,6 +456,7 @@ export function renderResultView(dom, { resultBundle, parsed, meta }) {
   }
 
   return {
+    mode: 'source',
     repoFull,
     repoUrl,
     verdictLabel,
@@ -393,5 +467,147 @@ export function renderResultView(dom, { resultBundle, parsed, meta }) {
     repo,
     branch,
     privateSource,
+  };
+}
+
+export function renderUrlSurfaceView(dom, urlResult, { onSwitchMode } = {}) {
+  if (dom.areaFilters) dom.areaFilters.hidden = true;
+  if (dom.workingWellWrap) dom.workingWellWrap.hidden = true;
+  if (dom.inventoryDetails) dom.inventoryDetails.hidden = true;
+
+  const targetUrl = urlResult.finalUrl || urlResult.requestedUrl;
+  let hostLabel = targetUrl;
+  try {
+    hostLabel = new URL(targetUrl).hostname;
+  } catch {
+    /* ignore */
+  }
+
+  if (dom.repoName) dom.repoName.textContent = targetUrl;
+  if (dom.repoLink) {
+    dom.repoLink.href = targetUrl;
+    dom.repoLink.removeAttribute('aria-disabled');
+  }
+  if (dom.repoNote) {
+    dom.repoNote.textContent = urlResult.assessmentLabel || 'Published-App Surface Check (Observable Only)';
+  }
+
+  const verdictLabel = urlResult.verdict?.label || 'Surface gaps found';
+  const verdictToneKey = verdictTone(verdictLabel);
+  if (dom.gradeValue) {
+    dom.gradeValue.textContent = verdictLabel;
+    dom.gradeValue.className = `verdict-badge ${verdictToneKey}`;
+  }
+  if (dom.summary) {
+    dom.summary.textContent = copyText(urlResult.verdict?.summary, 'Observable HTTP and HTML checks completed.');
+  }
+  if (dom.coverage) {
+    const kb = Math.round((urlResult.bytesRead || 0) / 1024);
+    const linkCount = urlResult.checksSummary?.links?.checkedCount || 0;
+    dom.coverage.textContent = `HTTP ${urlResult.status} · ${kb} KB HTML inspected · ${linkCount} same-origin link(s) checked · ${urlResult.durationMs || 0} ms.`;
+  }
+
+  if (dom.surfaceLimitations) {
+    dom.surfaceLimitations.hidden = false;
+    dom.surfaceLimitations.replaceChildren();
+    dom.surfaceLimitations.append(el('strong', null, 'Published-App Surface Check (Observable Only)'));
+    const ul = el('ul', 'inventory-list');
+    for (const line of urlResult.limitations || []) {
+      ul.append(el('li', null, line));
+    }
+    dom.surfaceLimitations.append(ul);
+    if (typeof onSwitchMode === 'function') {
+      const actions = el('div', 'picker-actions');
+      const zipBtn = el('button', 'btn-secondary btn-xs', 'Switch to Local ZIP archive');
+      zipBtn.type = 'button';
+      zipBtn.addEventListener('click', () => onSwitchMode('zip'));
+      const ghBtn = el('button', 'btn-secondary btn-xs', 'Switch to Public GitHub URL');
+      ghBtn.type = 'button';
+      ghBtn.addEventListener('click', () => onSwitchMode('github'));
+      actions.append(zipBtn, ghBtn);
+      dom.surfaceLimitations.append(actions);
+    }
+  }
+
+  const cs = urlResult.checksSummary || {};
+  const headerMissing = 5 - (cs.headers?.presentCount || 0);
+  const surfaceCards = [
+    {
+      label: 'Transport and HTTPS',
+      applicable: true,
+      status: cs.transport?.https && cs.transport?.status < 400 ? 'Working well' : 'Fix now',
+      customDetail: cs.transport?.https
+        ? `HTTPS active (HTTP ${cs.transport?.status}, ${cs.transport?.redirectCount || 0} redirect hop(s)).`
+        : `Served over plain HTTP (${cs.transport?.status || 'unknown'}).`,
+    },
+    {
+      label: 'Security headers',
+      applicable: true,
+      status: headerMissing === 0 ? 'Working well' : headerMissing >= 3 ? 'Investigate' : 'Improve',
+      customDetail: `${cs.headers?.presentCount || 0} of 5 baseline headers present (HSTS, CSP, nosniff, frame, referrer).`,
+    },
+    {
+      label: 'Metadata and accessibility',
+      applicable: Boolean(cs.metadata?.inspected),
+      status: !cs.metadata?.inspected
+        ? 'Not applicable'
+        : !cs.metadata?.hasTitle || !cs.metadata?.hasViewport || (cs.metadata?.imgsMissingAlt || 0) > 0
+          ? 'Investigate'
+          : !cs.metadata?.lang || !cs.metadata?.hasDescription || cs.metadata?.h1Count === 0
+            ? 'Improve'
+            : 'Working well',
+      customDetail: cs.metadata?.inspected
+        ? `title: ${cs.metadata.hasTitle ? 'yes' : 'no'} · viewport: ${cs.metadata.hasViewport ? 'yes' : 'no'} · images missing alt: ${cs.metadata.imgsMissingAlt}`
+        : 'Response was not HTML.',
+    },
+    {
+      label: 'Discovery and links',
+      applicable: true,
+      status: (cs.links?.brokenCount || 0) > 0
+        ? 'Investigate'
+        : (!cs.discovery?.robots?.ok || !cs.discovery?.sitemap?.ok)
+          ? 'Improve'
+          : 'Working well',
+      customDetail: `robots.txt: ${cs.discovery?.robots?.ok ? 'ok' : 'missing'} · sitemap.xml: ${cs.discovery?.sitemap?.ok ? 'ok' : 'missing'} · ${cs.links?.brokenCount || 0}/${cs.links?.checkedCount || 0} broken links`,
+    },
+  ];
+  renderAreaScorecard(dom.areasGrid, surfaceCards);
+
+  const findings = (urlResult.findings || []).map((f) => ({
+    ...f,
+    evidence: Array.isArray(f.evidence) ? f.evidence : [],
+  }));
+  renderFindingsList(dom.findingsWrap, dom.findingsTitle, findings, {
+    owner: 'local',
+    repo: hostLabel,
+    branch: 'HEAD',
+    privateSource: true,
+    activeArea: 'all',
+  });
+
+  if (dom.resultCtaTitle && dom.resultCtaDetail) {
+    dom.resultCtaTitle.textContent = '';
+    dom.resultCtaTitle.append(el('strong', null, `Inspect the source code behind ${hostLabel}`));
+    dom.resultCtaDetail.textContent =
+      'Observable checks cannot read backend logic, database permissions, or authentication rules. Upload a Local ZIP export free in your browser or run the A$79 assessment for full-tree source analysis.';
+  }
+
+  return {
+    mode: 'url-surface',
+    repoFull: targetUrl,
+    repoUrl: targetUrl,
+    verdictLabel,
+    areas: surfaceCards,
+    findings,
+    coverage: {
+      sampledFiles: cs.links?.checkedCount || 0,
+      totalFiles: cs.links?.checkedCount || 0,
+      bytesRead: urlResult.bytesRead || 0,
+      truncated: Boolean(urlResult.truncatedHtml),
+    },
+    owner: 'local',
+    repo: hostLabel,
+    branch: 'HEAD',
+    privateSource: true,
   };
 }

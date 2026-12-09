@@ -43,7 +43,7 @@ export function renderAssessmentGuide(guide) {
       headline: guide.title,
       description: guide.description,
       mainEntityOfPage: `${SITE_URL}${canonicalPath}`,
-      publisher: { "@id": "https://axionventures.com.au/#organization", "@type": "Organization", name: "Axion Ventures" },
+      publisher: { "@id": "https://axionventures.com.au/#organization", "@type": "Organization", name: "Axion Ventures", url: "https://axionventures.com.au" },
       inLanguage: "en-AU",
     },
     mainHtml: `<article class="block wrap narrow">
