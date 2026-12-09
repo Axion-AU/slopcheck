@@ -84,7 +84,7 @@ function areaDetailText(area) {
   if (area.inferredCount > 0) parts.push(`${area.inferredCount} to check`);
   if (area.simplificationCount > 0) parts.push(`${area.simplificationCount} to simplify`);
   if (parts.length > 0) return parts.join(' · ');
-  if (area.gapCount > 0) return 'See coverage boundaries (container-only tools deferred to A$79)';
+  if (area.gapCount > 0) return 'Limited by browser scan scope; deeper checks run in the A$79 assessment.';
   return 'No issues detected in the inspected files.';
 }
 
@@ -190,7 +190,7 @@ function collectDisplayFindings(report) {
         return matched[0]?.standards || null;
       })(),
       limitation:
-        'Static check on browser-sampled source. Paid A$79 runs containerised Gitleaks, OSV-Scanner, Opengrep, TS AST, dep-cruiser, Impeccable CLI, and Vale across the complete tree.',
+        'Based on the files inspected in your browser. The A$79 assessment checks the complete codebase with deeper security and dependency analysis.',
       agentPrompt: t.agentPrompt || `${t.action} Evidence: ${(t.evidence || []).join(', ')}`,
     }));
   }
@@ -234,7 +234,7 @@ export function renderFindingsList(findingsWrap, findingsTitle, items, { owner, 
       el(
         'p',
         null,
-        'Pure-JS engineering, design, copywriting, and product-journey checks completed cleanly. Use the A$79 assessment when you need containerised CVE/SAST scanners and full-tree coverage.'
+        'Browser checks across engineering, design, copywriting, and product simplicity found no urgent issues. Use the A$79 assessment for full-tree security and dependency checks.'
       )
     );
     findingsWrap.append(clean);
@@ -309,7 +309,7 @@ export function buildSummaryText({ repoFull, verdictLabel, areas, findings, cove
       lines.push(`- [${String(f.severity || 'low').toUpperCase()}] ${copyText(f.title)}${ev}`);
     }
   }
-  lines.push('', 'Note: Static assessment across browser-safe checks. Paid A$79 runs Gitleaks, OSV-Scanner, Opengrep, TS AST, dep-cruiser, Impeccable CLI, and Vale across the full tree.');
+  lines.push('', 'Note: Browser static scan on sampled files. The A$79 assessment covers the full codebase with deeper security and dependency checks.');
   return lines.join('\n');
 }
 
@@ -350,8 +350,9 @@ export function renderResultView(dom, { resultBundle, parsed, meta }) {
   }
   if (dom.coverage) {
     const kb = Math.round((coverage.bytesRead || 0) / 1024);
-    const truncNote = coverage.truncated ? ` · ${coverage.totalFiles - coverage.sampledFiles} remaining outside browser budget` : '';
-    dom.coverage.textContent = `Inspected ${coverage.sampledFiles} of ${coverage.totalFiles} files (${kb} KB)${truncNote}. Classification: ${report.classification?.applicationType || 'software'}.`;
+    const truncNote = coverage.truncated ? ` · ${coverage.totalFiles - coverage.sampledFiles} not read in the free browser scan` : '';
+    const appType = String(report.classification?.applicationType || 'software').replace(/-/g, ' ');
+    dom.coverage.textContent = `Inspected ${coverage.sampledFiles} of ${coverage.totalFiles} files (${kb} KB)${truncNote}. Type: ${appType}.`;
   }
 
   renderAreaScorecard(dom.areasGrid, report.areas || []);
@@ -373,12 +374,12 @@ export function renderResultView(dom, { resultBundle, parsed, meta }) {
   if (dom.resultCtaTitle && dom.resultCtaDetail) {
     const unread = Math.max(0, coverage.totalFiles - coverage.sampledFiles);
     dom.resultCtaTitle.textContent = '';
-    dom.resultCtaTitle.append(el('strong', null, `Get the full A$79 four-area assessment for ${repoFull}`));
+    dom.resultCtaTitle.append(el('strong', null, `Get the full assessment for ${repoFull}`));
     dom.resultCtaDetail.textContent = privateSource
-      ? `Local browser checks ran without uploading source code. Upgrade to run containerised Gitleaks, OSV-Scanner CVE DB, Opengrep SAST, TypeScript AST, and receive a consolidated PDF + Markdown backlog (private uploads deleted immediately after build).`
+      ? 'Your free scan ran locally in the browser. Upgrade for full-tree security and dependency checks, a consolidated PDF report, and a prioritised remediation backlog (uploaded source is deleted after analysis).'
       : unread > 0
-        ? `This free scan read ${coverage.sampledFiles} of ${coverage.totalFiles} files (${unread} outside browser budget). Upgrade for full-tree container scanners (Gitleaks, OSV-Scanner, Opengrep, TS AST, Impeccable CLI, Vale) plus a PDF report and Wave 1-3 Markdown backlog.`
-        : `Upgrade to verify ${repoFull} with containerised Gitleaks secrets, OSV-Scanner CVEs, Opengrep SAST, TypeScript Compiler AST, dependency-cruiser, Impeccable CLI, and receive a PDF report + Markdown backlog.`;
+        ? `This free scan inspected ${coverage.sampledFiles} of ${coverage.totalFiles} files (${unread} unread). Upgrade for full-tree analysis, a consolidated PDF report, and a prioritised remediation backlog.`
+        : `Upgrade to run deeper security, dependency, and code-quality checks across ${repoFull}, delivered as a PDF report and prioritised remediation backlog.`;
   }
 
   return {

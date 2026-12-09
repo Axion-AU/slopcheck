@@ -53,7 +53,11 @@ export function renderAssessmentGuide(guide) {
     <section>
       <h2>What source inspection can establish</h2>
       <p>${esc(guide.evidence)}</p>
-      <p><a href="/">Run the free assessment</a> · <a href="/methodology/">Review the scanner’s coverage</a> · <a href="/sample-report/">Inspect the sample output</a></p>
+      <nav aria-label="Next steps">
+        <a href="/">Run the free assessment</a>
+        <a href="/methodology/">Review the scanner’s coverage</a>
+        <a href="/sample-report/">Inspect the sample output</a>
+      </nav>
     </section>
     <p><a href="${esc(guide.next.href)}">${esc(guide.next.title)}</a></p>
     </article>`,

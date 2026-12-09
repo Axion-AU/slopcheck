@@ -12,6 +12,7 @@ const MARKUP_EXT = /\.(?:html?|astro|vue|svelte)$/i;
 const JSX_EXT = /\.(?:jsx|tsx)$/i;
 const LOCALE_JSON_RE = /(?:^|\/)(?:locales?|i18n|messages|translations)\/.*\.json$/i;
 const LEGAL_PATH_RE = /(?:^|\/)(?:terms|privacy|legal|policy|cookies?|compliance|licence|license)/i;
+const TECHNICAL_DOCS_PATH_RE = /(?:^|\/)(?:methodology|docs|documentation|architecture|security|specs?|reference|api-docs)(?:\/|\.|$)/i;
 
 const UI_ATTR_NAMES = new Set([
   "placeholder",
@@ -249,7 +250,7 @@ export const PROSE_PATTERNS = [
 
 const WEAK_CTA_RE = /^(?:submit|click\s+here|learn\s+more|get\s+started|read\s+more)$/i;
 
-const CTA_IMPL_PAREN_RE = /\((?:[^)]*\b(?:supports?|accepts?|powered\s+by|via\s+\w+|uses?\s+\w+|promo\s*codes?|coupons?|stripe|paypal|paddle|oauth|saml|sso|jwt|webhook|api|docker|container(?:ised|ized)?|serverless|isolated|encrypted|gdpr|soc\s*2|pci|json|markdown|async|queued)\b[^)]*)\)/i;
+const CTA_IMPL_PAREN_RE = /\((?:[^)]*\b(?:supports?|accepts?|powered\s+by|via\s+\w+|uses?\s+\w+|promo\s*codes?|coupons?|stripe|paypal|paddle|oauth|saml|sso|jwt|webhook|api|docker|container(?:ised|ized)?|serverless|isolated|encrypted|gdpr|soc\s*2|pci|json|markdown|async|queued|stays?\s+in\s+browser|runs?\s+in\s+browser|in[\s-]browser|zero\s+upload|no\s+upload|client[\s-]side)\b[^)]*)\)/i;
 const CTA_IMPL_PHRASE_RE = /\b(?:supports?\s+promo(?:\s*codes?)?|promo\s*codes?\s+accepted|powered\s+by\s+\w+|via\s+(?:stripe|api|webhook|oauth)|container(?:ised|ized)\s+\w+|isolated\s+infrastructure)\b/i;
 
 const IMPL_LEAKAGE_PATTERNS = [
@@ -269,7 +270,14 @@ const IMPL_LEAKAGE_PATTERNS = [
     re: /\bwave\s+1\s*(?:to|-|–|—)\s*\d+\s+(?:markdown\s+|coding-agent\s+|engineering\s+|ticket\s+)*backlog\b/i,
     why: "Internal sprint or wave numbering exposes engineering workflow jargon instead of describing the prioritised remediation backlog.",
   },
+  {
+    re: /\bpure-js\s+(?:engine|engineering|checks?|scanners?)\b|\boutside\s+browser\s+budget\b|\bcontainer-only\s+tools\s+deferred\b|\buploaded\s+encrypted\s+over\s+https\b/i,
+    why: "Runtime implementation constraints ('pure-JS', 'browser budget', 'encrypted over HTTPS') expose engineering internals instead of clear user-facing limits.",
+  },
 ];
+
+const ROADMAP_LEAKAGE_RE = /\b(?:architecture\s+ready|pricing\s+pending\s+review|planned\s+(?:roadmap|low-cost\s+tier|future\s+tier)|feature\s+index\s+and\s+evidence\s+schema|internal\s+roadmap)\b/i;
+const TOOL_STACK_TOKEN_RE = /\b(?:gitleaks|osv-scanner|opengrep|semgrep|sonarqube|snyk|trivy|bandit|eslint|oxlint|biome|prettier|stylelint|ruff|mypy|pylint|flake8|tsc|typescript\s+(?:compiler\s+)?ast|dependency-cruiser|dep-cruiser|lizard|impeccable(?:\s+cli)?|vale|codeql|checkov|tfsec|hadolint|shellcheck|docker|kubernetes|terraform|prometheus|grafana)\b/gi;
 
 export function makeCopyEvidence({
   toolName,
@@ -431,6 +439,51 @@ export function runCopywritingStructuralAudit({ tree, profile, commitSha = "defa
             suggestion: `Remove the internal technical or processor detail ("${m[0]}") and state the customer benefit and delivery expectation in plain language.`,
             mustPreserve: "Keep accurate pricing, delivery timeframe, and essential customer expectations.",
             certainty: "replace_or_delete",
+          })
+        );
+      }
+    }
+
+    const roadmapMatch = seg.text.match(ROADMAP_LEAKAGE_RE);
+    if (roadmapMatch) {
+      evidence.push(
+        makeCopyEvidence({
+          toolName: "copywriting-audit",
+          toolVersion: "4.0.0",
+          ruleId: "copy-roadmap-leakage",
+          commitSha,
+          seg,
+          classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
+          severity: "medium",
+          title: "Unlaunched roadmap or internal architecture status exposed on customer page",
+          why: "Advertising unlaunched tiers, 'architecture ready' status, or internal schema names distracts buyers from what is actually for sale.",
+          suggestion: `Remove the internal roadmap or architecture status ("${roadmapMatch[0]}") and present only active, purchasable options.`,
+          mustPreserve: "Keep accurate pricing and scope for active offerings.",
+          certainty: "replace_or_delete",
+        })
+      );
+    }
+
+    if (!seg.isHeading && !TECHNICAL_DOCS_PATH_RE.test(seg.path)) {
+      const matchedTools = new Set(
+        Array.from(seg.text.matchAll(TOOL_STACK_TOKEN_RE), (match) => match[0].toLowerCase().replace(/\s+/g, " "))
+      );
+      if (matchedTools.size >= 4) {
+        evidence.push(
+          makeCopyEvidence({
+            toolName: "copywriting-audit",
+            toolVersion: "4.0.0",
+            ruleId: "copy-tool-stack-dump",
+            commitSha,
+            seg,
+            classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
+            severity: "low",
+            title: "Internal scanner or tool-stack inventory dumped into customer copy",
+            why: `Listing ${matchedTools.size} internal scanner or tool names in sales copy forces customers to translate tooling into business outcomes.`,
+            suggestion:
+              "Summarise the customer outcomes (for example, security, dependency, and code-quality checks) and link to a technical methodology page for the full tool inventory.",
+            mustPreserve: "Keep a link to technical documentation if buyers need exact tool details.",
+            certainty: "review_first",
           })
         );
       }

@@ -161,7 +161,7 @@ export function buildReportEmail(report, { link, backlogLink, evidenceLink, link
       summaryLine,
       `Next step: ${next}`,
       ``,
-      `Your PDF assessment and Wave 1 to 3 Markdown backlog are attached. You can also download all deliverables until ${linkExpiresOn}:`,
+      `Your PDF assessment and prioritised Markdown backlog are attached. You can also download all deliverables until ${linkExpiresOn}:`,
       link ? `PDF assessment: ${link}` : null,
       mdLink ? `Markdown backlog: ${mdLink}` : null,
       evidenceLink ? `Technical evidence (JSON): ${evidenceLink}` : null,
@@ -176,7 +176,7 @@ export function buildReportEmail(report, { link, backlogLink, evidenceLink, link
     const html = htmlShell(
       `Your assessment for ${repository}`,
       [
-        paragraph(`Your SlopCheck assessment is attached as a PDF report and Wave 1 to 3 Markdown backlog.`),
+        paragraph(`Your SlopCheck assessment is attached as a PDF report and prioritised Markdown backlog.`),
         paragraph(summaryLine),
         paragraph(next),
         `<p style="margin:18px 0 10px">${primaryDownloads

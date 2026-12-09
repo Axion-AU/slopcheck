@@ -71,8 +71,11 @@ test("copywriting audit flags implementation details in CTAs and checkout plumbi
     <h2>Comprehensive Assessment</h2>
     <p>Stripe promotion codes accepted at checkout. Stripe sends your payment receipt immediately.</p>
     <p>Containerised assessment runs on isolated infrastructure and emails a Wave 1 to 3 Markdown backlog.</p>
+    <p>SlopCheck Lite (architecture ready) — Pricing pending review. Pure-JS checks uploaded encrypted over HTTPS.</p>
+    <p>Runs Gitleaks, OSV-Scanner, Opengrep, TypeScript AST, and Vale across your repo.</p>
     <a class="btn" href="/buy">Proceed to A$79 checkout (supports promo codes)</a>
     <button type="button">Continue (powered by Stripe)</button>
+    <button type="button">Local ZIP archive (private stays in browser)</button>
   </main>
 </body>
 </html>`,
@@ -84,9 +87,32 @@ test("copywriting audit flags implementation details in CTAs and checkout plumbi
   });
   const ctaHits = bloatedRes.evidence.filter((e) => e.ruleId === "copy-cta-implementation-detail");
   const leakageHits = bloatedRes.evidence.filter((e) => e.ruleId === "copy-implementation-leakage");
+  const roadmapHits = bloatedRes.evidence.filter((e) => e.ruleId === "copy-roadmap-leakage");
+  const toolDumpHits = bloatedRes.evidence.filter((e) => e.ruleId === "copy-tool-stack-dump");
   assert.equal(ctaHits.length, 1, "should group CTA implementation-detail hits");
-  assert.equal(ctaHits[0].evidence.related.length, 1, "should attach second offending CTA as related");
-  assert.equal(leakageHits.length, 4, "should catch promo codes, Stripe receipt, isolated infrastructure, and Wave 1 to 3 backlog");
+  assert.equal(ctaHits[0].evidence.related.length, 2, "should attach offending CTAs including browser qualifier");
+  assert.equal(leakageHits.length, 5, "should catch promo codes, Stripe receipt, isolated infrastructure, Wave 1 to 3 backlog, and Pure-JS / encrypted over HTTPS");
+  assert.equal(roadmapHits.length, 1, "should catch architecture ready / pricing pending review");
+  assert.equal(toolDumpHits.length, 1, "should catch 4+ scanner inventory dump on customer page");
+
+  const techDocsTree = {
+    paths: ["package.json", "src/pages/methodology.html"],
+    files: {
+      "package.json": JSON.stringify({ name: "checkout-ui", private: true }),
+      "src/pages/methodology.html": `<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>Methodology</title></head>
+<body><main><p>Runs Gitleaks, OSV-Scanner, Opengrep, TypeScript AST, and Vale across your repo.</p></main></body></html>`,
+    },
+  };
+  const techDocsRes = runCopywritingStructuralAudit({
+    tree: techDocsTree,
+    profile: classifyRepository(techDocsTree),
+  });
+  assert.equal(
+    techDocsRes.evidence.filter((e) => e.ruleId === "copy-tool-stack-dump").length,
+    0,
+    "should allow scanner inventory lists on methodology/documentation pages"
+  );
 
   const cleanTree = {
     paths: ["package.json", "src/pages/pricing.html"],

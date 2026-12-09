@@ -9,7 +9,7 @@ export function renderTermsPage() {
   <section class="prose wrap narrow">
     <h2>What you are buying</h2>
     <p>
-      The SlopCheck A$79 assessment is an automated static review of one public GitHub repository or a connected multi-repository software system (using public repository URLs and/or an uploaded ZIP intake package). It delivers a client-ready consolidated PDF report, a Wave 1 to 3 Markdown ticket backlog, and structured JSON evidence by email and expiring signed download links.
+      The SlopCheck A$79 assessment is an automated static review of one public GitHub repository or a connected multi-repository software system (using public repository URLs and/or an uploaded ZIP intake package). It delivers a client-ready consolidated PDF report, a prioritised Markdown remediation backlog, and structured JSON evidence by email and expiring signed download links.
     </p>
 
     <h2>What it is not</h2>
@@ -55,7 +55,7 @@ export function renderTermsPage() {
   </section>`;
 
   return renderPage({
-    title: "Terms for the Slopcheck written report | Slopcheck",
+    title: "Terms for the SlopCheck written report | SlopCheck",
     description:
       "Terms of sale and privacy notice for SlopCheck Free and A$79 assessments: local browser ZIP processing, private intake deletion, refunds, GST, and zero-cookie sponsorship.",
     canonicalPath: "/terms/",
@@ -67,12 +67,12 @@ export function renderTermsPage() {
 export function renderThanksPage() {
   const mainHtml = `  <section class="page-hero wrap narrow">
     <h1>Your order is confirmed</h1>
-    <p class="lede">Thank you for ordering a Slopcheck assessment.</p>
+    <p class="lede">Thank you for ordering a SlopCheck assessment.</p>
     <p>
-      Stripe will send your payment receipt immediately, and your assessment is queued for processing now. You will receive one SlopCheck email containing your PDF report, Wave 1 to 3 Markdown backlog, and secure download links within 30 to 90 minutes.
+      Your assessment is now underway. You will receive your PDF report, prioritised remediation backlog, and download links by email within 30–90 minutes.
     </p>
     <p>
-      If we are unable to access or assess your submission, we will send you an explanation by email and automatically issue a full refund via Stripe.
+      If we are unable to access or assess your submission, we will email you an explanation and automatically issue a full refund.
     </p>
     <p>
       If your report has not arrived within two hours, check your spam folder before contacting <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a> from your checkout email address.
@@ -84,9 +84,9 @@ export function renderThanksPage() {
   </section>`;
 
   return renderPage({
-    title: "Your order is confirmed | Slopcheck",
+    title: "Your order is confirmed | SlopCheck",
     description:
-      "Your SlopCheck payment succeeded. Stripe sends your receipt immediately and your PDF report and Markdown backlog arrive within 30 to 90 minutes.",
+      "Your SlopCheck order is confirmed. Your PDF report and prioritised remediation backlog will arrive by email within 30–90 minutes.",
     canonicalPath: null,
     activeNav: "/report/",
     robots: "noindex,follow",

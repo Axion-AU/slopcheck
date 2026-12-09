@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 import { renderPage, PRIMARY_NAV, FOOTER_GROUPS, STRIPE_URL, esc } from "../src/site/layout.js";
+import { classifyRepository } from "../src/engine/classify.js";
+import { runCopywritingStructuralAudit } from "../src/engine/scanners/copywriting-core.js";
 
 const BUILT_HTML_FILES = [
   "public/index.html",
@@ -106,4 +108,37 @@ test("report purchase section is customer-facing and links to valid terms anchor
 
   assert.ok(termsHtml.includes('id="privacy"'), "/terms/ has #privacy anchor");
   assert.ok(termsHtml.includes('id="refunds"'), "/terms/ has #refunds anchor");
+});
+
+test("all 9 built site HTML pages pass SlopCheck copywriting audit with zero findings", async () => {
+  const allHtmlPaths = [
+    ...BUILT_HTML_FILES,
+    "public/guides/production-readiness/index.html",
+    "public/guides/codebase-handover/index.html",
+  ];
+  const files = Object.fromEntries(
+    await Promise.all(allHtmlPaths.map(async (p) => [p, await readFile(p, "utf8")]))
+  );
+  const tree = { paths: allHtmlPaths, files };
+  const res = runCopywritingStructuralAudit({ tree, profile: classifyRepository(tree) });
+  assert.equal(
+    res.evidence.length,
+    0,
+    `expected 0 copywriting findings across built site, got: ${res.evidence.map((e) => `${e.path}:${e.startLine} [${e.ruleId}] ${e.evidence.snippet}`).join("\n")}`
+  );
+
+  for (const pagePath of ["public/index.html", "public/report/index.html", "public/thanks/index.html"]) {
+    const html = files[pagePath];
+    for (const banned of [
+      "architecture ready",
+      "Pricing pending review",
+      "Wave 1 to 3",
+      "Wave 1–3",
+      "Stripe sends your payment receipt",
+      "Stripe will send your payment receipt",
+      "private stays in browser",
+    ]) {
+      assert.equal(html.includes(banned), false, `${pagePath} excludes "${banned}"`);
+    }
+  }
 });

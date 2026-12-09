@@ -30,9 +30,9 @@
 
 <header class="site">
   <div class="wrap site-inner">
-    <a class="brand" href="/" aria-label="Slopcheck home">
+    <a class="brand" href="/" aria-label="SlopCheck home">
       <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 24l6-16 5 11 6-11"></path></svg>
-      <span>Slopcheck</span>
+      <span>SlopCheck</span>
     </a>
     <nav aria-label="Main">
       <a href="/">Scanner</a>
@@ -67,7 +67,7 @@
 
     <h2>Multi-repository system &amp; extension contract detection</h2>
     <p>
-      For connected software systems (frontend + backend + extension repositories or mixed URL + ZIP inputs), SlopCheck applies inference-free semantic and structural matching, combining identifier normalisation (excluding boilerplate framework keywords and generic route/model names), TF-IDF similarity, MinHash signatures, API client-to-server route contracts, shared domain data models, host-stub <code>tsconfig</code> aliases, and domain-specific extension manifest fields. Unrelated repositories are rejected before paid assessment; ambiguous pairs (such as standalone published utility libraries) require brief customer clarification.
+      For connected software systems (such as a frontend, backend, and extension repository, or mixed URL and ZIP inputs), SlopCheck applies deterministic semantic and structural matching. It combines normalised identifier matching, TF-IDF similarity, MinHash signatures, API route contracts, shared data models, host <code>tsconfig</code> aliases, and extension manifest fields. Unrelated repositories are rejected before paid assessment; ambiguous pairs (such as standalone utility libraries) prompt for brief customer clarification.
     </p>
 
     <h2>OWASP CWE / ASVS mapping, AST verification &amp; benchmark boundaries</h2>
@@ -78,7 +78,7 @@
       Applicable security findings map deterministically to CWE identifiers and OWASP ASVS references (including <code>CWE-78</code> OS Command Injection, <code>CWE-79</code> XSS, <code>CWE-22</code> Path Traversal, <code>CWE-798</code> Hardcoded Credentials, and <code>CWE-1395</code> Vulnerable Components).
     </p>
     <p>
-      <strong>Synthetic smoke vs external benchmarks (non-endorsement):</strong> CWE, OWASP Benchmark, and OWASP ASVS references are used solely for internal regression calibration and educational taxonomy. Our CI smoke suite reports metrics from 4 synthetic paired JS/TS checks clearly labelled as a synthetic smoke check (<code>notFullOwaspBenchmark: true</code>), separate from pinned external OSS reference runs published at <a href="/benchmarks/results.json"><code>/benchmarks/results.json</code></a>. SlopCheck does not imply OWASP certification, endorsement, or full OWASP BenchmarkJava execution.
+      <strong>Synthetic smoke vs external benchmarks (non-endorsement):</strong> CWE, OWASP Benchmark, and OWASP ASVS references are used solely for internal regression calibration and educational taxonomy. Our CI smoke suite reports metrics from 4 synthetic paired JS/TS checks clearly labelled as a synthetic smoke check (not a full OWASP Benchmark run), separate from pinned external OSS reference runs published at <a href="/benchmarks/results.json"><code>/benchmarks/results.json</code></a>. SlopCheck does not imply OWASP certification, endorsement, or full OWASP BenchmarkJava execution.
     </p>
 
     <h2>Composable architecture &amp; language coverage limits</h2>
@@ -86,7 +86,7 @@
       <li><strong>Composable characteristics:</strong> Applications are profiled by observed implementation capabilities (for example chat bot client + dynamic module loader + HTTP server + database persistence + container config) rather than assuming a single mutually exclusive archetype from dependencies alone.</li>
       <li><strong>Strongest static coverage:</strong> JavaScript, TypeScript, Astro, HTML/CSS/SCSS, JSX/TSX, Python, package manifests/lockfiles, Dockerfiles, and GitHub Actions CI.</li>
       <li><strong>Explicit partial coverage:</strong> Repositories containing C, C++, C#/.NET, Go, Rust, or Java currently receive package, configuration, complexity, and structural heuristics rather than full compiler taint tracing, and surface a prominent <code>Language coverage limitation</code> notice.</li>
-      <li><strong>Free browser vs Paid container caps:</strong> Free browser checks inspect up to 250 prioritised GitHub files (3 MB) or 500 local ZIP text files (6 MB) using pure-JS scanners with zero source retention. Paid A$79 runs inside isolated <code>--network=none</code> containers reading up to 1,500 files (single repo, 8 MB) or 2,500 files (multi-repo system, 14 MB) and runs native Gitleaks, OSV-Scanner CVE DB, Opengrep MIT SAST rules, Oxlint, dependency-cruiser, Lizard, Ruff, Trivy, Impeccable CLI, and Vale.</li>
+      <li><strong>Free browser vs Paid container caps:</strong> Free browser checks inspect up to 250 prioritised GitHub files (3 MB) or 500 local ZIP text files (6 MB) using browser-native checks with zero source retention. The A$79 assessment runs inside isolated, network-disabled containers reading up to 1,500 files (single repo, 8 MB) or 2,500 files (multi-repo system, 14 MB). It runs Gitleaks, OSV-Scanner CVE DB, Opengrep MIT SAST rules, Oxlint, dependency-cruiser, Lizard, Ruff, Trivy, Impeccable CLI, and Vale.</li>
       <li><strong>What static analysis cannot verify:</strong> Neither tier boots your application, executes untrusted submitted code, runs production database probes, or replaces penetration testing or legal counsel.</li>
     </ul>
     <p class="cta-row">
@@ -99,8 +99,8 @@
 <footer class="site">
   <div class="wrap footer-grid">
     <div class="footer-brand">
-      <p><strong>Slopcheck</strong> by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne.</p>
-      <p class="muted">ABN 31 279 957 127. Browser scans run locally against GitHub; paid reports discard source after build.</p>
+      <p><strong>SlopCheck</strong> by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne.</p>
+      <p class="muted">ABN 31 279 957 127. Browser scans run locally; paid reports discard submitted source after analysis.</p>
     </div>
     <div class="footer-col">
         <h2>Product</h2>
