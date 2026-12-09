@@ -1,0 +1,1 @@
+{"name":"cal-cwe601-safe-allowlist","type":"module","dependencies":{"express":"^4.21.0"}}

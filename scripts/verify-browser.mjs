@@ -458,7 +458,10 @@ async function main() {
     await setViewport(1440, 900, false);
     await navigate("/");
 
-    await waitFor(`document.getElementById('assessment-activity-count').textContent === '5'`);
+    await waitFor(`(() => {
+      const el = document.getElementById('assessment-activity-count');
+      return el && el.textContent === String(1 + Number(el.dataset.researchAssessments) + 3);
+    })()`);
 
     // 2a. Empty submit -> error state
     await evalJs(`document.getElementById('scan-btn').click()`);

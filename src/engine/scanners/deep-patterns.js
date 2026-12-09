@@ -13,6 +13,12 @@ function lineOf(text, index) {
   return text.slice(0, Math.max(0, index)).split("\n").length;
 }
 
+function maskJsComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
+    .replace(/^\s*\/\/.*$/gm, (m) => m.replace(/[^\n]/g, " "));
+}
+
 function isProductionRole(role) {
   return role === "production" || role === "framework-entrypoint";
 }
@@ -142,12 +148,13 @@ export function runDeepPatternsScanner({ tree, profile, commitSha = "default-bra
     };
   }
 
-  for (const [path, text] of Object.entries(files)) {
-    if (!SOURCE_EXT_RE.test(path) || typeof text !== "string" || text.length === 0) continue;
+  for (const [path, rawText] of Object.entries(files)) {
+    if (!SOURCE_EXT_RE.test(path) || typeof rawText !== "string" || rawText.length === 0) continue;
     const role = fileRoles[path] || "production";
     if (!isProductionRole(role)) continue;
+    const text = maskJsComments(rawText);
 
-    // 1. Unsafe shell command construction (execSync / exec with template interpolation or string concat)
+    // 1. Unsafe shell command construction (execSync / exec with template interpolation or string concat, or spawn with shell: true)
     for (const m of text.matchAll(/\b(?:execSync|exec)\s*\(\s*(?:`([^`]*\$\{[^}]+\}[^`]*)`|(['"][^'"]*['"]\s*\+\s*[A-Za-z_]))/g)) {
       const ln = lineOf(text, m.index);
       record(`shell-command-injection:${path}`, role, {
@@ -164,6 +171,25 @@ export function runDeepPatternsScanner({ tree, profile, commitSha = "default-bra
           snippet: m[0].slice(0, 180),
           consequence: "Remote or operator-supplied URLs, branch names, or module names can execute arbitrary shell commands on the host.",
           recommendedAction: "Replace `execSync`/`exec` shell strings with `execFile`/`execFileSync` or `spawn` passing static binary names and an explicit `argv` array with `shell: false`.",
+        },
+      });
+    }
+    for (const m of text.matchAll(/\b(?:spawn|execFile|execFileSync)\s*\(\s*(?:`[^`]*\$\{[^}]+\}[^`]*`|['"][^'"]*['"]\s*\+\s*[A-Za-z_])[^)\n]*\{[^}\n]*\bshell\s*:\s*true\b/g)) {
+      const ln = lineOf(text, m.index);
+      record(`shell-command-injection:${path}`, role, {
+        ruleId: "shell-command-injection",
+        dimension: DIMENSIONS.SECRETS_SECURITY,
+        path,
+        startLine: ln,
+        classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+        severity: "high",
+        confidence: "high",
+        title: "Subprocess spawned with `shell: true` and interpolated command expression",
+        summary: `${path}:${ln} invokes subprocess with \`shell: true\` and a concatenated/interpolated command string.`,
+        evidence: {
+          snippet: m[0].slice(0, 180),
+          consequence: "Shell metacharacters in arguments can execute arbitrary host commands.",
+          recommendedAction: "Pass argv elements separately and remove `shell: true`.",
         },
       });
     }
@@ -388,6 +414,188 @@ export function runDeepPatternsScanner({ tree, profile, commitSha = "default-bra
         evidence: {
           consequence: "Repeated hot-reloads or runtime module reloads can accumulate duplicate listeners and double-fire handlers.",
           recommendedAction: "Register long-lived listeners once at client startup or detach prior listeners cleanly on reload.",
+        },
+      });
+    }
+
+    // 10. Request-derived path join without containment guard (CWE-22)
+    if (!/\bpath\.relative\s*\(|\bstartsWith\s*\(/.test(text)) {
+      for (const m of text.matchAll(/\bpath\.(?:join|resolve)\s*\([^)\n]*\b(?:req|request)\.(?:query|params|body)\b[^)\n]*\)/g)) {
+        if (!/\b(?:readFile|readFileSync|writeFile|writeFileSync|createReadStream|sendFile)\b/.test(text)) continue;
+        const ln = lineOf(text, m.index);
+        record(`path-traversal:${path}:${ln}`, role, {
+          ruleId: "path-traversal",
+          dimension: DIMENSIONS.SECRETS_SECURITY,
+          path,
+          startLine: ln,
+          classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+          severity: "high",
+          confidence: "high",
+          title: "Request-derived path joined without containment guard",
+          summary: `${path}:${ln} joins request input into a filesystem path without \`path.relative\` or prefix containment.`,
+          evidence: {
+            snippet: m[0].slice(0, 150),
+            consequence: "Traversal sequences (`../`) can read or serve arbitrary files outside the root directory.",
+            recommendedAction: "Verify `!path.relative(root, target).startsWith('..') && !path.isAbsolute(rel)` before reading or sending the file.",
+          },
+        });
+      }
+    }
+
+    // 11. SQL Injection (CWE-89)
+    const dynSqlVarNames = new Set();
+    for (const vm of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_]\w*)\s*=\s*(?:`[^`]*\b(?:SELECT|INSERT|UPDATE|DELETE|DROP|ALTER|CREATE)\b[^`]*\$\{[^}]+\}[^`]*`|['"][^'"]*\b(?:SELECT|INSERT|UPDATE|DELETE|DROP|ALTER|CREATE)\b[^'"]*['"]\s*\+)/gi)) {
+      dynSqlVarNames.add(vm[1]);
+    }
+    for (const m of text.matchAll(/\.\s*(?:query|execute|all|get|run|raw)\s*\(\s*(?:(`[^`\n]+`)|((?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')\s*\+\s*[^,\n)]+)|([A-Za-z_]\w*)\s*([,)]))/g)) {
+      const tpl = m[1];
+      const concat = m[2];
+      const varName = m[3];
+      const afterVar = m[4];
+      const directDyn =
+        (tpl && /\$\{[^}]+\}/.test(tpl) && /\b(?:SELECT|INSERT|UPDATE|DELETE|DROP|ALTER|CREATE)\b/i.test(tpl)) ||
+        (concat && /\b(?:SELECT|INSERT|UPDATE|DELETE|DROP|ALTER|CREATE)\b/i.test(concat));
+      const varDyn = varName && dynSqlVarNames.has(varName) && afterVar === ")";
+      if (directDyn || varDyn) {
+        const ln = lineOf(text, m.index);
+        record(`sql-injection:${path}:${ln}`, role, {
+          ruleId: "sql-injection",
+          dimension: DIMENSIONS.SECRETS_SECURITY,
+          path,
+          startLine: ln,
+          classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+          severity: "high",
+          confidence: "high",
+          title: "Dynamic SQL string passed without parameterisation",
+          summary: `${path}:${ln} interpolates or concatenates values into a SQL query.`,
+          evidence: {
+            snippet: m[0].slice(0, 150),
+            consequence: "Untrusted input can modify SQL query semantics.",
+            recommendedAction: "Use parameterised placeholders (`$1` or `?`) with bound arguments.",
+          },
+        });
+      }
+    }
+
+    // 12. Code Injection (CWE-94): dynamic `eval` / `new Function`
+    for (const m of text.matchAll(/(?<![A-Za-z0-9_.])eval\s*\(\s*([^)\n]+)\)|\bnew\s+Function\s*\(([^)\n]+)\)/g)) {
+      const arg = (m[1] || m[2] || "").trim();
+      if (!arg || /^(['"`])[^'"`]*\1$/.test(arg)) continue;
+      const ln = lineOf(text, m.index);
+      record(`code-injection:${path}:${ln}`, role, {
+        ruleId: "code-injection",
+        dimension: DIMENSIONS.SECRETS_SECURITY,
+        path,
+        startLine: ln,
+        classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+        severity: "high",
+        confidence: "high",
+        title: "Dynamic code execution via eval() or new Function()",
+        summary: `${path}:${ln} executes a dynamic runtime string.`,
+        evidence: {
+          snippet: m[0].slice(0, 150),
+          consequence: "External input reaching dynamic code evaluation executes arbitrary JavaScript.",
+          recommendedAction: "Use `JSON.parse()` or an explicit expression parser.",
+        },
+      });
+    }
+
+    // 13. Weak Hash (CWE-328): `createHash('md5'|'sha1')`
+    for (const m of text.matchAll(/\bcreateHash\s*\(\s*['"](md5|sha1)['"]\s*\)/gi)) {
+      const ln = lineOf(text, m.index);
+      record(`weak-hash:${path}:${ln}`, role, {
+        ruleId: "weak-hash",
+        dimension: DIMENSIONS.SECRETS_SECURITY,
+        path,
+        startLine: ln,
+        classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+        severity: "medium",
+        confidence: "high",
+        title: `Weak cryptographic hash (${m[1].toUpperCase()}) used via createHash()`,
+        summary: `${path}:${ln} uses collision-vulnerable \`${m[1]}\`.`,
+        evidence: {
+          snippet: m[0],
+          consequence: "MD5 and SHA-1 are vulnerable to collision attacks.",
+          recommendedAction: "Use `sha256` / `sha512` for digests or `scryptSync` / `argon2` for passwords.",
+        },
+      });
+    }
+
+    // 14. Open Redirect (CWE-601)
+    const reqRedirectVars = new Set();
+    for (const vm of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_]\w*)\s*=\s*[^;\n]*\b(?:req|request)\.(?:query|body|params)\b[^\n;]*/g)) {
+      reqRedirectVars.add(vm[1]);
+    }
+    if (!/\.(?:has|includes)\s*\(|\bnew\s+URL\b|\bALLOWED|\bROUTE_MAP\s*\[|startsWith\s*\(\s*['"]\/['"]\s*\)/.test(text)) {
+      for (const m of text.matchAll(/\b(?:res|reply)\.redirect\s*\(\s*([^)\n]+)\)/g)) {
+        const target = m[1].trim();
+        if (/^['"]/.test(target) || /^`\/[^/]/.test(target)) continue;
+        if (/\b(?:req|request)\.(?:query|body|params)\b/.test(target) || reqRedirectVars.has(target)) {
+          const ln = lineOf(text, m.index);
+          record(`open-redirect:${path}:${ln}`, role, {
+            ruleId: "open-redirect",
+            dimension: DIMENSIONS.SECRETS_SECURITY,
+            path,
+            startLine: ln,
+            classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+            severity: "medium",
+            confidence: "high",
+            title: "Unvalidated request-controlled redirect target",
+            summary: `${path}:${ln} redirects to a request-derived URL without an allowlist check.`,
+            evidence: {
+              snippet: m[0].slice(0, 150),
+              consequence: "Attackers can redirect users to external phishing domains.",
+              recommendedAction: "Validate redirect targets against an allowlist of local routes or trusted hosts.",
+            },
+          });
+        }
+      }
+    }
+
+    // 15. SSRF (CWE-918)
+    if (!/\bnew\s+URL\b[\s\S]{0,220}?\b(?:hostname|host|origin|ALLOWED_HOSTS)\b/.test(text)) {
+      for (const m of text.matchAll(/\bfetch\s*\(\s*([^,\n)]+)/g)) {
+        const arg = m[1].trim();
+        if (/^['"`]https?:\/\//i.test(arg)) continue;
+        if (/\b(?:req|request)\.(?:query|body|params)\b/.test(arg) || reqRedirectVars.has(arg)) {
+          const ln = lineOf(text, m.index);
+          record(`ssrf:${path}:${ln}`, role, {
+            ruleId: "ssrf",
+            dimension: DIMENSIONS.SECRETS_SECURITY,
+            path,
+            startLine: ln,
+            classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+            severity: "high",
+            confidence: "high",
+            title: "Server-side fetch uses unvalidated request-controlled URL",
+            summary: `${path}:${ln} fetches a request-supplied URL without host allowlisting.`,
+            evidence: {
+              snippet: m[0].slice(0, 150),
+              consequence: "Attackers can induce the server to request internal services or metadata endpoints.",
+              recommendedAction: "Parse the URL and validate scheme and hostname against an explicit allowlist.",
+            },
+          });
+        }
+      }
+    }
+
+    // 16. Split concatenated provider secret literals (`"sk_live_" + "..."`)
+    for (const m of text.matchAll(/(['"])(sk_(?:live|test)_|whsec_|AKIA|ghp_)\1\s*\+\s*(['"])([A-Za-z0-9]{10,})\3/g)) {
+      const ln = lineOf(text, m.index);
+      record(`secret-pattern:${path}:${ln}`, role, {
+        ruleId: "secret-pattern",
+        dimension: DIMENSIONS.SECRETS_SECURITY,
+        path,
+        startLine: ln,
+        classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+        severity: "high",
+        confidence: "high",
+        title: "Concatenated provider-shaped secret literal detected in source",
+        summary: `${path}:${ln} constructs a hardcoded provider secret literal via string concatenation.`,
+        evidence: {
+          snippet: m[0].slice(0, 140),
+          consequence: "Hardcoded credentials in source expose sensitive API keys.",
+          recommendedAction: "Move the secret to an environment variable and rotate the exposed key.",
         },
       });
     }

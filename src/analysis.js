@@ -745,7 +745,9 @@ export function analyse(input) {
 
   /* 10. unsafe-html ------------------------------------------------ */
   const unsafePattern = /dangerouslySetInnerHTML|\.(?:inner|outer)HTML\s*=|insertAdjacentHTML\s*\(|document\.write\s*\(|(?:^|[^.\w])eval\(|new Function\(/g;
+  const WEB_OR_JS_EXT = /\.(?:[cm]?[jt]sx?|mjs|cjs|html?|astro|vue|svelte)$/i;
   const unsafeEntries = sourceEntries
+    .filter(([path]) => WEB_OR_JS_EXT.test(path))
     .map(([path, text]) => [path, stripCommentsAndStrings(text)])
     .filter(([, stripped]) => {
       unsafePattern.lastIndex = 0;
