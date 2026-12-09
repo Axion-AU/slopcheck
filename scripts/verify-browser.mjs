@@ -513,7 +513,7 @@ async function main() {
       const ctaHref = document.querySelector('#result-cta a.btn')?.href || '';
       const areaCards = document.querySelectorAll('#areas-grid .area-card').length;
       const sponsorVisible = !document.getElementById('sponsor-slot')?.hidden;
-      const copyPromptCount = document.querySelectorAll('.finding-actions button').length;
+      const copyPromptCount = document.querySelectorAll('.finding-actions button[data-copy-prompt]').length;
       return {
         repoName: document.getElementById('repo-name').textContent,
         grade: document.getElementById('grade-value').textContent,

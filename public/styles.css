@@ -1105,3 +1105,59 @@ footer.site {
 .inventory-body p { margin: 0; }
 .surface-limitation-box { max-width: none; margin: 0 0 1rem; }
 .surface-limitation-box strong { color: var(--ink); }
+
+.corpus-optin {
+  margin-top: 0.7rem;
+  max-width: 44rem;
+  padding: 0.6rem 0.85rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.corpus-optin .hint { margin-top: 0.25rem; }
+
+.remediation-panel, .feedback-panel {
+  margin-top: 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 1.25rem 1.35rem;
+}
+.remediation-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 0.75rem 1rem; margin-bottom: 0.9rem;
+}
+.remediation-head h2, .feedback-panel h2 { margin: 0 0 0.2rem; font-size: 1.2rem; }
+.remediation-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.remediation-list { display: grid; gap: 0.85rem; }
+.remediation-card {
+  background: var(--surface-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 0.95rem 1.05rem;
+}
+.remediation-card h3 { margin: 0 0 0.35rem; font-size: 0.98rem; }
+.remediation-card p { margin: 0 0 0.45rem; font-size: 0.9rem; color: var(--body); }
+.patch-details summary { cursor: pointer; font-weight: 600; font-size: 0.85rem; color: var(--accent); }
+.patch-preview {
+  margin: 0.55rem 0 0;
+  padding: 0.75rem 0.9rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  overflow-x: auto;
+  color: var(--ink);
+  max-width: 100%;
+}
+
+.feedback-form { display: grid; gap: 0.85rem; margin-top: 0.85rem; max-width: 44rem; }
+.feedback-form label { display: grid; gap: 0.35rem; font-size: 0.88rem; font-weight: 600; color: var(--ink); }
+.feedback-form select, .feedback-form textarea {
+  width: 100%; padding: 0.58rem 0.75rem;
+  border: 1px solid var(--rule-strong); border-radius: 7px;
+  background: var(--surface); color: var(--ink); font: inherit; font-size: 0.92rem;
+}
+.feedback-preview-wrap strong { display: block; font-size: 0.82rem; color: var(--muted); }
