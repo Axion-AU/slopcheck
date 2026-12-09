@@ -17,15 +17,15 @@ Maintained by: Axion Ventures (ABN 31 279 957 127), Melbourne, Australia
 
 ## SlopCheck (A$79 Comprehensive Assessment)
 
-- **Price:** A$79 one-off (includes Australian GST, no subscription; Stripe promotion codes supported where offered)
-- **Best for:** Teams and buyers who want containerised full-tree native scanners and/or combined analysis across multi-repository software systems.
-- **Scope and limits:** Supports a single repository (up to 1,500 files / 8 MB) or a connected multi-repository system (up to 10 repositories / 2,500 files / 14 MB across GitHub URLs and/or private ZIP intake archives). Source code and private intakes are wiped immediately after assessment.
+- **Price:** A$79 one-time payment (includes Australian GST, no subscription)
+- **Best for:** Teams and buyers who want complete codebase coverage, deeper security and dependency analysis, and combined analysis across multi-repository software systems.
+- **Scope and limits:** Supports a single repository (up to 1,500 files / 8 MB) or a connected multi-repository system (up to 10 repositories / 2,500 files / 14 MB across GitHub URLs and/or private ZIP intake archives). Source code and private intakes are deleted after analysis.
 - **What is included:**
-  - Inference-free project relationship detection and cross-repository analysis (dependency drift, extension/host contract mismatches, API route/method mismatches, shared model drift, auth/CORS inconsistencies, and uneven CI test gates).
-  - Isolated Docker scanners (Gitleaks, Opengrep, OSV-Scanner CVEs, TypeScript Compiler AST, Oxlint, dependency-cruiser, Lizard, Impeccable CLI, Vale, Trivy Config, and Ruff).
-  - Immediate Stripe payment receipt, followed within 30 to 90 minutes by one SlopCheck delivery email containing three deliverables (and 7-day signed download links):
+  - Cross-repository system analysis (dependency drift, extension/host contract mismatches, API route/method mismatches, shared model drift, auth/CORS inconsistencies, and uneven CI test gates).
+  - Full-tree security, vulnerability, architecture, UI, and copywriting checks (see `/methodology/` for the complete scanner list).
+  - Delivered by email within 30–90 minutes with three deliverables (and 7-day signed download links):
     1. Consolidated plain-English PDF report with executive verdict, subsystem diagrams, and technical evidence.
-    2. Wave 1 to 3 Markdown engineering backlog (`SLOP-01`, `SLOP-02`, ...) with `Blocked by` dependencies, exact repo:file:line links, verification steps, and coding-agent prompts.
+    2. Prioritised Markdown remediation backlog (`SLOP-01`, `SLOP-02`, ...) with `Blocked by` dependencies, exact repo:file:line links, verification steps, and coding-agent prompts.
     3. Structured JSON evidence bundle.
 - **Refund policy:** Immediate explanation and automatic full refund of the paid amount if submitted sources cannot be accessed or assessed. 14-day refund if not delivered as described.
 - **Details & pre-check:** https://slopcheck.axionventures.com.au/report/#precheck

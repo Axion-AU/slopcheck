@@ -264,6 +264,10 @@ export function createOrderStore(env = {}) {
       return reportBackend.has(key);
     },
 
+    async putStoredJson(key, value) {
+      await reportBackend.put(key, JSON.stringify(value));
+    },
+
     async getStoredJson(key) {
       const raw = await reportBackend.get(key);
       return raw ? JSON.parse(decoder.decode(raw.bytes)) : null;

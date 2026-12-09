@@ -249,3 +249,126 @@ test("scheduled delivery recovers after transient Resend outage and sends immedi
   const finalOrd = JSON.parse(await (await bucket.get("orders/cs_test_retry_1.json")).text());
   assert.equal(finalOrd.status, "delivered");
 });
+
+test("verified Bluesky share queues the pinned A$15.80 report and public cron delivers it once", async () => {
+  let now = new Date("2026-12-05T10:00:00.000Z");
+  const revision = "b".repeat(40);
+  const treeSha = "a".repeat(40);
+  const checkoutId = "cs_test_share_1";
+  const checkoutUrl = `https://checkout.stripe.com/c/pay/${checkoutId}`;
+  const origin = "https://slopcheck.test";
+  const hooksOrigin = "https://hooks.slopcheck.test";
+  const env = makeSchedulingEnv({
+    SHARE_PROMOTION_ENABLED: "true",
+    SHARE_STRIPE_CHECKOUT_KEY: "rk_test_mock",
+    SHARE_STRIPE_STANDARD_PRICE: "price_fixture",
+    SHARE_STRIPE_COUPON: "coupon_fixture",
+    SHARE_SIGNING_KEY: "share_signing_fixture",
+  });
+  const hookEnv = { ...env, PUBLIC_BASE_URL: hooksOrigin, REPORT_SIGNING_KEY: "isolated_hooks_signing" };
+  const { fetch: fallback, calls } = makeFetch();
+  let validText;
+  let validLink;
+  let stripeCreations = 0;
+  let returnPost = false;
+  const fetchImpl = async (value, options) => {
+    const url = new URL(value);
+    if (url.hostname === "api.github.com") {
+      return Response.json(url.pathname.endsWith("/HEAD")
+        ? { sha: revision, commit: { tree: { sha: treeSha } } }
+        : { id: 42, full_name: "example/messy-repo", private: false });
+    }
+    if (url.hostname === "public.api.bsky.app") {
+      assert.equal(url.pathname, "/xrpc/app.bsky.feed.getPostThread");
+      const uri = url.searchParams.get("uri");
+      return Response.json({ thread: { post: {
+        uri,
+        author: { did: "did:plc:fixture" },
+        indexedAt: now.toISOString(),
+        record: {
+          text: returnPost ? validText : "An undisclosed post",
+          facets: [{ features: [{ $type: "app.bsky.richtext.facet#link", uri: validLink }] }],
+        },
+      } } });
+    }
+    if (url.pathname === "/v1/checkout/sessions") {
+      stripeCreations++;
+      assert.equal(options.body.get("line_items[0][price]"), "price_fixture");
+      assert.equal(options.body.get("discounts[0][coupon]"), "coupon_fixture");
+      assert.equal(options.body.has("allow_promotion_codes"), false);
+      assert.equal(options.body.get("metadata[repo]"), "example/messy-repo");
+      assert.equal(new URL(options.body.get("cancel_url")).searchParams.get("repo"), "example/messy-repo");
+      return Response.json({
+        id: checkoutId, url: checkoutUrl, livemode: false, currency: "aud",
+        amount_subtotal: 7900, amount_total: 1580, total_details: { amount_discount: 6320 },
+        expires_at: Math.floor(now.getTime() / 1000) + 3600,
+      });
+    }
+    return fallback(value, options);
+  };
+  const options = { fetchImpl, now: () => now, logger: { info() {}, warn() {}, error() {} } };
+  const app = createApp(options);
+  const promo = (body, requestOrigin = origin) => app(new Request(`${origin}/api/share-promotion`, {
+    method: "POST", headers: { Origin: requestOrigin }, body: JSON.stringify(body),
+  }), env);
+  const start = { action: "start", repository: "example/messy-repo", tree: treeSha, verdict: "Investigate", files: 3 };
+  assert.equal((await promo(start, "https://elsewhere.test")).status, 403);
+  assert.equal((await promo({ ...start, tree: "c".repeat(40) })).status, 409);
+  const challenge = await (await promo(start)).json();
+  validText = challenge.text;
+  validLink = validText.split("\n").at(-1);
+  const verification = { action: "verify", token: challenge.token, post: "https://bsky.app/profile/did:plc:fixture/post/abc" };
+  assert.equal((await promo({ ...verification, token: challenge.token + "a" })).status, 404);
+  assert.equal((await promo(verification)).status, 422);
+  assert.equal(stripeCreations, 0);
+  returnPost = true;
+  const issued = { checkout: checkoutUrl, expiresAt: now.getTime() + 3600_000 };
+  assert.deepEqual(await (await promo(verification)).json(), issued);
+  assert.deepEqual(await (await promo(verification)).json(), issued);
+  const repeat = await (await promo(start)).json();
+  validText = repeat.text;
+  validLink = validText.split("\n").at(-1);
+  assert.equal((await promo({ ...verification, token: repeat.token, post: verification.post.replace("/abc", "/def") })).status, 409);
+  assert.equal(stripeCreations, 1);
+
+  const event = checkoutEvent({ sessionId: checkoutId });
+  Object.assign(event.data.object, {
+    payment_link: null, custom_fields: [],
+    amount_subtotal: 7900, amount_total: 1580, total_details: { amount_discount: 6320 },
+    metadata: { repo: "example/messy-repo", share_campaign: "assessment-share-v1" },
+  });
+  const paidEvent = async (session) => {
+    const payload = JSON.stringify({ ...event, data: { object: session } });
+    return app(webhookRequest(payload, await stripeHeader(payload, hookEnv.STRIPE_WEBHOOK_SECRET, now.getTime() / 1000)), hookEnv);
+  };
+  assert.equal((await (await paidEvent({ ...event.data.object, id: "cs_test_unissued" })).json()).ignored, true);
+  assert.equal((await (await paidEvent(event.data.object)).json()).processed, "queued");
+  assert.equal((await (await paidEvent(event.data.object)).json()).duplicate, true);
+
+  const runner = (path, payload) => app(new Request(`${hooksOrigin}/internal/jobs/${path}`, {
+    method: "POST", headers: { Authorization: `Bearer ${env.RUNNER_AUTH_TOKEN}` },
+    body: JSON.stringify({ workerId: "runner-fixture", ...payload }),
+  }), hookEnv);
+  const { job } = await (await runner("claim")).json();
+  assert.equal(job.revision, revision);
+  const { tree, assessment } = minimalAssessment();
+  assert.equal((await runner(`${job.id}/complete`, {
+    tree: { treeFiles: 3, analysedFiles: 3, paths: tree.paths }, assessment,
+  })).status, 200);
+  const store = createOrderStore(env);
+  const order = await store.getOrder(checkoutId);
+  assert.equal(order.amount, 1580);
+  assert.equal(order.amountDiscount, 6320);
+  now = new Date(Date.parse(order.scheduledDeliveryAt) + 1000);
+  const cron = createScheduledHandler(options);
+  const publicEnv = { ...env, STRIPE_WEBHOOK_SECRET: undefined, ASSETS: {} };
+  assert.equal((await cron({ scheduledTime: Date.UTC(2026, 11, 5, 12, 7) }, publicEnv)).dispatched, 1);
+  assert.equal((await cron({}, publicEnv)).dispatched, 0);
+  const emails = calls.filter((call) => call.url === "https://api.resend.com/emails");
+  assert.equal(emails.length, 1);
+  const signedLink = emails[0].json.text.match(/https:\/\/hooks\.slopcheck\.test\/report\/[^\s]+/)[0];
+  assert.equal((await app(new Request(signedLink), hookEnv)).status, 200);
+  assert.equal((await app(new Request(signedLink.replace(hooksOrigin, origin)), publicEnv)).status, 403);
+  const stats = await app(new Request(`${origin}/api/assessment-activity`), publicEnv);
+  assert.deepEqual(await stats.json(), { reportsGenerated: 1 });
+});

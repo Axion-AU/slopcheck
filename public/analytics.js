@@ -28,6 +28,7 @@
   };
 
   var pending = [];
+  var visitorSource = queryParams();
 
   function doNotTrack() {
     return (
@@ -43,6 +44,11 @@
     var keys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
     try {
       var params = new URLSearchParams(window.location.search);
+      if (/^[0-9a-f-]{36}$/.test(params.get('ref') || '')) {
+        out.utm_source = 'bluesky';
+        out.utm_medium = 'scorecard';
+        out.utm_campaign = 'slopcheck-share-assessment';
+      }
       keys.forEach(function (key) {
         var value = params.get(key);
         if (value) out[key] = String(value).slice(0, 120);
@@ -223,6 +229,18 @@
     }
   }
 
+  if (!doNotTrack() && !hasTracker()) {
+    var tracker = document.createElement('script');
+    tracker.async = true;
+    tracker.src = 'https://analytics.axionventures.com.au/script.js';
+    tracker.dataset.websiteId = '7694f18a-7ce0-4b5e-afba-05d35c75e499';
+    tracker.dataset.excludeSearch = 'true';
+    tracker.dataset.excludeHash = 'true';
+    tracker.dataset.doNotTrack = 'true';
+    tracker.addEventListener('load', flush, { once: true });
+    document.head.append(tracker);
+  }
+
   ready(function () {
     visit();
     bindClicks(document);
@@ -234,7 +252,7 @@
     EVENTS: EVENTS,
     track: track,
     flush: flush,
-    utm: queryParams,
+    utm: function () { return { ...visitorSource }; },
     doNotTrack: doNotTrack,
     entryPath: entryPath,
     referringHost: referringHost

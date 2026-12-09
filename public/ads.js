@@ -18,16 +18,16 @@ const SESSION_KEY = "slopcheck_ad_session_v1";
 const HOUSE_CREATIVES = [
   {
     id: "house-a79-full",
-    badge: "SlopCheck Paid",
-    headline: "Need full-tree native verification for this repository?",
-    body: "Upgrade this scan to run Gitleaks, OSV-Scanner CVEs, Opengrep SAST, TypeScript AST, Impeccable UI, Vale prose checks, and receive a PDF report + Wave 1-3 Markdown backlog.",
-    ctaLabel: "See the A$79 assessment",
+    badge: "Comprehensive Assessment",
+    headline: "Want full-tree coverage and a shareable report?",
+    body: "Upgrade this scan for deeper security and dependency analysis across your whole codebase, delivered as a PDF report and prioritised remediation backlog.",
+    ctaLabel: "Get the A$79 assessment",
     href: "/report/",
     rel: "noopener",
   },
   {
     id: "house-direct-sponsor",
-    badge: "Direct Sponsor Slot",
+    badge: "Sponsor",
     headline: "Reach founders and engineers auditing AI-built apps",
     body: "Zero-cookie, contextual developer tool sponsorships help keep SlopCheck Free unlimited on public repositories and local ZIP uploads.",
     ctaLabel: "Sponsor SlopCheck Free",

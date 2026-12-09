@@ -12,6 +12,7 @@ const MARKUP_EXT = /\.(?:html?|astro|vue|svelte)$/i;
 const JSX_EXT = /\.(?:jsx|tsx)$/i;
 const LOCALE_JSON_RE = /(?:^|\/)(?:locales?|i18n|messages|translations)\/.*\.json$/i;
 const LEGAL_PATH_RE = /(?:^|\/)(?:terms|privacy|legal|policy|cookies?|compliance|licence|license)/i;
+const TECHNICAL_DOCS_PATH_RE = /(?:^|\/)(?:methodology|docs|documentation|architecture|security|specs?|reference|api-docs)(?:\/|\.|$)/i;
 
 const UI_ATTR_NAMES = new Set([
   "placeholder",
@@ -249,6 +250,54 @@ export const PROSE_PATTERNS = [
 
 const WEAK_CTA_RE = /^(?:submit|click\s+here|learn\s+more|get\s+started|read\s+more)$/i;
 
+const CTA_IMPL_TERM_RE = /\b(?:supports?|accepts?|powered\s+by|via\s+\w+|uses?\s+\w+|promo\s*codes?|coupons?|stripe|paypal|paddle|oauth|saml|sso|jwt|webhook|api|docker|container(?:ised|ized)?|serverless|isolated|encrypted|gdpr|soc\s*2|pci|json|markdown|async|queued|stays?\s+in\s+browser|runs?\s+in\s+browser|in[\s-]browser|zero\s+upload|no\s+upload|client[\s-]side)\b/i;
+const CTA_IMPL_PHRASE_RE = /\b(?:supports?\s+promo(?:\s*codes?)?|promo\s*codes?\s+accepted|powered\s+by\s+\w+|via\s+(?:stripe|api|webhook|oauth)|container(?:ised|ized)\s+\w+|isolated\s+infrastructure)\b/i;
+
+function hasImplQualifierInParens(text) {
+  let depth = 0;
+  let start = -1;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "(") {
+      if (depth === 0) start = i + 1;
+      depth += 1;
+    } else if (ch === ")" && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && start !== -1) {
+        if (CTA_IMPL_TERM_RE.test(text.slice(start, i))) return true;
+        start = -1;
+      }
+    }
+  }
+  return false;
+}
+
+const IMPL_LEAKAGE_PATTERNS = [
+  {
+    re: /\b(?:stripe|paypal|paddle|braintree)\s+(?:promotion|promo|coupon|discount)\s+codes?\s+(?:accepted|supported|enabled)\b|\b(?:supports?|accepts?)\s+(?:stripe\s+)?(?:promotion|promo)\s+codes?\s+at\s+checkout\b/i,
+    why: "Payment processors handle promotion codes at checkout; advertising processor mechanics in sales copy clutters the decision.",
+  },
+  {
+    re: /\b(?:stripe|paypal|paddle)\s+(?:sends?|emails?|issues?)\s+(?:your\s+)?(?:payment\s+)?receipts?\b/i,
+    why: "Automated payment receipts are expected checkout hygiene, not a product benefit to highlight in sales copy.",
+  },
+  {
+    re: /\bcontainer(?:ised|ized)\s+(?:assessment|analysis|scan|job|processing|pipeline|worker)s?\s+runs?\s+on\s+isolated\s+infrastructure\b|\bruns?\s+on\s+isolated\s+(?:container(?:ised|ized)?\s+)?infrastructure\b|\bexecuted?\s+in\s+(?:ephemeral|isolated)\s+(?:docker\s+)?containers?\b/i,
+    why: "Infrastructure isolation and container execution are internal implementation details rather than customer outcomes.",
+  },
+  {
+    re: /\bwave\s+1\s*(?:to|-|–|—)\s*\d+\s+(?:markdown\s+|coding-agent\s+|engineering\s+|ticket\s+)*backlog\b/i,
+    why: "Internal sprint or wave numbering exposes engineering workflow jargon instead of describing the prioritised remediation backlog.",
+  },
+  {
+    re: /\bpure-js\s+(?:engine|engineering|checks?|scanners?)\b|\boutside\s+browser\s+budget\b|\bcontainer-only\s+tools\s+deferred\b|\buploaded\s+encrypted\s+over\s+https\b/i,
+    why: "Runtime implementation constraints ('pure-JS', 'browser budget', 'encrypted over HTTPS') expose engineering internals instead of clear user-facing limits.",
+  },
+];
+
+const ROADMAP_LEAKAGE_RE = /\b(?:architecture\s+ready|pricing\s+pending\s+review|planned\s+(?:roadmap|low-cost\s+tier|future\s+tier)|feature\s+index\s+and\s+evidence\s+schema|internal\s+roadmap)\b/i;
+const TOOL_STACK_TOKEN_RE = /\b(?:gitleaks|osv-scanner|opengrep|semgrep|sonarqube|snyk|trivy|bandit|eslint|oxlint|biome|prettier|stylelint|ruff|mypy|pylint|flake8|tsc|typescript\s+(?:compiler\s+)?ast|dependency-cruiser|dep-cruiser|lizard|impeccable(?:\s+cli)?|vale|codeql|checkov|tfsec|hadolint|shellcheck|docker|kubernetes|terraform|prometheus|grafana)\b/gi;
+
 export function makeCopyEvidence({
   toolName,
   toolVersion,
@@ -364,6 +413,100 @@ export function runCopywritingStructuralAudit({ tree, profile, commitSha = "defa
         related: weakCtas.slice(1, 5).map((s) => ({ path: s.path, startLine: s.startLine })),
       })
     );
+  }
+
+  const implCtas = contentSegs.filter(
+    (s) => s.isCta && (hasImplQualifierInParens(s.text) || CTA_IMPL_PHRASE_RE.test(s.text))
+  );
+  if (implCtas.length > 0) {
+    evidence.push(
+      makeCopyEvidence({
+        toolName: "copywriting-audit",
+        toolVersion: "4.0.0",
+        ruleId: "copy-cta-implementation-detail",
+        commitSha,
+        seg: implCtas[0],
+        classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
+        severity: "medium",
+        title: `Implementation detail inside CTA label ("${implCtas[0].text}")`,
+        why: "Primary buttons and conversion links should state the customer outcome, not payment plumbing, vendor names, or technical capability qualifiers.",
+        suggestion:
+          "Remove the parenthetical or technical qualifier and keep a concise, outcome-focused action label (for example, 'Get my assessment' or 'Start free trial').",
+        mustPreserve: "Keep the underlying checkout, form, or navigation behaviour intact.",
+        certainty: "replace_or_delete",
+        related: implCtas.slice(1, 5).map((s) => ({ path: s.path, startLine: s.startLine })),
+      })
+    );
+  }
+
+  for (const seg of contentSegs) {
+    if (seg.isCta) continue;
+    for (const pat of IMPL_LEAKAGE_PATTERNS) {
+      const m = seg.text.match(pat.re);
+      if (m) {
+        evidence.push(
+          makeCopyEvidence({
+            toolName: "copywriting-audit",
+            toolVersion: "4.0.0",
+            ruleId: "copy-implementation-leakage",
+            commitSha,
+            seg,
+            classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
+            severity: "low",
+            title: "Internal implementation or checkout plumbing exposed in customer copy",
+            why: pat.why,
+            suggestion: `Remove the internal technical or processor detail ("${m[0]}") and state the customer benefit and delivery expectation in plain language.`,
+            mustPreserve: "Keep accurate pricing, delivery timeframe, and essential customer expectations.",
+            certainty: "replace_or_delete",
+          })
+        );
+      }
+    }
+
+    const roadmapMatch = seg.text.match(ROADMAP_LEAKAGE_RE);
+    if (roadmapMatch) {
+      evidence.push(
+        makeCopyEvidence({
+          toolName: "copywriting-audit",
+          toolVersion: "4.0.0",
+          ruleId: "copy-roadmap-leakage",
+          commitSha,
+          seg,
+          classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
+          severity: "medium",
+          title: "Unlaunched roadmap or internal architecture status exposed on customer page",
+          why: "Advertising unlaunched tiers, 'architecture ready' status, or internal schema names distracts buyers from what is actually for sale.",
+          suggestion: `Remove the internal roadmap or architecture status ("${roadmapMatch[0]}") and present only active, purchasable options.`,
+          mustPreserve: "Keep accurate pricing and scope for active offerings.",
+          certainty: "replace_or_delete",
+        })
+      );
+    }
+
+    if (!seg.isHeading && !TECHNICAL_DOCS_PATH_RE.test(seg.path)) {
+      const matchedTools = new Set(
+        Array.from(seg.text.matchAll(TOOL_STACK_TOKEN_RE), (match) => match[0].toLowerCase().replace(/\s+/g, " "))
+      );
+      if (matchedTools.size >= 4) {
+        evidence.push(
+          makeCopyEvidence({
+            toolName: "copywriting-audit",
+            toolVersion: "4.0.0",
+            ruleId: "copy-tool-stack-dump",
+            commitSha,
+            seg,
+            classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
+            severity: "low",
+            title: "Internal scanner or tool-stack inventory dumped into customer copy",
+            why: `Listing ${matchedTools.size} internal scanner or tool names in sales copy forces customers to translate tooling into business outcomes.`,
+            suggestion:
+              "Summarise the customer outcomes (for example, security, dependency, and code-quality checks) and link to a technical methodology page for the full tool inventory.",
+            mustPreserve: "Keep a link to technical documentation if buyers need exact tool details.",
+            certainty: "review_first",
+          })
+        );
+      }
+    }
   }
 
   for (let i = 0; i < contentSegs.length - 1; i++) {

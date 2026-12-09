@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Production readiness checklist for an AI-built app | SlopCheck</title>
+<meta name="description" content="Check how an AI-built app handles a release, a critical user journey and a failed deployment. Use SlopCheck to collect source evidence before runtime verification.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://slopcheck.axionventures.com.au/guides/production-readiness/">
+<meta property="og:title" content="Production readiness checklist for an AI-built app | SlopCheck">
+<meta property="og:description" content="Check how an AI-built app handles a release, a critical user journey and a failed deployment. Use SlopCheck to collect source evidence before runtime verification.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://slopcheck.axionventures.com.au/guides/production-readiness/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d5e56'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%23ffffff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
+<script defer src="/analytics.js"></script>
+<script defer src="/instrument-scan.js"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": "Production readiness checklist for an AI-built app",
+  "description": "Check how an AI-built app handles a release, a critical user journey and a failed deployment. Use SlopCheck to collect source evidence before runtime verification.",
+  "mainEntityOfPage": "https://slopcheck.axionventures.com.au/guides/production-readiness/",
+  "publisher": {
+    "@id": "https://axionventures.com.au/#organization",
+    "@type": "Organization",
+    "name": "Axion Ventures"
+  },
+  "inLanguage": "en-AU"
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site">
+  <div class="wrap site-inner">
+    <a class="brand" href="/" aria-label="SlopCheck home">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 24l6-16 5 11 6-11"></path></svg>
+      <span>SlopCheck</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="/">Scanner</a>
+      <a href="/report/">Paid report</a>
+      <a href="/methodology/" aria-current="page">Methodology</a>
+      <a href="/ci/">GitHub Action</a>
+    </nav>
+    <a class="btn header-cta" href="/report/#purchase"
+       data-funnel="upgrade_intent"
+       data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"header"}'
+       data-funnel-price>Fix report (A$79)</a>
+  </div>
+</header>
+
+<main id="main">
+<article class="block wrap narrow">
+    <h1>Production readiness checklist for an AI-built app</h1>
+    <p class="lede">Before taking real users or payments, prove that you can reproduce a deployment, exercise a critical user journey and recover from a failed release. Run static checks first to find the files and configuration that need inspection, then verify the running behaviour in staging.</p>
+    <section><h2>Reproduce the release</h2><p>Start from a clean checkout. Follow the README and compare the package manager lockfile, build command and deployment configuration. A missing lockfile or undocumented build step makes the release harder to reproduce.</p></section>
+    <section><h2>Exercise a critical user journey</h2><p>Pick the action that creates the most risk for a customer, such as account recovery, payment or data export. Check whether a test asserts the expected result and the failure case. Run it in staging with test data and confirm what a user sees when it fails.</p></section>
+    <section><h2>Rehearse recovery</h2><p>Identify the release owner, the previous working deployment and any database changes the release applies. Rehearse the rollback or restoration in staging and record how you would know the system had recovered.</p></section>
+    <section>
+      <h2>What source inspection can establish</h2>
+      <p>The scanner can surface missing test files, apparent workflow gaps and observable dependency configuration. A workflow file alone does not prove that it ran or that a deployment can be rolled back.</p>
+      <nav aria-label="Next steps">
+        <a href="/">Run the free assessment</a>
+        <a href="/methodology/">Review the scanner’s coverage</a>
+        <a href="/sample-report/">Inspect the sample output</a>
+      </nav>
+    </section>
+    <p><a href="/guides/codebase-handover/">Review a codebase before handover</a></p>
+    </article>
+</main>
+
+<footer class="site">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <p><strong>SlopCheck</strong> by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne.</p>
+      <p class="muted">ABN 31 279 957 127. Browser scans run locally; paid reports discard submitted source after analysis.</p>
+    </div>
+    <div class="footer-col">
+        <h2>Product</h2>
+        <ul>
+          <li><a href="/">Free browser scanner</a></li>
+          <li><a href="/report/">Paid assessment (A$79)</a></li>
+          <li><a href="/sample-report/">Sample report</a></li>
+          <li><a href="/ci/">GitHub Action</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Documentation</h2>
+        <ul>
+          <li><a href="/methodology/">Methodology and limits</a></li>
+          <li><a href="/pricing.md">Pricing (Markdown)</a></li>
+          <li><a href="/llms.txt">llms.txt</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h2>Terms and contact</h2>
+        <ul>
+          <li><a href="/terms/">Terms of sale</a></li>
+          <li><a href="mailto:hello@axionventures.com.au">Contact</a></li>
+        </ul>
+      </div>
+  </div>
+</footer>
+
+</body>
+</html>

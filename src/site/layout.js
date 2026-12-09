@@ -60,9 +60,9 @@ function renderHeader(activeNav) {
 
   return `<header class="site">
   <div class="wrap site-inner">
-    <a class="brand" href="/" aria-label="Slopcheck home">
+    <a class="brand" href="/" aria-label="SlopCheck home">
       <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 24l6-16 5 11 6-11"></path></svg>
-      <span>Slopcheck</span>
+      <span>SlopCheck</span>
     </a>
     <nav aria-label="Main">
       ${links}
@@ -91,8 +91,8 @@ function renderFooter() {
   return `<footer class="site">
   <div class="wrap footer-grid">
     <div class="footer-brand">
-      <p><strong>Slopcheck</strong> by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne.</p>
-      <p class="muted">ABN 31 279 957 127. Browser scans run locally against GitHub; paid reports discard source after build.</p>
+      <p><strong>SlopCheck</strong> by <a href="https://axionventures.com.au">Axion Ventures</a>, Melbourne.</p>
+      <p class="muted">ABN 31 279 957 127. Browser scans run locally; paid reports discard submitted source after analysis.</p>
     </div>
     ${columns}
   </div>
@@ -126,8 +126,7 @@ export function renderPage({
 
   // Privacy-safe funnel instrumentation: no repository names, emails or source
   // content leave the browser. The collector honours Do Not Track in analytics.js.
-  const funnelTags = `<script async src="https://analytics.axionventures.com.au/script.js" data-website-id="7694f18a-7ce0-4b5e-afba-05d35c75e499" data-exclude-search="true" data-exclude-hash="true" data-do-not-track="true"></script>
-<script defer src="/analytics.js"></script>
+  const funnelTags = `<script defer src="/analytics.js"></script>
 <script defer src="/instrument-scan.js"></script>`;
 
   return `<!DOCTYPE html>
