@@ -171,29 +171,35 @@ function findingRow(label, content) {
   return row;
 }
 
-function collectDisplayFindings(report) {
+function collectDisplayFindings(report, portableContract = null) {
+  const contractFindings = Array.isArray(portableContract?.findings) ? portableContract.findings : [];
   const tickets = Array.isArray(report?.backlog?.tickets) ? report.backlog.tickets : [];
   if (tickets.length > 0) {
-    return tickets.map((t) => ({
-      id: t.id,
-      area: t.area || 'engineering',
-      areaLabel: t.areaLabel || 'Engineering quality',
-      kind: t.kind || 'remediation',
-      severity: t.severity || 'medium',
-      title: t.title,
-      why: t.consequence || t.issue,
-      issue: t.issue,
-      action: t.action,
-      evidence: t.evidence || [],
-      standards: (() => {
-        const items = report?.triaged?.items || [];
-        const matched = items.filter((ev) => (t.evidenceIds || []).includes(ev.id) && ev.standards);
-        return matched[0]?.standards || null;
-      })(),
-      limitation:
-        'Based on the files inspected in your browser. The A$79 assessment checks the complete codebase with deeper security and dependency analysis.',
-      agentPrompt: t.agentPrompt || `${t.action} Evidence: ${(t.evidence || []).join(', ')}`,
-    }));
+    return tickets.map((t) => {
+      const items = report?.triaged?.items || [];
+      const matched = items.filter((ev) => (t.evidenceIds || []).includes(ev.id));
+      const primaryItem = matched[0] || null;
+      const contractMatch = contractFindings.find((cf) => cf.ruleId === (primaryItem?.ruleId || t.ruleId) && (!primaryItem?.path || cf.evidence?.[0]?.path === primaryItem.path));
+      return {
+        id: t.id,
+        findingId: contractMatch?.id || t.id,
+        ruleId: primaryItem?.ruleId || contractMatch?.ruleId || t.ruleId || t.id,
+        ruleVersion: primaryItem?.ruleVersion || contractMatch?.ruleVersion || '1.0.0',
+        area: t.area || 'engineering',
+        areaLabel: t.areaLabel || 'Engineering quality',
+        kind: t.kind || 'remediation',
+        severity: t.severity || 'medium',
+        title: t.title,
+        why: t.consequence || t.issue,
+        issue: t.issue,
+        action: t.action,
+        evidence: t.evidence || [],
+        standards: matched.find((ev) => ev.standards)?.standards || null,
+        limitation:
+          'Based on the files inspected in your browser. The A$79 assessment checks the complete codebase with deeper security and dependency analysis.',
+        agentPrompt: t.agentPrompt || `${t.action} Evidence: ${(t.evidence || []).join(', ')}`,
+      };
+    });
   }
 
   const rawItems = [
@@ -203,6 +209,9 @@ function collectDisplayFindings(report) {
   ];
   return rawItems.map((it, idx) => ({
     id: `FIND-${idx + 1}`,
+    findingId: it.id || `FIND-${idx + 1}`,
+    ruleId: it.ruleId || 'unknown',
+    ruleVersion: it.ruleVersion || it.tool?.version || '1.0.0',
     area: it.dimension?.includes('design') || it.dimension?.includes('surface') ? 'design'
       : it.dimension === 'copywriting' ? 'copywriting'
       : it.dimension === 'product_journeys' ? 'product'
@@ -221,7 +230,7 @@ function collectDisplayFindings(report) {
   }));
 }
 
-export function renderFindingsList(findingsWrap, findingsTitle, items, { owner, repo, branch, privateSource, activeArea = 'all' }) {
+export function renderFindingsList(findingsWrap, findingsTitle, items, { owner, repo, branch, privateSource, activeArea = 'all', onOpenFeedback = null }) {
   findingsWrap.replaceChildren();
   const filtered = activeArea === 'all' ? items : items.filter((f) => f.area === activeArea);
   findingsTitle.textContent = items.length > 0
@@ -273,6 +282,7 @@ export function renderFindingsList(findingsWrap, findingsTitle, items, { owner, 
     const actions = el('div', 'finding-actions');
     const copyPromptBtn = el('button', 'btn-secondary btn-xs', 'Copy prompt for coding agent');
     copyPromptBtn.type = 'button';
+    copyPromptBtn.setAttribute('data-copy-prompt', 'true');
     copyPromptBtn.addEventListener('click', async () => {
       const ok = await copyString(item.agentPrompt);
       copyPromptBtn.textContent = ok ? 'Prompt copied' : 'Copy failed';
@@ -284,6 +294,12 @@ export function renderFindingsList(findingsWrap, findingsTitle, items, { owner, 
       setTimeout(() => { copyPromptBtn.textContent = 'Copy prompt for coding agent'; }, 2200);
     });
     actions.append(copyPromptBtn);
+    if (typeof onOpenFeedback === 'function') {
+      const fbBtn = el('button', 'link-btn btn-xs', 'Give feedback');
+      fbBtn.type = 'button';
+      fbBtn.addEventListener('click', () => onOpenFeedback(item));
+      actions.append(fbBtn);
+    }
     article.append(actions);
 
     findingsWrap.append(article);
@@ -379,8 +395,33 @@ function renderInventoryDetails(wrap, body, coverage) {
   }
 }
 
-export function renderResultView(dom, { resultBundle, parsed, meta }) {
-  const { report, coverage, privateSource } = resultBundle;
+export function renderRemediations(panel, listWrap, remediations = []) {
+  if (!panel || !listWrap) return;
+  listWrap.replaceChildren();
+  if (!Array.isArray(remediations) || remediations.length === 0) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  for (const rem of remediations) {
+    const card = el('article', 'remediation-card');
+    card.append(
+      el('h3', null, rem.title),
+      el('p', null, rem.whatChanged),
+      el('p', 'hint', `Limitation: ${rem.limitations} Verify: ${rem.verificationInstructions}`)
+    );
+    const details = el('details', 'patch-details');
+    details.append(el('summary', null, `Preview diff for ${rem.filePath}`));
+    const pre = el('pre', 'patch-preview');
+    pre.textContent = rem.patch;
+    details.append(pre);
+    card.append(details);
+    listWrap.append(card);
+  }
+}
+
+export function renderResultView(dom, { resultBundle, parsed, meta, onOpenFeedback = null }) {
+  const { report, coverage, privateSource, portableContract, remediations } = resultBundle;
   if (dom.surfaceLimitations) dom.surfaceLimitations.hidden = true;
   if (dom.areaFilters) dom.areaFilters.hidden = false;
   const repoFull = parsed ? `${parsed.owner}/${parsed.repo}` : report.meta.repository;
@@ -431,7 +472,7 @@ export function renderResultView(dom, { resultBundle, parsed, meta }) {
   renderAreaScorecard(dom.areasGrid, report.areas || []);
   renderWorkingWell(dom.workingWellWrap, report.adjudicated?.workingWell, report.executive?.keep);
 
-  const displayFindings = collectDisplayFindings(report);
+  const displayFindings = collectDisplayFindings(report, portableContract);
   const owner = parsed?.owner || 'local';
   const repo = parsed?.repo || repoFull;
   const branch = meta?.default_branch || 'HEAD';
@@ -442,7 +483,10 @@ export function renderResultView(dom, { resultBundle, parsed, meta }) {
     branch,
     privateSource,
     activeArea: 'all',
+    onOpenFeedback,
   });
+
+  renderRemediations(dom.remediationPanel, dom.remediationList, remediations || []);
 
   if (dom.resultCtaTitle && dom.resultCtaDetail) {
     const unread = Math.max(0, coverage.totalFiles - coverage.sampledFiles);
@@ -467,10 +511,13 @@ export function renderResultView(dom, { resultBundle, parsed, meta }) {
     repo,
     branch,
     privateSource,
+    portableContract: portableContract || null,
+    remediations: remediations || [],
+    onOpenFeedback,
   };
 }
 
-export function renderUrlSurfaceView(dom, urlResult, { onSwitchMode } = {}) {
+export function renderUrlSurfaceView(dom, urlResult, { onSwitchMode, onOpenFeedback = null } = {}) {
   if (dom.areaFilters) dom.areaFilters.hidden = true;
   if (dom.workingWellWrap) dom.workingWellWrap.hidden = true;
   if (dom.inventoryDetails) dom.inventoryDetails.hidden = true;
@@ -573,8 +620,12 @@ export function renderUrlSurfaceView(dom, urlResult, { onSwitchMode } = {}) {
   ];
   renderAreaScorecard(dom.areasGrid, surfaceCards);
 
+  if (dom.remediationPanel) dom.remediationPanel.hidden = true;
   const findings = (urlResult.findings || []).map((f) => ({
     ...f,
+    ruleId: f.id,
+    ruleVersion: '1.0.0',
+    findingId: f.id,
     evidence: Array.isArray(f.evidence) ? f.evidence : [],
   }));
   renderFindingsList(dom.findingsWrap, dom.findingsTitle, findings, {
@@ -583,6 +634,7 @@ export function renderUrlSurfaceView(dom, urlResult, { onSwitchMode } = {}) {
     branch: 'HEAD',
     privateSource: true,
     activeArea: 'all',
+    onOpenFeedback,
   });
 
   if (dom.resultCtaTitle && dom.resultCtaDetail) {
