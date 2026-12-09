@@ -87,7 +87,7 @@ test("report purchase section is customer-facing and links to valid terms anchor
     "Comprehensive Assessment",
     "A$79",
     "One-time payment",
-    "Get a comprehensive assessment of your codebase, with actionable recommendations and a prioritised remediation backlog.",
+    "PDF report and prioritised Markdown backlog",
     "Your report will typically arrive by email within 30–90 minutes.",
     "Request an invoice",
     'href="/terms/"',
