@@ -10,7 +10,22 @@
 import { parseRepo, pickFiles, analyse } from "../analysis.js";
 import { classifyRepository } from "./classify.js";
 import { runReasoningLayer } from "./reasoning.js";
-import { CLASSIFICATIONS, DIMENSIONS, SCANNER_STATUS, makeEvidenceItem, normalizeRepoPath } from "./schema.js";
+import {
+  ASSESSMENT_SCHEMA_VERSION,
+  CLASSIFICATIONS,
+  DIMENSIONS,
+  SCANNER_STATUS,
+  buildPortableContract,
+  compareAssessments,
+  formatAgentBrief,
+  makeEvidenceItem,
+  normalizeRepoPath,
+} from "./schema.js";
+import {
+  applyUnifiedPatch,
+  formatUnifiedPatchBundle,
+  generateDeterministicRemediations,
+} from "./remediation.js";
 import { triageAssessment } from "./triage.js";
 import { runCopywritingStructuralAudit } from "./scanners/copywriting-core.js";
 import { runDeepPatternsScanner } from "./scanners/deep-patterns.js";
@@ -28,6 +43,17 @@ export { parseZipArchive, ZipSecurityError } from "../ingestion/zip.js";
 export { checkSubmissionEntitlement, getEntitlement, PRODUCTS } from "../products/entitlements.js";
 export { analyseProjectRelationships, RELATIONSHIP_STATUS } from "../project/relationships.js";
 export { consolidateMultiRepoAssessment, runCombinedSystemAnalysis } from "../project/system-analysis.js";
+export {
+  ASSESSMENT_SCHEMA_VERSION,
+  buildPortableContract,
+  compareAssessments,
+  formatAgentBrief,
+};
+export {
+  applyUnifiedPatch,
+  formatUnifiedPatchBundle,
+  generateDeterministicRemediations,
+};
 
 const CONTAINER_TOOLS_UNAVAILABLE = [
   { tool: "gitleaks", dimension: DIMENSIONS.SECRETS_SECURITY, reason: "Container binary (Gitleaks entropy & provider scan) runs in the A$79 full-tree assessment." },
@@ -371,19 +397,38 @@ export async function runBrowserAssessment({
     assessment,
   });
 
+  const coverage = {
+    sampledFiles: Object.keys(files).length,
+    totalFiles: normPaths.length,
+    eligibleFiles: inventorySummary.eligibleFiles,
+    bytesRead,
+    truncated: effectiveTruncated || Object.keys(files).length < normPaths.length,
+    inventorySummary,
+    checkStates,
+  };
+
+  const portableContract = buildPortableContract({
+    assessment,
+    report,
+    coverage,
+    source: {
+      kind: privateSource ? "zip" : "github",
+      name: repoName,
+      revision: branch || "HEAD",
+      url: privateSource ? null : `https://github.com/${repoName}`,
+      privateSource: Boolean(privateSource),
+    },
+  });
+
+  const remediations = generateDeterministicRemediations({ files, paths: normPaths });
+
   return {
     assessment,
     report,
     legacy: coreAnalysis,
     privateSource: Boolean(privateSource),
-    coverage: {
-      sampledFiles: Object.keys(files).length,
-      totalFiles: normPaths.length,
-      eligibleFiles: inventorySummary.eligibleFiles,
-      bytesRead,
-      truncated: effectiveTruncated || Object.keys(files).length < normPaths.length,
-      inventorySummary,
-      checkStates,
-    },
+    coverage,
+    portableContract,
+    remediations,
   };
 }

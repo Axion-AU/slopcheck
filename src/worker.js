@@ -24,6 +24,7 @@ import { claimNextJob, heartbeatJob, pinJobRevision } from "./jobs/queue.js";
 import { constantTimeEqual, describeFailure, verifyStripeSignature } from "./webhook/signature.js";
 import { verifyDownload } from "./report/link.js";
 import { assessPublishedUrl, UrlSecurityError } from "./engine/url-assessment.js";
+import { redactSecret } from "./engine/schema.js";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const MAX_INTAKE_BYTES = 30 * 1024 * 1024;
@@ -644,6 +645,283 @@ async function handleUrlAssess(request, { env, fetchImpl, seed }) {
   }
 }
 
+const FEEDBACK_KINDS = new Set([
+  "false_positive",
+  "legitimate_exception",
+  "unclear_advice",
+  "missing_issue",
+  "useful_fix",
+]);
+
+async function sha256Hex(input) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(input)));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function enforceDailyRateLimit(env, prefix, ip, seed, limit) {
+  if (!env.LEADS) return { ok: true };
+  const day = seed.toISOString().slice(0, 10);
+  const hash = await sha256Hex(`${prefix}:${day}:${ip}`);
+  const rateKey = `${prefix}:${hash}`;
+  const count = Number(await env.LEADS.get(rateKey)) || 0;
+  if (count >= limit) return { ok: false };
+  await env.LEADS.put(rateKey, String(count + 1), { expirationTtl: 86400 });
+  return { ok: true };
+}
+
+async function handleFeedback(request, { env, store, seed }) {
+  if (request.method !== "POST") {
+    return json({ ok: false, error: "method" }, 405, { Allow: "POST" });
+  }
+  const body = await readJsonBody(request);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ ok: false, error: "bad_json" }, 400);
+  }
+  // Never accept raw source files, archives, or embedded code payloads
+  for (const forbidden of ["files", "source", "code", "content", "archive", "bytes"]) {
+    if (Object.hasOwn(body, forbidden)) {
+      return json({ ok: false, error: "raw_source_not_allowed" }, 400);
+    }
+  }
+
+  const kind = typeof body.kind === "string" ? body.kind.trim() : "";
+  const scope = body.scope === "report" ? "report" : "finding";
+  const tier = body.tier === "paid" ? "paid" : "free";
+  const ruleId = typeof body.ruleId === "string" ? body.ruleId.trim() : "";
+  const ruleVersion = typeof body.ruleVersion === "string" ? body.ruleVersion.trim().slice(0, 40) : "1.0.0";
+  const findingId = typeof body.findingId === "string" ? body.findingId.trim().slice(0, 64) : null;
+  const revision = typeof body.revision === "string" ? body.revision.trim().slice(0, 64) : null;
+  const evidenceRef = typeof body.evidenceRef === "string"
+    ? redactSecret(body.evidenceRef.replace(/[\r\n]+/g, " ").trim()).slice(0, 160)
+    : null;
+  const note = typeof body.note === "string"
+    ? redactSecret(body.note.trim()).slice(0, 500)
+    : "";
+  const orderId = tier === "paid" && typeof body.orderId === "string"
+    ? body.orderId.trim().slice(0, 64)
+    : null;
+
+  if (!FEEDBACK_KINDS.has(kind)) {
+    return json({ ok: false, error: "invalid_feedback_kind" }, 400);
+  }
+  if (!/^[A-Za-z0-9._-]{1,100}$/.test(ruleId)) {
+    return json({ ok: false, error: "invalid_rule_id" }, 400);
+  }
+
+  if (!env.LEADS && !store.durableReports) {
+    return json({ ok: false, error: "not_configured" }, 503);
+  }
+
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const rl = await enforceDailyRateLimit(env, "fbrl", ip, seed, 30);
+  if (!rl.ok) return json({ ok: false, error: "rate_limited" }, 429);
+
+  const feedbackId = crypto.randomUUID();
+  const deleteToken = crypto.randomUUID().replace(/-/g, "");
+  const deleteTokenHash = await sha256Hex(deleteToken);
+  const createdAt = seed.toISOString();
+  const day = createdAt.slice(0, 10);
+
+  const record = {
+    feedbackId,
+    kind,
+    scope,
+    tier,
+    ruleId,
+    ruleVersion,
+    findingId,
+    revision,
+    evidenceRef,
+    note,
+    orderId,
+    triageStatus: "pending_review",
+    createdAt,
+    deleteTokenHash,
+  };
+
+  if (env.LEADS) {
+    await env.LEADS.put(`feedback:${feedbackId}`, JSON.stringify(record), { expirationTtl: 90 * 86400 });
+  }
+  if (store.durableReports || !env.LEADS) {
+    await store.putStoredJson(`feedback/${day}/${feedbackId}.json`, record);
+    await store.putStoredJson(`feedback-index/${feedbackId}.json`, { key: `feedback/${day}/${feedbackId}.json`, deleteTokenHash });
+  }
+
+  return json({
+    ok: true,
+    stored: true,
+    feedbackId,
+    deleteToken,
+    triageStatus: "pending_review",
+  }, 200);
+}
+
+async function handleFeedbackDelete(request, feedbackId, { env, store }) {
+  if (request.method !== "DELETE") {
+    return json({ ok: false, error: "method" }, 405, { Allow: "DELETE" });
+  }
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(feedbackId)) {
+    return json({ ok: false, error: "invalid_id" }, 400);
+  }
+  const auth = request.headers.get("authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : (request.headers.get("x-feedback-token") || "").trim();
+  if (!token) return json({ ok: false, error: "missing_token" }, 401);
+  const tokenHash = await sha256Hex(token);
+
+  let found = false;
+  if (env.LEADS) {
+    const raw = await env.LEADS.get(`feedback:${feedbackId}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (!constantTimeEqual(parsed.deleteTokenHash || "", tokenHash)) {
+        return json({ ok: false, error: "unauthorised" }, 403);
+      }
+      if (typeof env.LEADS.delete === "function") await env.LEADS.delete(`feedback:${feedbackId}`);
+      else await env.LEADS.put(`feedback:${feedbackId}`, JSON.stringify({ deleted: true }), { expirationTtl: 60 });
+      found = true;
+    }
+  }
+  const idx = await store.getStoredJson(`feedback-index/${feedbackId}.json`);
+  if (idx) {
+    if (!constantTimeEqual(idx.deleteTokenHash || "", tokenHash)) {
+      return json({ ok: false, error: "unauthorised" }, 403);
+    }
+    await store.deleteStored(idx.key);
+    await store.deleteStored(`feedback-index/${feedbackId}.json`);
+    found = true;
+  }
+
+  if (!found) return json({ ok: false, error: "not_found" }, 404);
+  return json({ ok: true, deleted: true, feedbackId });
+}
+
+async function handleCorpusOptIn(request, { env, store, seed }) {
+  if (request.method === "DELETE") {
+    const url = new URL(request.url);
+    const body = await readJsonBody(request);
+    const rawRepo = url.searchParams.get("repo") || body?.repo || "";
+    const commitSha = String(url.searchParams.get("sha") || body?.commitSha || "HEAD").trim();
+    const auth = request.headers.get("authorization") || "";
+    const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : String(body?.withdrawalToken || "").trim();
+    const parsed = parseRepo(String(rawRepo));
+    if (!parsed || !/^(?:[a-f0-9]{7,40}|HEAD)$/i.test(commitSha)) {
+      return json({ ok: false, error: "invalid_submission" }, 400);
+    }
+    if (!token) return json({ ok: false, error: "missing_token" }, 401);
+
+    const dedupeKey = `${parsed.owner.toLowerCase()}/${parsed.repo.toLowerCase()}@${commitSha.toLowerCase()}`;
+    const existing = (env.LEADS ? JSON.parse((await env.LEADS.get(`corpus:${dedupeKey}`)) || "null") : null)
+      || await store.getStoredJson(`corpus/${dedupeKey}.json`);
+    if (!existing) return json({ ok: false, error: "not_found" }, 404);
+
+    const isRunner = verifyRunnerAuth(request, env.RUNNER_AUTH_TOKEN);
+    const tokenHash = await sha256Hex(token);
+    if (!isRunner && !constantTimeEqual(existing.withdrawalTokenHash || "", tokenHash)) {
+      return json({ ok: false, error: "unauthorised" }, 403);
+    }
+    if (env.LEADS) {
+      if (typeof env.LEADS.delete === "function") await env.LEADS.delete(`corpus:${dedupeKey}`);
+      else await env.LEADS.put(`corpus:${dedupeKey}`, "", { expirationTtl: 60 });
+    }
+    await store.deleteStored(`corpus/${dedupeKey}.json`);
+    return json({ ok: true, withdrawn: true, repository: `${parsed.owner}/${parsed.repo}`, commitSha });
+  }
+
+  if (request.method !== "POST") {
+    return json({ ok: false, error: "method" }, 405, { Allow: "POST, DELETE" });
+  }
+
+  const body = await readJsonBody(request);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ ok: false, error: "bad_json" }, 400);
+  }
+  if (body.consent !== true) {
+    return json({ ok: false, error: "consent_required" }, 400);
+  }
+  if (body.sourceKind && body.sourceKind !== "github") {
+    return json({ ok: false, error: "public_github_only" }, 400);
+  }
+  for (const forbidden of ["files", "source", "code", "findings", "email", "archive"]) {
+    if (Object.hasOwn(body, forbidden)) {
+      return json({ ok: false, error: "minimised_metadata_only" }, 400);
+    }
+  }
+
+  const parsed = parseRepo(String(body.repo || ""));
+  const commitSha = String(body.commitSha || "").trim();
+  if (!parsed) {
+    return json({ ok: false, error: "invalid_repo" }, 400);
+  }
+  if (!/^(?:[a-f0-9]{7,40}|HEAD)$/i.test(commitSha)) {
+    return json({ ok: false, error: "invalid_revision" }, 400);
+  }
+
+  if (!env.LEADS && !store.durableReports) {
+    return json({ ok: false, error: "not_configured" }, 503);
+  }
+
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const rl = await enforceDailyRateLimit(env, "corprl", ip, seed, 30);
+  if (!rl.ok) return json({ ok: false, error: "rate_limited" }, 429);
+
+  const canonicalRepo = `${parsed.owner}/${parsed.repo}`;
+  const dedupeKey = `${parsed.owner.toLowerCase()}/${parsed.repo.toLowerCase()}@${commitSha.toLowerCase()}`;
+  const existing = (env.LEADS ? JSON.parse((await env.LEADS.get(`corpus:${dedupeKey}`)) || "null") : null)
+    || await store.getStoredJson(`corpus/${dedupeKey}.json`);
+  if (existing && !existing.withdrawn) {
+    return json({
+      ok: true,
+      duplicate: true,
+      stored: false,
+      repository: canonicalRepo,
+      commitSha,
+    }, 200);
+  }
+
+  const languages = Array.isArray(body.languages)
+    ? body.languages.filter((l) => typeof l === "string").map((l) => l.trim().slice(0, 32)).filter(Boolean).slice(0, 10)
+    : [];
+  const appType = typeof body.appType === "string" ? body.appType.trim().slice(0, 64) : "software";
+  const cov = body.coverageSummary && typeof body.coverageSummary === "object" ? body.coverageSummary : {};
+  const coverageSummary = {
+    inspectedFiles: Number.isFinite(cov.inspectedFiles) ? Math.max(0, Math.round(cov.inspectedFiles)) : 0,
+    eligibleFiles: Number.isFinite(cov.eligibleFiles) ? Math.max(0, Math.round(cov.eligibleFiles)) : 0,
+    truncated: Boolean(cov.truncated),
+  };
+
+  const withdrawalToken = crypto.randomUUID().replace(/-/g, "");
+  const withdrawalTokenHash = await sha256Hex(withdrawalToken);
+  const record = {
+    id: crypto.randomUUID(),
+    repository: canonicalRepo,
+    url: `https://github.com/${canonicalRepo}`,
+    commitSha,
+    consent: true,
+    consentedAt: seed.toISOString(),
+    languages,
+    appType,
+    coverageSummary,
+    reviewStatus: "queued_for_eligibility",
+    withdrawalTokenHash,
+  };
+
+  if (env.LEADS) {
+    await env.LEADS.put(`corpus:${dedupeKey}`, JSON.stringify(record), { expirationTtl: 180 * 86400 });
+  }
+  if (store.durableReports || !env.LEADS) {
+    await store.putStoredJson(`corpus/${dedupeKey}.json`, record);
+  }
+
+  return json({
+    ok: true,
+    duplicate: false,
+    stored: true,
+    repository: canonicalRepo,
+    commitSha,
+    withdrawalToken,
+  }, 200);
+}
+
 async function handleOpsStatus(request, { env, store }) {
   if (!methodAllowed(request, ["GET"])) return json({ error: "Method not allowed." }, 405);
   if (!verifyRunnerAuth(request, env.RUNNER_AUTH_TOKEN)) {
@@ -737,6 +1015,19 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
 
     if (path === "/api/url-assess") {
       return handleUrlAssess(request, { env, fetchImpl, seed });
+    }
+
+    if (path === "/api/feedback") {
+      return handleFeedback(request, { env, store, seed });
+    }
+
+    const fbDeleteMatch = path.match(/^\/api\/feedback\/([A-Za-z0-9-]+)$/);
+    if (fbDeleteMatch) {
+      return handleFeedbackDelete(request, fbDeleteMatch[1], { env, store });
+    }
+
+    if (path === "/api/corpus-optin") {
+      return handleCorpusOptIn(request, { env, store, seed });
     }
 
     if (path === "/internal/ops/status") {

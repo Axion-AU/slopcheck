@@ -1,5 +1,8 @@
 /* SlopCheck Free unified browser scanner controller. */
 import {
+  buildPortableContract,
+  formatAgentBrief,
+  formatUnifiedPatchBundle,
   getEntitlement,
   ingestProjectSources,
   parseRepo,
@@ -59,6 +62,8 @@ const dom = {
   areaFilters: document.querySelector('.area-filters'),
   findingsWrap: document.getElementById('findings'),
   findingsTitle: document.getElementById('findings-title'),
+  remediationPanel: document.getElementById('remediation-panel'),
+  remediationList: document.getElementById('remediation-list'),
   resultCtaTitle: document.getElementById('result-cta-title'),
   resultCtaDetail: document.getElementById('result-cta-detail'),
 };
@@ -70,10 +75,30 @@ const sharePrivateNote = document.getElementById('share-private-note');
 const scoreSharing = document.getElementById('score-sharing');
 const shareLink = document.getElementById('share-link');
 const copyBtn = document.getElementById('copy-btn');
+const copyAgentBtn = document.getElementById('copy-agent-btn');
+const downloadJsonBtn = document.getElementById('download-json-btn');
 const copySummaryBtn = document.getElementById('copy-summary-btn');
 const printBtn = document.getElementById('print-btn');
+const reportFeedbackBtn = document.getElementById('report-feedback-btn');
 const copyStatus = document.getElementById('copy-status');
 const copyRepoUrlBtn = document.getElementById('copy-repo-url-btn');
+const copyPatchBtn = document.getElementById('copy-patch-btn');
+const downloadPatchBtn = document.getElementById('download-patch-btn');
+
+const corpusOptInWrap = document.getElementById('corpus-optin-wrap');
+const corpusOptIn = document.getElementById('corpus-optin');
+
+const feedbackPanel = document.getElementById('feedback-panel');
+const feedbackForm = document.getElementById('feedback-form');
+const feedbackScope = document.getElementById('feedback-scope');
+const feedbackRuleId = document.getElementById('feedback-rule-id');
+const feedbackFindingId = document.getElementById('feedback-finding-id');
+const feedbackEvidenceRef = document.getElementById('feedback-evidence-ref');
+const feedbackKind = document.getElementById('feedback-kind');
+const feedbackNote = document.getElementById('feedback-note');
+const feedbackPreview = document.getElementById('feedback-preview');
+const feedbackCancelBtn = document.getElementById('feedback-cancel-btn');
+const feedbackStatus = document.getElementById('feedback-status');
 
 const historyToggle = document.getElementById('history-opt-in');
 const historySection = document.getElementById('local-history');
@@ -159,6 +184,7 @@ function updateSourceMode(mode) {
   if (zipPanel) zipPanel.hidden = sourceMode !== 'zip';
   if (urlPanel) urlPanel.hidden = sourceMode !== 'url';
   if (zipExportGuide) zipExportGuide.hidden = sourceMode !== 'zip';
+  if (corpusOptInWrap) corpusOptInWrap.hidden = sourceMode !== 'github';
   if (zipPickerModal) zipPickerModal.hidden = true;
   clearError();
   setBusy(false);
@@ -258,8 +284,67 @@ if (clearHistoryBtn) {
   });
 }
 
+function buildFeedbackPayload() {
+  const scope = feedbackScope?.value === 'finding' ? 'finding' : 'report';
+  const payload = {
+    kind: feedbackKind?.value || 'false_positive',
+    scope,
+    tier: 'free',
+    ruleId: feedbackRuleId?.value || 'report-overall',
+    ruleVersion: lastRenderState?.portableContract?.rulesetVersion || '4.2.0',
+    revision: lastRenderState?.portableContract?.source?.revision || lastRenderState?.branch || null,
+  };
+  if (feedbackFindingId?.value) payload.findingId = feedbackFindingId.value;
+  if (feedbackEvidenceRef?.value) payload.evidenceRef = feedbackEvidenceRef.value;
+  const note = String(feedbackNote?.value || '').trim();
+  if (note) payload.note = note;
+  return payload;
+}
+
+function refreshFeedbackPreview() {
+  if (!feedbackPreview) return;
+  feedbackPreview.textContent = JSON.stringify(buildFeedbackPayload(), null, 2);
+}
+
+function openFeedbackPanel(findingItem = null) {
+  if (!feedbackPanel) return;
+  if (findingItem) {
+    if (feedbackScope) feedbackScope.value = 'finding';
+    if (feedbackRuleId) feedbackRuleId.value = findingItem.ruleId || findingItem.id || 'finding';
+    if (feedbackFindingId) feedbackFindingId.value = findingItem.findingId || findingItem.id || '';
+    if (feedbackEvidenceRef) feedbackEvidenceRef.value = Array.isArray(findingItem.evidence) && findingItem.evidence[0] ? String(findingItem.evidence[0]).slice(0, 160) : '';
+  } else {
+    if (feedbackScope) feedbackScope.value = 'report';
+    if (feedbackRuleId) feedbackRuleId.value = 'report-overall';
+    if (feedbackFindingId) feedbackFindingId.value = '';
+    if (feedbackEvidenceRef) feedbackEvidenceRef.value = '';
+  }
+  if (feedbackStatus) feedbackStatus.textContent = '';
+  refreshFeedbackPreview();
+  feedbackPanel.hidden = false;
+  feedbackPanel.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'nearest' });
+}
+
+function downloadTextFile(filename, mimeType, text) {
+  const blob = new Blob([text], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function showRenderedOutcome(resultBundle, parsed, meta) {
-  const rendered = renderResultView(dom, { resultBundle, parsed, meta });
+  if (feedbackPanel) feedbackPanel.hidden = true;
+  const rendered = renderResultView(dom, {
+    resultBundle,
+    parsed,
+    meta,
+    onOpenFeedback: (item) => openFeedbackPanel(item),
+  });
   lastRenderState = rendered;
 
   for (const btn of filterBtns) {
@@ -315,12 +400,15 @@ function showRenderedOutcome(resultBundle, parsed, meta) {
 }
 
 function showUrlSurfaceOutcome(urlResult) {
+  if (feedbackPanel) feedbackPanel.hidden = true;
   const rendered = renderUrlSurfaceView(dom, urlResult, {
     onSwitchMode: (mode) => {
       updateSourceMode(mode);
       window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
     },
+    onOpenFeedback: (item) => openFeedbackPanel(item),
   });
+  rendered.portableContract = buildPortableContract({ urlResult });
   lastRenderState = rendered;
 
   if (share) share.hidden = false;
@@ -448,6 +536,27 @@ async function runGithubScan(rawInput) {
 
     input.value = `${parsed.owner}/${parsed.repo}`;
     showRenderedOutcome(assessed, parsed, metaForAnalysis);
+
+    // Strictly opt-in research corpus submission (never runs when unchecked)
+    if (corpusOptIn?.checked === true) {
+      fetch('/api/corpus-optin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          repo: `${parsed.owner}/${parsed.repo}`,
+          commitSha: branch,
+          sourceKind: 'github',
+          consent: true,
+          languages: assessed.assessment?.profile?.languages || [],
+          appType: assessed.assessment?.profile?.applicationType || 'software',
+          coverageSummary: {
+            inspectedFiles: assessed.coverage?.sampledFiles || 0,
+            eligibleFiles: assessed.coverage?.eligibleFiles || 0,
+            truncated: Boolean(assessed.coverage?.truncated),
+          },
+        }),
+      }).catch(() => {});
+    }
   } catch (error) {
     if (token !== scanToken) return;
     if (error instanceof ScanError) showError(error.title, error.detail);
@@ -635,6 +744,7 @@ for (const btn of filterBtns) {
       branch: lastRenderState.branch,
       privateSource: lastRenderState.privateSource,
       activeArea: btn.dataset.areaFilter || 'all',
+      onOpenFeedback: lastRenderState.onOpenFeedback,
     });
   });
 }
@@ -643,6 +753,68 @@ copyBtn?.addEventListener('click', async () => {
   if (!shareLink?.value) return;
   const ok = await copyString(shareLink.value);
   copyStatus.textContent = ok ? 'Share link copied.' : 'Copy from the field manually.';
+});
+
+copyAgentBtn?.addEventListener('click', async () => {
+  const contract = lastRenderState?.portableContract;
+  if (!contract) return;
+  const ok = await copyString(formatAgentBrief(contract));
+  copyStatus.textContent = ok ? 'Coding-agent brief copied (with untrusted-input boundary).' : 'Could not copy brief.';
+});
+
+downloadJsonBtn?.addEventListener('click', () => {
+  const contract = lastRenderState?.portableContract;
+  if (!contract) return;
+  const safeName = String(lastRenderState.repo || 'slopcheck').replace(/[^a-z0-9._-]+/gi, '-');
+  downloadTextFile(`${safeName}-assessment.json`, 'application/json', JSON.stringify(contract, null, 2));
+  copyStatus.textContent = 'Downloaded JSON assessment (schema 1.0.0).';
+});
+
+copyPatchBtn?.addEventListener('click', async () => {
+  const patch = formatUnifiedPatchBundle(lastRenderState?.remediations || []);
+  if (!patch) return;
+  const ok = await copyString(patch);
+  copyStatus.textContent = ok ? 'Unified .patch copied.' : 'Could not copy patch.';
+});
+
+downloadPatchBtn?.addEventListener('click', () => {
+  const patch = formatUnifiedPatchBundle(lastRenderState?.remediations || []);
+  if (!patch) return;
+  const safeName = String(lastRenderState.repo || 'slopcheck').replace(/[^a-z0-9._-]+/gi, '-');
+  downloadTextFile(`${safeName}-fixes.patch`, 'text/x-diff', patch);
+  copyStatus.textContent = 'Downloaded deterministic .patch file.';
+});
+
+reportFeedbackBtn?.addEventListener('click', () => openFeedbackPanel(null));
+feedbackKind?.addEventListener('change', refreshFeedbackPreview);
+feedbackNote?.addEventListener('input', refreshFeedbackPreview);
+feedbackCancelBtn?.addEventListener('click', () => {
+  if (feedbackPanel) feedbackPanel.hidden = true;
+});
+
+feedbackForm?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!feedbackStatus) return;
+  feedbackStatus.textContent = 'Sending feedback...';
+  try {
+    const res = await fetch('/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(buildFeedbackPayload()),
+    });
+    const body = await res.json().catch(() => null);
+    if (res.ok && body?.ok) {
+      feedbackStatus.textContent = `Feedback recorded (id: ${body.feedbackId}). Thank you.`;
+      if (feedbackNote) feedbackNote.value = '';
+      refreshFeedbackPreview();
+    } else {
+      feedbackStatus.textContent = body?.error === 'rate_limited'
+        ? 'Daily feedback limit reached. Try again tomorrow.'
+        : 'Could not store feedback right now.';
+    }
+  } catch {
+    feedbackStatus.textContent = 'Could not reach the feedback endpoint.';
+  }
 });
 
 copySummaryBtn?.addEventListener('click', async () => {

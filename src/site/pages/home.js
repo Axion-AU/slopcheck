@@ -109,6 +109,14 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
       </label>
     </div>
 
+    <div id="corpus-optin-wrap" class="corpus-optin">
+      <label class="history-toggle">
+        <input type="checkbox" id="corpus-optin">
+        <span>Optional: share this public GitHub repo reference and commit SHA for SlopCheck research</span>
+      </label>
+      <p class="hint">Unchecked by default. Private ZIP archives and published URLs are never collected.</p>
+    </div>
+
     <div id="local-history" class="local-history" hidden>
       <div class="history-head">
         <strong>Recent browser scans</strong>
@@ -183,6 +191,52 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
     </div>
     <div id="findings" class="findings"></div>
 
+    <section id="remediation-panel" class="remediation-panel" hidden aria-labelledby="remediation-heading">
+      <div class="remediation-head">
+        <div>
+          <h2 id="remediation-heading">Deterministic fixes (.patch)</h2>
+          <p class="hint">Generated locally without AI or write access. Review every diff and run your tests after applying.</p>
+        </div>
+        <div class="remediation-actions">
+          <button type="button" id="copy-patch-btn" class="btn-secondary btn-xs">Copy .patch</button>
+          <button type="button" id="download-patch-btn" class="btn-secondary btn-xs">Download .patch</button>
+        </div>
+      </div>
+      <div id="remediation-list" class="remediation-list"></div>
+    </section>
+
+    <section id="feedback-panel" class="feedback-panel" hidden aria-labelledby="feedback-heading">
+      <h2 id="feedback-heading">Send finding or report feedback</h2>
+      <p class="hint">No source files or secrets are sent. Preview the exact minimised JSON payload below before submitting.</p>
+      <form id="feedback-form" class="feedback-form" novalidate>
+        <input type="hidden" id="feedback-scope" value="report">
+        <input type="hidden" id="feedback-rule-id" value="report-overall">
+        <input type="hidden" id="feedback-finding-id" value="">
+        <input type="hidden" id="feedback-evidence-ref" value="">
+        <label>Feedback category
+          <select id="feedback-kind">
+            <option value="false_positive">Incorrect finding (false positive)</option>
+            <option value="legitimate_exception">Legitimate exception in this codebase</option>
+            <option value="unclear_advice">Unclear or confusing recommendation</option>
+            <option value="missing_issue">Missed an issue I expected to see</option>
+            <option value="useful_fix">Useful finding or fix</option>
+          </select>
+        </label>
+        <label>Short note (optional, max 500 characters, never include secrets)
+          <textarea id="feedback-note" rows="2" maxlength="500" placeholder="Describe what happened or why this rule did not apply"></textarea>
+        </label>
+        <div class="feedback-preview-wrap">
+          <strong>Payload preview (what will be sent)</strong>
+          <pre id="feedback-preview" class="patch-preview"></pre>
+        </div>
+        <div class="picker-actions">
+          <button type="submit" id="feedback-submit-btn" class="btn-secondary">Send feedback</button>
+          <button type="button" id="feedback-cancel-btn" class="link-btn">Close</button>
+        </div>
+      </form>
+      <p id="feedback-status" class="copy-status" role="status" aria-live="polite"></p>
+    </section>
+
     <aside id="sponsor-slot" class="sponsor-slot" aria-label="Sponsor" data-ad-provider="direct" hidden></aside>
 
     <div class="share" id="share" hidden>
@@ -192,8 +246,11 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
         <button type="button" id="copy-btn" class="btn-secondary">Copy repo scan link</button>
       </div>
       <div class="share-row score-actions">
+        <button type="button" id="copy-agent-btn" class="btn-secondary">Copy for coding agent</button>
+        <button type="button" id="download-json-btn" class="btn-secondary">Download JSON</button>
         <button type="button" id="copy-summary-btn" class="btn-secondary">Copy summary</button>
         <button type="button" id="print-btn" class="btn-secondary">Print / Save PDF</button>
+        <button type="button" id="report-feedback-btn" class="btn-secondary">Report feedback</button>
       </div>
       <div id="score-sharing" hidden>
         <div class="share-row score-actions">
