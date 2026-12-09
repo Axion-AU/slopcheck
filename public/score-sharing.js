@@ -56,9 +56,16 @@ function showCheckout(url) {
   status.textContent = 'Share verified. Your assessment is A$15.80.';
 }
 
+function normalizeRepo(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
 function saveProgress(assessment, progress) {
   try {
-    window.sessionStorage.setItem(SHARE_SESSION_KEY, JSON.stringify({ tree: assessment.tree, ...progress }));
+    window.sessionStorage.setItem(
+      SHARE_SESSION_KEY,
+      JSON.stringify({ repository: normalizeRepo(assessment.repository), tree: assessment.tree, ...progress })
+    );
   } catch {
     // The current page still works when storage is blocked.
   }
@@ -71,7 +78,8 @@ function restoreProgress(assessment) {
   } catch {
     return;
   }
-  if (!saved || saved.tree !== assessment.tree || saved.expiresAt <= Date.now()) return;
+  const repo = normalizeRepo(assessment.repository);
+  if (!saved || !saved.repository || saved.repository !== repo || saved.tree !== assessment.tree || saved.expiresAt <= Date.now()) return;
   if (saved.checkout) showCheckout(saved.checkout);
   else if (saved.token) showDraft(saved);
 }

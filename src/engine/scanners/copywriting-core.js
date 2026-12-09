@@ -250,8 +250,27 @@ export const PROSE_PATTERNS = [
 
 const WEAK_CTA_RE = /^(?:submit|click\s+here|learn\s+more|get\s+started|read\s+more)$/i;
 
-const CTA_IMPL_PAREN_RE = /\((?:[^)]*\b(?:supports?|accepts?|powered\s+by|via\s+\w+|uses?\s+\w+|promo\s*codes?|coupons?|stripe|paypal|paddle|oauth|saml|sso|jwt|webhook|api|docker|container(?:ised|ized)?|serverless|isolated|encrypted|gdpr|soc\s*2|pci|json|markdown|async|queued|stays?\s+in\s+browser|runs?\s+in\s+browser|in[\s-]browser|zero\s+upload|no\s+upload|client[\s-]side)\b[^)]*)\)/i;
+const CTA_IMPL_TERM_RE = /\b(?:supports?|accepts?|powered\s+by|via\s+\w+|uses?\s+\w+|promo\s*codes?|coupons?|stripe|paypal|paddle|oauth|saml|sso|jwt|webhook|api|docker|container(?:ised|ized)?|serverless|isolated|encrypted|gdpr|soc\s*2|pci|json|markdown|async|queued|stays?\s+in\s+browser|runs?\s+in\s+browser|in[\s-]browser|zero\s+upload|no\s+upload|client[\s-]side)\b/i;
 const CTA_IMPL_PHRASE_RE = /\b(?:supports?\s+promo(?:\s*codes?)?|promo\s*codes?\s+accepted|powered\s+by\s+\w+|via\s+(?:stripe|api|webhook|oauth)|container(?:ised|ized)\s+\w+|isolated\s+infrastructure)\b/i;
+
+function hasImplQualifierInParens(text) {
+  let depth = 0;
+  let start = -1;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "(") {
+      if (depth === 0) start = i + 1;
+      depth += 1;
+    } else if (ch === ")" && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && start !== -1) {
+        if (CTA_IMPL_TERM_RE.test(text.slice(start, i))) return true;
+        start = -1;
+      }
+    }
+  }
+  return false;
+}
 
 const IMPL_LEAKAGE_PATTERNS = [
   {
@@ -397,7 +416,7 @@ export function runCopywritingStructuralAudit({ tree, profile, commitSha = "defa
   }
 
   const implCtas = contentSegs.filter(
-    (s) => s.isCta && (CTA_IMPL_PAREN_RE.test(s.text) || CTA_IMPL_PHRASE_RE.test(s.text))
+    (s) => s.isCta && (hasImplQualifierInParens(s.text) || CTA_IMPL_PHRASE_RE.test(s.text))
   );
   if (implCtas.length > 0) {
     evidence.push(

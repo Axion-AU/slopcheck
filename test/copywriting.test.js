@@ -144,4 +144,25 @@ test("copywriting audit flags implementation details in CTAs and checkout plumbi
     0,
     `expected 0 findings on clean purchase copy, got: ${cleanRes.evidence.map((e) => e.ruleId).join(", ")}`
   );
+
+  const adversarialParens = "(".repeat(64_000) + "api";
+  const adversarialTree = {
+    paths: ["package.json", "src/pages/adversarial.html"],
+    files: {
+      "package.json": JSON.stringify({ name: "checkout-ui", private: true }),
+      "src/pages/adversarial.html": `<main><button type="button">${adversarialParens}</button></main>`,
+    },
+  };
+  const started = Date.now();
+  const adversarialRes = runCopywritingStructuralAudit({
+    tree: adversarialTree,
+    profile: classifyRepository(adversarialTree),
+  });
+  const elapsedMs = Date.now() - started;
+  assert.ok(elapsedMs < 200, `expected linear parenthetical scan (<200ms), took ${elapsedMs}ms`);
+  assert.equal(
+    adversarialRes.evidence.filter((e) => e.ruleId === "copy-cta-implementation-detail").length,
+    0,
+    "unmatched opening parentheses must not trigger false match or quadratic backtracking"
+  );
 });
