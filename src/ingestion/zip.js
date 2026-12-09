@@ -3,7 +3,8 @@
  * Security controls:
  *   - Rejects encrypted entries, Unix symlinks, null bytes, absolute paths,
  *     Windows drive letters, and `..` path traversal.
- *   - Parses Central Directory headers (supporting data descriptors) and
+ *   - Rejects multi-disk and ZIP64 archives cleanly with plain-language errors.
+ *   - Parses Central Directory headers, validates bounds against EOCD, and
  *     verifies actual decompressed byte lengths against archive headers and
  *     configurable zip-bomb ratio/byte limits.
  *   - Never executes submitted code.
@@ -100,14 +101,17 @@ function findEocdOffset(bytes, view) {
   const minOff = Math.max(0, bytes.length - 65557);
   for (let i = bytes.length - 22; i >= minOff; i--) {
     if (view.getUint32(i, true) === SIG_EOCD) {
-      return i;
+      const commentLen = view.getUint16(i + 20, true);
+      if (i + 22 + commentLen === bytes.length) {
+        return i;
+      }
     }
   }
   return -1;
 }
 
 /**
- * Parse a ZIP Uint8Array into bounded validated entries + git-boundary hints.
+ * Parse a ZIP Uint8Array into bounded validated entries + git-boundary hints + exclusion ledger.
  * @param {Uint8Array} bytes
  * @param {object} [limits]
  */
@@ -132,22 +136,46 @@ export async function parseZipArchive(bytes, limits = {}) {
     throw new ZipSecurityError("invalid_zip", "Could not locate ZIP central directory.");
   }
 
+  const diskNumber = u16(view, eocdOff + 4);
+  const cdStartDisk = u16(view, eocdOff + 6);
+  if (diskNumber !== 0 || cdStartDisk !== 0) {
+    throw new ZipSecurityError("invalid_zip", "Multi-disk split ZIP archives are not supported.");
+  }
+
   const totalEntries = u16(view, eocdOff + 10);
   const cdSize = u32(view, eocdOff + 12);
   const cdOffset = u32(view, eocdOff + 16);
-  if (totalEntries > config.maxEntries || cdOffset + cdSize > bytes.length) {
+  if (totalEntries === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) {
+    throw new ZipSecurityError("unsupported_zip64", "ZIP64 archives are not supported in the browser.");
+  }
+  if (totalEntries > config.maxEntries || cdOffset + cdSize > eocdOff) {
     throw new ZipSecurityError("invalid_zip", "ZIP entry count or central directory bounds exceed safe limits.");
   }
 
   const decoderUtf8 = new TextDecoder("utf-8", { fatal: false });
   const gitMarkers = new Set();
   const entries = [];
-  let allPaths = [];
+  const allPaths = [];
+  const exclusions = {
+    osMetadata: 0,
+    gitMetadata: 0,
+    dependenciesAndBuild: 0,
+    oversizedFiles: 0,
+    emptyFiles: 0,
+    binaryFiles: 0,
+    unsupportedCompression: 0,
+    totalSizeBudgetSkipped: 0,
+  };
+  const excludedSample = [];
+  const recordExclusion = (path, reason) => {
+    if (excludedSample.length < 30) excludedSample.push({ path, reason });
+  };
+
   let totalDecompressed = 0;
   let offset = cdOffset;
 
   for (let i = 0; i < totalEntries; i++) {
-    if (offset + 46 > bytes.length || u32(view, offset) !== SIG_CEN) {
+    if (offset + 46 > eocdOff || u32(view, offset) !== SIG_CEN) {
       throw new ZipSecurityError("invalid_zip", "Corrupted ZIP central directory entry.");
     }
     const flags = u16(view, offset + 8);
@@ -160,8 +188,8 @@ export async function parseZipArchive(bytes, limits = {}) {
     const externalAttrs = u32(view, offset + 38);
     const localHeaderOff = u32(view, offset + 42);
     const nextOffset = offset + 46 + nameLen + extraLen + commentLen;
-    if (nextOffset > bytes.length) {
-      throw new ZipSecurityError("invalid_zip", "ZIP directory header extends past end of file.");
+    if (nextOffset > cdOffset + cdSize) {
+      throw new ZipSecurityError("invalid_zip", "ZIP directory header extends past central directory bounds.");
     }
 
     const rawName = decoderUtf8.decode(bytes.subarray(offset + 46, offset + 46 + nameLen));
@@ -183,65 +211,91 @@ export async function parseZipArchive(bytes, limits = {}) {
 
     // Skip OS metadata and dependency/build bloat, while recording `.git` repo boundaries
     if (/(?:^|\/)(?:__MACOSX|\.DS_Store|._[^/]+)$/.test(norm.path) || norm.path.startsWith("__MACOSX/")) {
+      exclusions.osMetadata++;
       continue;
     }
     const gitIdx = norm.path.split("/").indexOf(".git");
     if (gitIdx !== -1) {
       const repoPrefix = norm.path.split("/").slice(0, gitIdx).join("/");
       gitMarkers.add(repoPrefix);
+      exclusions.gitMetadata++;
       continue;
     }
     if (/(?:^|\/)(?:node_modules|vendor|\.next|dist|build|\.venv|venv|__pycache__)\//.test(norm.path)) {
+      exclusions.dependenciesAndBuild++;
+      recordExclusion(norm.path, "dependencies_or_build");
       continue;
     }
 
-    if (uncompressedSize > 1024 * 1024 && compressedSize > 0 && uncompressedSize / compressedSize > config.maxCompressionRatio) {
+    if (uncompressedSize > 64 * 1024 && (compressedSize === 0 || uncompressedSize / compressedSize > config.maxCompressionRatio)) {
       throw new ZipSecurityError("zip_bomb", `Entry "${norm.path}" exceeds safe compression ratio (${config.maxCompressionRatio}x).`);
     }
 
     allPaths.push(norm.path);
 
-    if (uncompressedSize === 0 || uncompressedSize > config.maxFileBytes) {
+    if (uncompressedSize === 0) {
+      exclusions.emptyFiles++;
+      recordExclusion(norm.path, "empty_file");
+      continue;
+    }
+    if (uncompressedSize > config.maxFileBytes) {
+      exclusions.oversizedFiles++;
+      recordExclusion(norm.path, "exceeds_file_size_limit");
       continue;
     }
     if (totalDecompressed + uncompressedSize > config.maxTotalUncompressedBytes) {
+      exclusions.totalSizeBudgetSkipped++;
+      recordExclusion(norm.path, "exceeds_archive_memory_budget");
       continue;
     }
 
-    if (localHeaderOff + 30 > bytes.length || u32(view, localHeaderOff) !== SIG_LOC) {
+    if (localHeaderOff + 30 > cdOffset || u32(view, localHeaderOff) !== SIG_LOC) {
       throw new ZipSecurityError("invalid_zip", `Invalid local file header for "${norm.path}".`);
     }
     const locNameLen = u16(view, localHeaderOff + 26);
     const locExtraLen = u16(view, localHeaderOff + 28);
     const dataStart = localHeaderOff + 30 + locNameLen + locExtraLen;
     const dataEnd = dataStart + compressedSize;
-    if (dataEnd > bytes.length) {
+    if (dataEnd > cdOffset) {
       throw new ZipSecurityError("invalid_zip", `Truncated payload for "${norm.path}".`);
     }
     const payload = bytes.subarray(dataStart, dataEnd);
 
     let fileBytes;
     if (method === 0) {
+      if (compressedSize !== uncompressedSize || payload.byteLength > config.maxFileBytes || totalDecompressed + payload.byteLength > config.maxTotalUncompressedBytes) {
+        throw new ZipSecurityError("invalid_zip", `Stored entry "${norm.path}" has mismatched or oversized payload bounds.`);
+      }
       fileBytes = payload;
     } else if (method === 8) {
-      const inflated = await inflateRawBounded(payload, Math.min(config.maxFileBytes, config.maxTotalUncompressedBytes - totalDecompressed));
+      const remaining = Math.max(0, config.maxTotalUncompressedBytes - totalDecompressed);
+      const cap = Math.min(config.maxFileBytes, remaining);
+      const inflated = await inflateRawBounded(payload, cap);
       if (inflated.exceeded) {
-        if (compressedSize > 0 && config.maxFileBytes / compressedSize > config.maxCompressionRatio) {
+        if (compressedSize === 0 || cap / compressedSize > config.maxCompressionRatio) {
           throw new ZipSecurityError("zip_bomb", `Entry "${norm.path}" exceeded declared size limits.`);
         }
+        exclusions.oversizedFiles++;
+        recordExclusion(norm.path, "exceeds_file_size_limit");
         continue;
       }
       fileBytes = inflated.bytes;
     } else {
+      exclusions.unsupportedCompression++;
+      recordExclusion(norm.path, "unsupported_compression");
       continue;
     }
 
-    if (compressedSize > 0 && fileBytes.length > 1024 * 1024 && fileBytes.length / compressedSize > config.maxCompressionRatio) {
+    if (fileBytes.length > 64 * 1024 && (compressedSize === 0 || fileBytes.length / compressedSize > config.maxCompressionRatio)) {
       throw new ZipSecurityError("zip_bomb", `Entry "${norm.path}" exceeded compression ratio limit.`);
     }
 
     totalDecompressed += fileBytes.length;
-    if (!isProbablyTextBytes(norm.path, fileBytes)) continue;
+    if (!isProbablyTextBytes(norm.path, fileBytes)) {
+      exclusions.binaryFiles++;
+      recordExclusion(norm.path, "binary_file");
+      continue;
+    }
 
     entries.push({
       path: norm.path,
@@ -255,5 +309,7 @@ export async function parseZipArchive(bytes, limits = {}) {
     entries,
     gitMarkers: [...gitMarkers],
     totalDecompressed,
+    exclusions,
+    excludedSample,
   };
 }

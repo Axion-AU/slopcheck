@@ -30,13 +30,35 @@
   var pending = [];
   var visitorSource = queryParams();
 
-  function doNotTrack() {
-    return (
+  function isOptedOut() {
+    if (
+      window.SLOPCHECK_ANALYTICS_OPT_OUT === true ||
       navigator.globalPrivacyControl === true ||
       navigator.doNotTrack === '1' ||
       window.doNotTrack === '1' ||
       navigator.msDoNotTrack === '1'
-    );
+    ) {
+      return true;
+    }
+    try {
+      return window.localStorage && window.localStorage.getItem('slopcheck_analytics_opt_out') === '1';
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function isTestEvent() {
+    if (window.SLOPCHECK_TEST === true || navigator.webdriver === true) return true;
+    try {
+      var host = window.location.hostname;
+      if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') return true;
+      if (/(?:[?&](?:test|e2e|synthetic)=1)(?:&|$)/.test(window.location.search)) return true;
+    } catch (error) {}
+    return false;
+  }
+
+  function doNotTrack() {
+    return isOptedOut() || isTestEvent();
   }
 
   function queryParams() {
@@ -60,11 +82,25 @@
   function referringHost() {
     try {
       if (!document.referrer) return 'direct';
-      var host = new URL(document.referrer).hostname;
-      return host === window.location.hostname ? 'internal' : host;
+      var host = new URL(document.referrer).hostname.toLowerCase();
+      return host === window.location.hostname.toLowerCase() ? 'internal' : host || 'unknown';
     } catch (error) {
       return 'unknown';
     }
+  }
+
+  function attributionChannel(refHost, utm) {
+    if (utm && (utm.utm_source || utm.utm_medium)) {
+      if (utm.utm_medium === 'organic' || /^(?:google|bing|duckduckgo|perplexity|chatgpt|claude)$/i.test(utm.utm_source || '')) {
+        return 'organic';
+      }
+      return 'campaign';
+    }
+    if (refHost === 'direct' || refHost === 'internal' || refHost === 'unknown') return refHost;
+    if (/(?:^|\.)(?:google\.[a-z.]+|bing\.com|duckduckgo\.com|search\.brave\.com|search\.yahoo\.com|ecosia\.org|qwant\.com|kagi\.com|perplexity\.ai|chatgpt\.com|claude\.ai|baidu\.com)$/i.test(refHost)) {
+      return 'organic';
+    }
+    return 'referral';
   }
 
   function entryPath() {
@@ -212,8 +248,13 @@
   }
 
   function visit() {
-    var props = { entry_path: entryPath(), referrer_host: referringHost() };
+    var refHost = referringHost();
     var utm = queryParams();
+    var props = {
+      entry_path: entryPath(),
+      referrer_host: refHost,
+      channel: attributionChannel(refHost, utm)
+    };
     var key;
     for (key in utm) {
       if (Object.prototype.hasOwnProperty.call(utm, key)) props[key] = utm[key];

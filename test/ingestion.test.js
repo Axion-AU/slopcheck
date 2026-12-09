@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { parseZipArchive, ZipSecurityError } from "../src/ingestion/zip.js";
 import { detectArchiveRepositories, ingestProjectSources } from "../src/ingestion/source.js";
+import { runBrowserAssessment } from "../src/engine/browser-assessment.js";
 
 /** Build a valid minimal Stored (method 0) ZIP buffer in pure JS for testing. */
 function buildTestZip(entries) {
@@ -147,4 +148,77 @@ test("ingestProjectSources enforces Free single-repo boundary while allowing mon
   assert.equal(paidCombo.ok, true);
   assert.equal(paidCombo.repositories.length, 3);
   assert.equal(paidCombo.privateSource, true);
+});
+
+test("parseZipArchive rejects malformed archives, multi-disk ZIPs, and tracks explicit exclusions", async () => {
+  await assert.rejects(
+    () => parseZipArchive(new Uint8Array([1, 2, 3, 4])),
+    (e) => e instanceof ZipSecurityError && e.code === "invalid_zip"
+  );
+
+  // Multi-disk EOCD header rejection
+  const valid = buildTestZip([{ name: "app/index.js", data: "export const x = 1;\n" }]);
+  const multiDisk = new Uint8Array(valid);
+  new DataView(multiDisk.buffer).setUint16(multiDisk.length - 22 + 4, 1, true);
+  await assert.rejects(
+    () => parseZipArchive(multiDisk),
+    (e) => e instanceof ZipSecurityError && e.code === "invalid_zip"
+  );
+
+  // Explicit exclusion ledger for dependencies, binary assets, and empty files
+  const mixedZip = buildTestZip([
+    { name: "proj/package.json", data: '{"name":"proj"}' },
+    { name: "proj/src/index.ts", data: "export const ok = true;\n" },
+    { name: "proj/node_modules/pkg/index.js", data: "module.exports = 1;\n" },
+    { name: "proj/assets/logo.png", data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]) },
+    { name: "proj/empty.txt", data: "" },
+  ]);
+  const parsed = await parseZipArchive(mixedZip);
+  assert.equal(parsed.entries.length, 2);
+  assert.equal(parsed.exclusions.dependenciesAndBuild, 1);
+  assert.equal(parsed.exclusions.binaryFiles, 1);
+  assert.equal(parsed.exclusions.emptyFiles, 1);
+});
+
+test("runBrowserAssessment inspects >40 eligible files, detects deep defect, and reports full inventory & check states", async () => {
+  const files = {
+    "package.json": JSON.stringify({ name: "large-app", scripts: { test: "node --test" } }),
+    "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true } }),
+    "test/smoke.test.ts": "import assert from 'node:assert'; assert.ok(true);\n",
+  };
+  for (let i = 1; i <= 54; i++) {
+    files[`src/modules/mod${String(i).padStart(2, "0")}.ts`] = `export const val${i} = ${i};\n`;
+  }
+  // File #55 (beyond the legacy 40-file cap) contains an unsafe HTML sink
+  files["src/modules/z55-renderer.ts"] = "export function renderRaw(html: string) { document.body.innerHTML = html; }\n";
+
+  const paths = [...Object.keys(files), "node_modules/dep/index.js", "assets/hero.png"];
+  const result = await runBrowserAssessment({
+    repoName: "local/large-app",
+    branch: "local-zip",
+    paths,
+    files,
+    bytesRead: 4096,
+    privateSource: true,
+    failedReads: [{ path: "src/broken.ts", reason: "http_500" }],
+  });
+
+  const findingIds = result.report.backlog.tickets.map((t) => `${t.title} ${t.evidence.join(",")}`);
+  assert.ok(
+    findingIds.some((txt) => txt.includes("z55-renderer.ts")),
+    "defect in file #55 beyond legacy 40-file sampler is detected"
+  );
+
+  const inv = result.coverage.inventorySummary;
+  assert.equal(inv.totalDiscovered, paths.length);
+  assert.equal(inv.eligibleFiles, Object.keys(files).length);
+  assert.equal(inv.inspectedFiles, Object.keys(files).length);
+  assert.equal(inv.excludedByReason.dependenciesAndBuild, 1);
+  assert.equal(inv.excludedByReason.binaryOrAsset, 1);
+  assert.equal(inv.excludedByReason.failedReads, 1);
+
+  const states = result.coverage.checkStates;
+  assert.ok(states.some((s) => s.state === "not_run" && s.tool === "gitleaks"));
+  assert.ok(states.some((s) => s.state === "confirmed_finding"));
+  assert.ok(states.some((s) => s.state === "incomplete"));
 });

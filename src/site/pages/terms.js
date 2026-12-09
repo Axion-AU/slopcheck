@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL, renderPage } from "../layout.js";
+import { CONTACT_EMAIL, renderPage, SITE_URL } from "../layout.js";
 
 export function renderTermsPage() {
   const mainHtml = `  <section class="page-hero wrap narrow">
@@ -60,6 +60,19 @@ export function renderTermsPage() {
       "Terms of sale and privacy notice for SlopCheck Free and A$79 assessments: local browser ZIP processing, private intake deletion, refunds, GST, and zero-cookie sponsorship.",
     canonicalPath: "/terms/",
     activeNav: "/report/",
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      "name": "Terms of sale and privacy notice | SlopCheck",
+      "url": `${SITE_URL}/terms/`,
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://axionventures.com.au/#organization",
+        "name": "Axion Ventures",
+        "url": "https://axionventures.com.au",
+      },
+      "inLanguage": "en-AU",
+    },
     mainHtml,
   });
 }

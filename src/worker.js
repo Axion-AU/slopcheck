@@ -23,6 +23,7 @@ import { createFulfilment, resolveDeliveryWindow } from "./fulfilment.js";
 import { claimNextJob, heartbeatJob, pinJobRevision } from "./jobs/queue.js";
 import { constantTimeEqual, describeFailure, verifyStripeSignature } from "./webhook/signature.js";
 import { verifyDownload } from "./report/link.js";
+import { assessPublishedUrl, UrlSecurityError } from "./engine/url-assessment.js";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const MAX_INTAKE_BYTES = 30 * 1024 * 1024;
@@ -602,6 +603,47 @@ async function handleInternalIntake(request, intakeId, { env, store }) {
   return json({ ok: true, metadata: meta });
 }
 
+async function handleUrlAssess(request, { env, fetchImpl, seed }) {
+  if (request.method !== "POST") {
+    return json({ ok: false, error: "method" }, 405, { Allow: "POST" });
+  }
+  const body = await readJsonBody(request);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ ok: false, code: "bad_json", error: "Send JSON with a url field." }, 400);
+  }
+  const rawUrl = typeof body.url === "string" ? body.url.trim() : "";
+  if (!rawUrl) {
+    return json({ ok: false, code: "invalid_url", error: "Enter a public http:// or https:// website URL." }, 400);
+  }
+
+  if (env.LEADS) {
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const hourBucket = seed.toISOString().slice(0, 13);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`url:${hourBucket}:${ip}`));
+    const rateKey = `urlrl:${Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+    const count = Number(await env.LEADS.get(rateKey)) || 0;
+    if (count >= 20) {
+      return json({
+        ok: false,
+        code: "rate_limited",
+        error: "Rate limit reached for URL surface checks (20 per hour). Try again shortly or use Local ZIP mode.",
+      }, 429);
+    }
+    await env.LEADS.put(rateKey, String(count + 1), { expirationTtl: 3600 });
+  }
+
+  try {
+    const result = await assessPublishedUrl(rawUrl, { fetchImpl });
+    return json(result, 200);
+  } catch (err) {
+    if (err instanceof UrlSecurityError) {
+      const status = err.code === "timeout" ? 504 : err.code === "fetch_failed" ? 502 : 400;
+      return json({ ok: false, code: err.code, error: err.message }, status);
+    }
+    return json({ ok: false, code: "url_assess_failed", error: "Could not assess that published URL." }, 502);
+  }
+}
+
 async function handleOpsStatus(request, { env, store }) {
   if (!methodAllowed(request, ["GET"])) return json({ error: "Method not allowed." }, 405);
   if (!verifyRunnerAuth(request, env.RUNNER_AUTH_TOKEN)) {
@@ -691,6 +733,10 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
 
     if (path === "/api/lead") {
       return handleLead(request, { env, ctx, seed });
+    }
+
+    if (path === "/api/url-assess") {
+      return handleUrlAssess(request, { env, fetchImpl, seed });
     }
 
     if (path === "/internal/ops/status") {

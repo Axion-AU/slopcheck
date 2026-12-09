@@ -576,7 +576,7 @@ export function analyse(input) {
       confidence: "high",
       limitation: fullTree
         ? "Counts TypeScript files across the whole tree, after removing comments and string literals. One suppression can be entirely reasonable."
-        : "Counts TypeScript files in the 40-file sample, after removing comments and string literals. A marker in an unsampled file is invisible, and one suppression can be entirely reasonable.",
+        : "Counts TypeScript files in the inspected sample, after removing comments and string literals. A marker in an unsampled file is invisible, and one suppression can be entirely reasonable.",
       evidence: tsEntries
         .filter(
           ([, text]) =>

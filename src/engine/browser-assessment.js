@@ -105,6 +105,112 @@ function adaptCoreChecksToEvidence({ analysis, paths, files, profile, commitSha 
   return evidence;
 }
 
+const DEPENDENCY_OR_BUILD_SEG_RE = /(?:^|\/)(?:node_modules|vendor|\.next|dist|build|coverage|\.cloudflare|\.wrangler|\.vercel|\.netlify|\.nuxt|\.svelte-kit|\.astro|\.turbo|\.venv|venv|__pycache__)\//i;
+const BINARY_ASSET_PATH_RE = /\.(?:png|jpe?g|gif|webp|bmp|ico|tiff?|pdf|zip|gz|tgz|bz2|xz|7z|rar|mp[34]|wav|ogg|webm|mov|avi|woff2?|ttf|otf|eot|so|dylib|dll|exe|bin|wasm|class|jar|lockb|db|sqlite3?|parquet)$/i;
+
+function buildBrowserInventorySummary({
+  normPaths,
+  files,
+  exclusions = {},
+  failedReads = [],
+  oversizedFiles = [],
+  binaryFiles = [],
+  emptyFiles = [],
+  budgetSkipped = [],
+  chosenCount = null,
+}) {
+  const inspectedSet = new Set(Object.keys(files));
+  let treeDepsOrBuild = 0;
+  let treeBinary = 0;
+  let treeEligible = 0;
+  const unreadEligibleSample = [];
+
+  for (const p of normPaths) {
+    if (DEPENDENCY_OR_BUILD_SEG_RE.test(p)) {
+      treeDepsOrBuild++;
+      continue;
+    }
+    if (BINARY_ASSET_PATH_RE.test(p)) {
+      treeBinary++;
+      continue;
+    }
+    treeEligible++;
+    if (!inspectedSet.has(p) && unreadEligibleSample.length < 15) {
+      unreadEligibleSample.push(p);
+    }
+  }
+
+  const dependenciesAndBuild = (exclusions.dependenciesAndBuild || 0) + treeDepsOrBuild;
+  const binaryOrAsset = (exclusions.binaryFiles || 0) + treeBinary + binaryFiles.length;
+  const osOrGitMetadata = (exclusions.osMetadata || 0) + (exclusions.gitMetadata || 0);
+  const oversizedCount = (exclusions.oversizedFiles || 0) + oversizedFiles.length;
+  const emptyCount = (exclusions.emptyFiles || 0) + emptyFiles.length;
+  const failedCount = failedReads.length;
+  const budgetCapCount = Math.max(
+    (exclusions.budgetLimit || 0) + (exclusions.totalSizeBudgetSkipped || 0) + budgetSkipped.length,
+    Math.max(0, treeEligible - inspectedSet.size - oversizedCount - failedCount - emptyCount - binaryFiles.length)
+  );
+  const totalDiscovered = normPaths.length + (exclusions.dependenciesAndBuild || 0) + (exclusions.osMetadata || 0) + (exclusions.gitMetadata || 0);
+
+  return {
+    totalDiscovered,
+    eligibleFiles: treeEligible,
+    inspectedFiles: inspectedSet.size,
+    requestedFiles: chosenCount ?? inspectedSet.size,
+    excludedByReason: {
+      dependenciesAndBuild,
+      binaryOrAsset,
+      osOrGitMetadata,
+      oversizedFiles: oversizedCount,
+      emptyFiles: emptyCount,
+      failedReads: failedCount,
+      budgetLimit: budgetCapCount,
+    },
+    failedReads: failedReads.slice(0, 15),
+    unreadEligibleSample,
+  };
+}
+
+function summarizeCheckStates({ scannerRuns, triaged, truncated, failedReadsCount }) {
+  const items = Array.isArray(triaged?.items) ? triaged.items : [];
+  const states = [];
+  for (const run of scannerRuns || []) {
+    if (run.status === SCANNER_STATUS.UNAVAILABLE) {
+      states.push({
+        tool: run.tool,
+        state: "not_run",
+        label: "Not run in browser",
+        reason: run.reason,
+      });
+      continue;
+    }
+    const toolFindings = items.filter((item) => item.tool?.name === run.tool);
+    if (toolFindings.length > 0) {
+      states.push({
+        tool: run.tool,
+        state: "confirmed_finding",
+        label: `${toolFindings.length} finding${toolFindings.length === 1 ? "" : "s"}`,
+        reason: truncated || failedReadsCount > 0 ? "Inspected files completed; unread files remain out of scope." : "Completed on all eligible files.",
+      });
+    } else if (truncated || failedReadsCount > 0) {
+      states.push({
+        tool: run.tool,
+        state: "incomplete",
+        label: "Incomplete (no findings in inspected files)",
+        reason: "No findings in read files, but some eligible files were outside browser caps or failed to load.",
+      });
+    } else {
+      states.push({
+        tool: run.tool,
+        state: "no_finding",
+        label: "No findings",
+        reason: "All eligible files inspected.",
+      });
+    }
+  }
+  return states;
+}
+
 /**
  * Execute a full unified v4.0.0 browser assessment on one repository (from GitHub API or local ZIP).
  */
@@ -117,6 +223,13 @@ export async function runBrowserAssessment({
   bytesRead = 0,
   truncated = false,
   privateSource = false,
+  exclusions = {},
+  failedReads = [],
+  oversizedFiles = [],
+  binaryFiles = [],
+  emptyFiles = [],
+  budgetSkipped = [],
+  chosenCount = null,
 } = {}) {
   const wallStart = Date.now();
   const normPaths = paths.map(normalizeRepoPath);
@@ -194,6 +307,29 @@ export async function runBrowserAssessment({
 
   const reasoning = await runReasoningLayer({ profile, triaged, allowExternalLlm: false });
 
+  const inventorySummary = buildBrowserInventorySummary({
+    normPaths,
+    files,
+    exclusions,
+    failedReads,
+    oversizedFiles,
+    binaryFiles,
+    emptyFiles,
+    budgetSkipped,
+    chosenCount,
+  });
+  const effectiveTruncated =
+    Boolean(truncated) ||
+    inventorySummary.excludedByReason.budgetLimit > 0 ||
+    inventorySummary.excludedByReason.failedReads > 0 ||
+    inventorySummary.excludedByReason.oversizedFiles > 0;
+  const checkStates = summarizeCheckStates({
+    scannerRuns,
+    triaged,
+    truncated: effectiveTruncated,
+    failedReadsCount: failedReads.length,
+  });
+
   const assessment = {
     version: "4.1.0",
     commitSha: branch,
@@ -204,6 +340,8 @@ export async function runBrowserAssessment({
     reasoning,
     quality,
     inventory,
+    inventorySummary,
+    checkStates,
     architecture,
     surfaces,
     productModel: journeyRes.productModel,
@@ -241,8 +379,11 @@ export async function runBrowserAssessment({
     coverage: {
       sampledFiles: Object.keys(files).length,
       totalFiles: normPaths.length,
+      eligibleFiles: inventorySummary.eligibleFiles,
       bytesRead,
-      truncated: Boolean(truncated) || Object.keys(files).length < normPaths.length,
+      truncated: effectiveTruncated || Object.keys(files).length < normPaths.length,
+      inventorySummary,
+      checkStates,
     },
   };
 }

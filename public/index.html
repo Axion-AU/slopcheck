@@ -93,12 +93,13 @@
   <section class="hero wrap">
     <h1>Understand what to fix, what to simplify, and what to leave alone</h1>
     <p class="lede">
-      Assess a public GitHub repository or upload a local ZIP archive directly in your browser. SlopCheck evaluates engineering quality, interface design, copywriting, and product simplicity without requiring an account or uploading private source code.
+      Assess a public GitHub repository, a local ZIP archive, or a published app URL directly in your browser. SlopCheck evaluates engineering quality, interface design, copywriting, and product simplicity without requiring an account or uploading private source code.
     </p>
 
     <div class="source-tabs" role="group" aria-label="Source input method">
       <button type="button" class="source-tab active" data-source-mode="github" aria-pressed="true">Public GitHub URL</button>
       <button type="button" class="source-tab" data-source-mode="zip" aria-pressed="false">Local ZIP archive</button>
+      <button type="button" class="source-tab" data-source-mode="url" aria-pressed="false">Published App URL</button>
     </div>
 
     <form id="scan-form" class="scanbar" autocomplete="off" novalidate data-funnel-scan-form>
@@ -113,8 +114,22 @@
           <input id="zip-input" type="file" accept=".zip,application/zip" class="sr-only">
         </label>
       </div>
+      <div id="source-panel-url" class="source-panel" hidden>
+        <label class="sr-only" for="url-input">Published app URL</label>
+        <input id="url-input" name="url" type="url" placeholder="https://your-app.example.com" spellcheck="false" autocapitalize="off" autocorrect="off" aria-describedby="scan-hint">
+      </div>
       <button type="submit" id="scan-btn">Assess repository</button>
     </form>
+
+    <details id="zip-export-guide" class="export-guide" hidden>
+      <summary>How to export a ZIP from Lovable, Bolt, Replit, or a local folder</summary>
+      <ul>
+        <li><strong>Lovable:</strong> Open your project menu or GitHub sync, export or download the project code as a ZIP file.</li>
+        <li><strong>Bolt.new:</strong> Click the Download or Export project button in the workspace header to save a <code>.zip</code> archive.</li>
+        <li><strong>Replit:</strong> Open the three-dot menu in the Files sidebar and select Download as zip.</li>
+        <li><strong>Cursor or local folder:</strong> Right-click your project folder and choose Compress to ZIP. Dependency and build folders are skipped automatically in your browser.</li>
+      </ul>
+    </details>
 
     <div class="scan-meta">
       <p class="hint" id="scan-hint">
@@ -141,7 +156,10 @@
     </div>
 
     <div id="progress" class="progress" role="status" aria-live="polite" hidden>
-      <p class="progress-label" id="progress-label"></p>
+      <div class="progress-head">
+        <p class="progress-label" id="progress-label"></p>
+        <button type="button" id="cancel-scan-btn" class="btn-secondary btn-xs">Cancel scan</button>
+      </div>
       <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress-fill"></div></div>
     </div>
     <div id="error" class="notice error" role="alert" hidden></div>
@@ -168,6 +186,12 @@
         <p class="coverage" id="coverage"></p>
       </div>
     </div>
+
+    <div id="surface-limitations" class="notice surface-limitation-box" hidden></div>
+    <details id="inventory-details" class="inventory-details" hidden>
+      <summary>File inventory, exclusions, and check applicability</summary>
+      <div id="inventory-body" class="inventory-body"></div>
+    </details>
 
     <div id="areas-grid" class="area-grid" aria-label="Four-area assessment summary"></div>
 
