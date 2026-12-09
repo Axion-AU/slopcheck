@@ -338,7 +338,7 @@ async function runGithubScan(rawInput) {
     }
 
     setProgress('Running four-area v4.1 assessment', 90);
-    const metaForAnalysis = { ...(meta || {}), treeSha: tree?.sha, truncated: Boolean(tree?.truncated) || Boolean(sampled.truncated) };
+    const metaForAnalysis = { ...(meta || {}), treeSha: revision?.commit?.tree?.sha || tree?.sha, truncated: Boolean(tree?.truncated) || Boolean(sampled.truncated) };
     const assessed = await runBrowserAssessment({
       repoName: `${parsed.owner}/${parsed.repo}`,
       branch,
