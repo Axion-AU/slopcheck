@@ -1,24 +1,1087 @@
 {
-  "generatedAt": "2026-12-06T12:15:12.923Z",
-  "mode": "external",
-  "engineVersion": "4.2.0",
-  "disclaimer": "Calibration dataset covering offline smoke fixtures and pinned public reference repositories. OWASP Benchmark and ASVS references measure deterministic detector behaviour and never imply OWASP endorsement or certification.",
-  "syntheticPairedSmokeCheck": {
-    "notFullOwaspBenchmark": true,
-    "scope": "4 synthetic vulnerable/remediated JavaScript/TypeScript test pairs (CWE-78, CWE-798, CWE-22, CWE-79). Does NOT constitute full OWASP Benchmark calibration.",
-    "durationMs": 473,
-    "metrics": {
-      "tp": 4,
-      "fp": 0,
-      "fn": 0,
-      "tn": 4,
-      "tpr": 1,
-      "fpr": 0,
-      "precision": 1,
-      "recall": 1,
-      "youdenIndex": 1
+  "generatedAt": "2026-12-09T09:52:50.906Z",
+  "mode": "full",
+  "engineVersion": "4.3.0",
+  "disclaimer": "Calibration dataset covering offline smoke fixtures, structured JS/TS and quality suites, and dynamically fetched pinned public reference repositories in .tmp/benchmarks/. OWASP Benchmark and ASVS references measure deterministic detector behaviour and never imply OWASP endorsement or certification.",
+  "empiricalPrior": {
+    "evaluated": true,
+    "source": "qualityclouds/state-of-ai-code-2026",
+    "revision": "78b2fb3428cd45b4f6965a84a8bccc257eb06b88",
+    "licence": "CC-BY-4.0",
+    "role": "empirical-defect-prior-only",
+    "note": "Verified anonymised aggregate statistics across 424 AI-generated public repositories. Serves as an empirical base-rate prior only and cannot be treated as individually labelled test cases.",
+    "verifiedFigures": {
+      "projectsScanned": 424,
+      "totalLoc": 21632176,
+      "totalIssues": 346944,
+      "leakedSecretsRate": 0.14,
+      "overallSecurityFindingsRate": 0.87,
+      "lovableSecurityFindingsRate": 0.99,
+      "supabaseSecurityFindingsRate": 0.98,
+      "nonSupabaseSecurityFindingsRate": 0.77
+    }
+  },
+  "jsTsSecurityBenchmark": {
+    "suiteSize": 44,
+    "cwesCovered": [
+      "CWE-22",
+      "CWE-78",
+      "CWE-79",
+      "CWE-89",
+      "CWE-94",
+      "CWE-328",
+      "CWE-601",
+      "CWE-798",
+      "CWE-918"
+    ],
+    "nistSardScopeBoundary": "Official NIST SAMATE SARD suites cover C/C++/Java/PHP/C# with no official JS/TS or Python test suites; this 44-case suite fills that verification gap.",
+    "beforeBaseline": {
+      "calibration": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 8,
+        "tn": 12,
+        "tpr": 0.4286,
+        "fpr": 0,
+        "precision": 1,
+        "recall": 0.4286,
+        "youdenIndex": 0.4286,
+        "fnr": 0.5714
+      },
+      "heldOut": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 7,
+        "tn": 8,
+        "tpr": 0.3,
+        "fpr": 0,
+        "precision": 1,
+        "recall": 0.3,
+        "youdenIndex": 0.3,
+        "fnr": 0.7
+      }
     },
-    "pairedRemediationsPassed": "4/4",
+    "calibration": {
+      "split": "calibration",
+      "caseCount": 26,
+      "freeBrowser": {
+        "runtimeMs": 127,
+        "metrics": {
+          "tp": 14,
+          "fp": 0,
+          "fn": 0,
+          "tn": 12,
+          "tpr": 1,
+          "fpr": 0,
+          "precision": 1,
+          "recall": 1,
+          "youdenIndex": 1,
+          "fnr": 0
+        }
+      },
+      "paidEngine": {
+        "runtimeMs": 2571,
+        "metrics": {
+          "tp": 14,
+          "fp": 0,
+          "fn": 0,
+          "tn": 12,
+          "tpr": 1,
+          "fpr": 0,
+          "precision": 1,
+          "recall": 1,
+          "youdenIndex": 1,
+          "fnr": 0
+        },
+        "perCwe": {
+          "CWE-78": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "tn": 2
+          },
+          "CWE-79": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "tn": 2
+          },
+          "CWE-22": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1
+          },
+          "CWE-89": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "tn": 2
+          },
+          "CWE-94": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1
+          },
+          "CWE-328": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1
+          },
+          "CWE-601": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1
+          },
+          "CWE-798": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1
+          },
+          "CWE-918": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1
+          }
+        }
+      }
+    },
+    "heldOut": {
+      "split": "held-out",
+      "caseCount": 18,
+      "freeBrowser": {
+        "runtimeMs": 15,
+        "metrics": {
+          "tp": 10,
+          "fp": 0,
+          "fn": 0,
+          "tn": 8,
+          "tpr": 1,
+          "fpr": 0,
+          "precision": 1,
+          "recall": 1,
+          "youdenIndex": 1,
+          "fnr": 0
+        }
+      },
+      "paidEngine": {
+        "runtimeMs": 1540,
+        "metrics": {
+          "tp": 10,
+          "fp": 0,
+          "fn": 0,
+          "tn": 8,
+          "tpr": 1,
+          "fpr": 0,
+          "precision": 1,
+          "recall": 1,
+          "youdenIndex": 1,
+          "fnr": 0
+        },
+        "perCwe": {
+          "CWE-78": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1
+          },
+          "CWE-79": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1
+          },
+          "CWE-22": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1
+          },
+          "CWE-89": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1
+          },
+          "CWE-94": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 0
+          },
+          "CWE-328": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1
+          },
+          "CWE-601": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1
+          },
+          "CWE-798": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1
+          },
+          "CWE-918": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1
+          }
+        }
+      }
+    }
+  },
+  "benchmarkPython": {
+    "evaluated": true,
+    "repository": "OWASP-Benchmark/BenchmarkPython",
+    "revision": "f1291485808b66e20ddb6b01b10dc71b3df8c8ba",
+    "licence": "GPL-3.0",
+    "totalCases": 1230,
+    "heldListSha256": "1d09804906e6b30971326c43eac791ef0ccc38bfcfbda3d6c2e8465b89a8ab87",
+    "supportedCategories": [
+      "cmdi",
+      "codeinj",
+      "deserialization",
+      "hash",
+      "pathtraver",
+      "redirect",
+      "securecookie",
+      "sqli",
+      "weakrand",
+      "xss"
+    ],
+    "outOfScopeCategories": [
+      "ldapi",
+      "trustbound",
+      "xpathi",
+      "xxe"
+    ],
+    "beforeBaseline": {
+      "calibration": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 317,
+        "tn": 544,
+        "tpr": 0,
+        "fpr": 0,
+        "precision": 0,
+        "recall": 0,
+        "youdenIndex": 0,
+        "fnr": 1
+      },
+      "heldOut": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 135,
+        "tn": 234,
+        "tpr": 0,
+        "fpr": 0,
+        "precision": 0,
+        "recall": 0,
+        "youdenIndex": 0,
+        "fnr": 1
+      }
+    },
+    "calibration": {
+      "split": "calibration",
+      "caseCount": 861,
+      "wallMs": 3212,
+      "freeRuntimeMs": 115,
+      "paidRuntimeMs": 115,
+      "freePaidSpotCheckDisagreements": 0,
+      "allCategoriesMetrics": {
+        "tp": 248,
+        "fp": 107,
+        "fn": 69,
+        "tn": 437,
+        "tpr": 0.7823,
+        "fpr": 0.1967,
+        "precision": 0.6986,
+        "recall": 0.7823,
+        "youdenIndex": 0.5856,
+        "fnr": 0.2177
+      },
+      "supported10CategoriesMetrics": {
+        "tp": 248,
+        "fp": 107,
+        "fn": 3,
+        "tn": 307,
+        "tpr": 0.988,
+        "fpr": 0.2585,
+        "precision": 0.6986,
+        "recall": 0.988,
+        "youdenIndex": 0.7296,
+        "fnr": 0.012
+      },
+      "byCategory": {
+        "cmdi": {
+          "cwe": "CWE-78",
+          "supported": true,
+          "tp": 9,
+          "fp": 5,
+          "fn": 0,
+          "tn": 0,
+          "tpr": 1,
+          "fpr": 1,
+          "precision": 0.6429,
+          "recall": 1,
+          "youdenIndex": 0,
+          "fnr": 0
+        },
+        "codeinj": {
+          "cwe": "CWE-94",
+          "supported": true,
+          "tp": 14,
+          "fp": 23,
+          "fn": 0,
+          "tn": 0,
+          "tpr": 1,
+          "fpr": 1,
+          "precision": 0.3784,
+          "recall": 1,
+          "youdenIndex": 0,
+          "fnr": 0
+        },
+        "deserialization": {
+          "cwe": "CWE-502",
+          "supported": true,
+          "tp": 13,
+          "fp": 10,
+          "fn": 0,
+          "tn": 15,
+          "tpr": 1,
+          "fpr": 0.4,
+          "precision": 0.5652,
+          "recall": 1,
+          "youdenIndex": 0.6,
+          "fnr": 0
+        },
+        "hash": {
+          "cwe": "CWE-328",
+          "supported": true,
+          "tp": 50,
+          "fp": 0,
+          "fn": 0,
+          "tn": 56,
+          "tpr": 1,
+          "fpr": 0,
+          "precision": 1,
+          "recall": 1,
+          "youdenIndex": 1,
+          "fnr": 0
+        },
+        "ldapi": {
+          "cwe": "CWE-90",
+          "supported": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "tn": 9,
+          "tpr": 0,
+          "fpr": 0,
+          "precision": 0,
+          "recall": 0,
+          "youdenIndex": 0,
+          "fnr": 1
+        },
+        "pathtraver": {
+          "cwe": "CWE-22",
+          "supported": true,
+          "tp": 42,
+          "fp": 34,
+          "fn": 3,
+          "tn": 38,
+          "tpr": 0.9333,
+          "fpr": 0.4722,
+          "precision": 0.5526,
+          "recall": 0.9333,
+          "youdenIndex": 0.4611,
+          "fnr": 0.0667
+        },
+        "redirect": {
+          "cwe": "CWE-601",
+          "supported": true,
+          "tp": 9,
+          "fp": 5,
+          "fn": 0,
+          "tn": 10,
+          "tpr": 1,
+          "fpr": 0.3333,
+          "precision": 0.6429,
+          "recall": 1,
+          "youdenIndex": 0.6667,
+          "fnr": 0
+        },
+        "securecookie": {
+          "cwe": "CWE-614",
+          "supported": true,
+          "tp": 17,
+          "fp": 0,
+          "fn": 0,
+          "tn": 10,
+          "tpr": 1,
+          "fpr": 0,
+          "precision": 1,
+          "recall": 1,
+          "youdenIndex": 1,
+          "fnr": 0
+        },
+        "sqli": {
+          "cwe": "CWE-89",
+          "supported": true,
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "tn": 8,
+          "tpr": 1,
+          "fpr": 0,
+          "precision": 1,
+          "recall": 1,
+          "youdenIndex": 1,
+          "fnr": 0
+        },
+        "trustbound": {
+          "cwe": "CWE-501",
+          "supported": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 13,
+          "tn": 13,
+          "tpr": 0,
+          "fpr": 0,
+          "precision": 0,
+          "recall": 0,
+          "youdenIndex": 0,
+          "fnr": 1
+        },
+        "weakrand": {
+          "cwe": "CWE-330",
+          "supported": true,
+          "tp": 69,
+          "fp": 0,
+          "fn": 0,
+          "tn": 159,
+          "tpr": 1,
+          "fpr": 0,
+          "precision": 1,
+          "recall": 1,
+          "youdenIndex": 1,
+          "fnr": 0
+        },
+        "xpathi": {
+          "cwe": "CWE-643",
+          "supported": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 36,
+          "tn": 94,
+          "tpr": 0,
+          "fpr": 0,
+          "precision": 0,
+          "recall": 0,
+          "youdenIndex": 0,
+          "fnr": 1
+        },
+        "xss": {
+          "cwe": "CWE-79",
+          "supported": true,
+          "tp": 22,
+          "fp": 30,
+          "fn": 0,
+          "tn": 11,
+          "tpr": 1,
+          "fpr": 0.7317,
+          "precision": 0.4231,
+          "recall": 1,
+          "youdenIndex": 0.2683,
+          "fnr": 0
+        },
+        "xxe": {
+          "cwe": "CWE-611",
+          "supported": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 6,
+          "tn": 14,
+          "tpr": 0,
+          "fpr": 0,
+          "precision": 0,
+          "recall": 0,
+          "youdenIndex": 0,
+          "fnr": 1
+        }
+      }
+    },
+    "heldOut": {
+      "split": "held-out",
+      "caseCount": 369,
+      "wallMs": 3409,
+      "freeRuntimeMs": 74,
+      "paidRuntimeMs": 74,
+      "freePaidSpotCheckDisagreements": 0,
+      "allCategoriesMetrics": {
+        "tp": 106,
+        "fp": 37,
+        "fn": 29,
+        "tn": 197,
+        "tpr": 0.7852,
+        "fpr": 0.1581,
+        "precision": 0.7413,
+        "recall": 0.7852,
+        "youdenIndex": 0.6271,
+        "fnr": 0.2148
+      },
+      "supported10CategoriesMetrics": {
+        "tp": 106,
+        "fp": 37,
+        "fn": 2,
+        "tn": 140,
+        "tpr": 0.9815,
+        "fpr": 0.209,
+        "precision": 0.7413,
+        "recall": 0.9815,
+        "youdenIndex": 0.7724,
+        "fnr": 0.0185
+      },
+      "byCategory": {
+        "cmdi": {
+          "cwe": "CWE-78",
+          "supported": true,
+          "tp": 4,
+          "fp": 2,
+          "fn": 0,
+          "tn": 0,
+          "tpr": 1,
+          "fpr": 1,
+          "precision": 0.6667,
+          "recall": 1,
+          "youdenIndex": 0,
+          "fnr": 0
+        },
+        "codeinj": {
+          "cwe": "CWE-94",
+          "supported": true,
+          "tp": 6,
+          "fp": 10,
+          "fn": 0,
+          "tn": 0,
+          "tpr": 1,
+          "fpr": 1,
+          "precision": 0.375,
+          "recall": 1,
+          "youdenIndex": 0,
+          "fnr": 0
+        },
+        "deserialization": {
+          "cwe": "CWE-502",
+          "supported": true,
+          "tp": 5,
+          "fp": 2,
+          "fn": 0,
+          "tn": 9,
+          "tpr": 1,
+          "fpr": 0.1818,
+          "precision": 0.7143,
+          "recall": 1,
+          "youdenIndex": 0.8182,
+          "fnr": 0
+        },
+        "hash": {
+          "cwe": "CWE-328",
+          "supported": true,
+          "tp": 21,
+          "fp": 0,
+          "fn": 0,
+          "tn": 24,
+          "tpr": 1,
+          "fpr": 0,
+          "precision": 1,
+          "recall": 1,
+          "youdenIndex": 1,
+          "fnr": 0
+        },
+        "ldapi": {
+          "cwe": "CWE-90",
+          "supported": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 5,
+          "tn": 4,
+          "tpr": 0,
+          "fpr": 0,
+          "precision": 0,
+          "recall": 0,
+          "youdenIndex": 0,
+          "fnr": 1
+        },
+        "pathtraver": {
+          "cwe": "CWE-22",
+          "supported": true,
+          "tp": 18,
+          "fp": 10,
+          "fn": 2,
+          "tn": 21,
+          "tpr": 0.9,
+          "fpr": 0.3226,
+          "precision": 0.6429,
+          "recall": 0.9,
+          "youdenIndex": 0.5774,
+          "fnr": 0.1
+        },
+        "redirect": {
+          "cwe": "CWE-601",
+          "supported": true,
+          "tp": 4,
+          "fp": 1,
+          "fn": 0,
+          "tn": 5,
+          "tpr": 1,
+          "fpr": 0.1667,
+          "precision": 0.8,
+          "recall": 1,
+          "youdenIndex": 0.8333,
+          "fnr": 0
+        },
+        "securecookie": {
+          "cwe": "CWE-614",
+          "supported": true,
+          "tp": 7,
+          "fp": 0,
+          "fn": 0,
+          "tn": 5,
+          "tpr": 1,
+          "fpr": 0,
+          "precision": 1,
+          "recall": 1,
+          "youdenIndex": 1,
+          "fnr": 0
+        },
+        "sqli": {
+          "cwe": "CWE-89",
+          "supported": true,
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "tn": 3,
+          "tpr": 1,
+          "fpr": 0,
+          "precision": 1,
+          "recall": 1,
+          "youdenIndex": 1,
+          "fnr": 0
+        },
+        "trustbound": {
+          "cwe": "CWE-501",
+          "supported": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 5,
+          "tn": 6,
+          "tpr": 0,
+          "fpr": 0,
+          "precision": 0,
+          "recall": 0,
+          "youdenIndex": 0,
+          "fnr": 1
+        },
+        "weakrand": {
+          "cwe": "CWE-330",
+          "supported": true,
+          "tp": 30,
+          "fp": 0,
+          "fn": 0,
+          "tn": 68,
+          "tpr": 1,
+          "fpr": 0,
+          "precision": 1,
+          "recall": 1,
+          "youdenIndex": 1,
+          "fnr": 0
+        },
+        "xpathi": {
+          "cwe": "CWE-643",
+          "supported": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 15,
+          "tn": 41,
+          "tpr": 0,
+          "fpr": 0,
+          "precision": 0,
+          "recall": 0,
+          "youdenIndex": 0,
+          "fnr": 1
+        },
+        "xss": {
+          "cwe": "CWE-79",
+          "supported": true,
+          "tp": 9,
+          "fp": 12,
+          "fn": 0,
+          "tn": 5,
+          "tpr": 1,
+          "fpr": 0.7059,
+          "precision": 0.4286,
+          "recall": 1,
+          "youdenIndex": 0.2941,
+          "fnr": 0
+        },
+        "xxe": {
+          "cwe": "CWE-611",
+          "supported": false,
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "tn": 6,
+          "tpr": 0,
+          "fpr": 0,
+          "precision": 0,
+          "recall": 0,
+          "youdenIndex": 0,
+          "fnr": 1
+        }
+      }
+    }
+  },
+  "qualityPillarsBenchmark": {
+    "pillars": [
+      "architecture-maintainability",
+      "interface-design",
+      "copywriting",
+      "product-simplicity"
+    ],
+    "calibration": {
+      "label": "calibration",
+      "fixtureCount": 8,
+      "runtimeMs": 1906,
+      "metrics": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "tn": 4,
+        "tpr": 1,
+        "fpr": 0,
+        "precision": 1,
+        "recall": 1,
+        "youdenIndex": 1,
+        "fnr": 0
+      },
+      "perPillar": {
+        "architecture-maintainability": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "tn": 1,
+          "runtimeMs": 1694,
+          "fixtures": [
+            {
+              "id": "ai-slop-app",
+              "positive": true,
+              "detected": true,
+              "findingsCount": 9,
+              "runtimeMs": 1139
+            },
+            {
+              "id": "legit-complex-app",
+              "positive": false,
+              "detected": false,
+              "findingsCount": 0,
+              "runtimeMs": 555
+            }
+          ],
+          "metrics": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1,
+            "tpr": 1,
+            "fpr": 0,
+            "precision": 1,
+            "recall": 1,
+            "youdenIndex": 1,
+            "fnr": 0
+          }
+        },
+        "interface-design": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "tn": 1,
+          "runtimeMs": 76,
+          "fixtures": [
+            {
+              "id": "ai-slop-ui",
+              "positive": true,
+              "detected": true,
+              "findingsCount": 9,
+              "runtimeMs": 39
+            },
+            {
+              "id": "well-designed-ui",
+              "positive": false,
+              "detected": false,
+              "findingsCount": 0,
+              "runtimeMs": 37
+            }
+          ],
+          "metrics": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1,
+            "tpr": 1,
+            "fpr": 0,
+            "precision": 1,
+            "recall": 1,
+            "youdenIndex": 1,
+            "fnr": 0
+          }
+        },
+        "copywriting": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "tn": 1,
+          "runtimeMs": 68,
+          "fixtures": [
+            {
+              "id": "verbose-copy-ui",
+              "positive": true,
+              "detected": true,
+              "findingsCount": 10,
+              "runtimeMs": 32
+            },
+            {
+              "id": "clear-copy-ui",
+              "positive": false,
+              "detected": false,
+              "findingsCount": 0,
+              "runtimeMs": 36
+            }
+          ],
+          "metrics": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1,
+            "tpr": 1,
+            "fpr": 0,
+            "precision": 1,
+            "recall": 1,
+            "youdenIndex": 1,
+            "fnr": 0
+          }
+        },
+        "product-simplicity": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "tn": 1,
+          "runtimeMs": 68,
+          "fixtures": [
+            {
+              "id": "bloated-journey-app",
+              "positive": true,
+              "detected": true,
+              "findingsCount": 6,
+              "runtimeMs": 34
+            },
+            {
+              "id": "necessary-journey-app",
+              "positive": false,
+              "detected": false,
+              "findingsCount": 0,
+              "runtimeMs": 34
+            }
+          ],
+          "metrics": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1,
+            "tpr": 1,
+            "fpr": 0,
+            "precision": 1,
+            "recall": 1,
+            "youdenIndex": 1,
+            "fnr": 0
+          }
+        }
+      }
+    },
+    "heldOut": {
+      "label": "held-out",
+      "fixtureCount": 8,
+      "runtimeMs": 1251,
+      "metrics": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "tn": 4,
+        "tpr": 1,
+        "fpr": 0,
+        "precision": 1,
+        "recall": 1,
+        "youdenIndex": 1,
+        "fnr": 0
+      },
+      "perPillar": {
+        "architecture-maintainability": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "tn": 1,
+          "runtimeMs": 1059,
+          "fixtures": [
+            {
+              "id": "ho-arch-slop",
+              "positive": true,
+              "detected": true,
+              "findingsCount": 5,
+              "runtimeMs": 525
+            },
+            {
+              "id": "ho-arch-clean",
+              "positive": false,
+              "detected": false,
+              "findingsCount": 0,
+              "runtimeMs": 534
+            }
+          ],
+          "metrics": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1,
+            "tpr": 1,
+            "fpr": 0,
+            "precision": 1,
+            "recall": 1,
+            "youdenIndex": 1,
+            "fnr": 0
+          }
+        },
+        "interface-design": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "tn": 1,
+          "runtimeMs": 64,
+          "fixtures": [
+            {
+              "id": "ho-ui-slop",
+              "positive": true,
+              "detected": true,
+              "findingsCount": 5,
+              "runtimeMs": 32
+            },
+            {
+              "id": "ho-ui-clean",
+              "positive": false,
+              "detected": false,
+              "findingsCount": 0,
+              "runtimeMs": 32
+            }
+          ],
+          "metrics": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1,
+            "tpr": 1,
+            "fpr": 0,
+            "precision": 1,
+            "recall": 1,
+            "youdenIndex": 1,
+            "fnr": 0
+          }
+        },
+        "copywriting": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "tn": 1,
+          "runtimeMs": 62,
+          "fixtures": [
+            {
+              "id": "ho-copy-slop",
+              "positive": true,
+              "detected": true,
+              "findingsCount": 8,
+              "runtimeMs": 31
+            },
+            {
+              "id": "ho-copy-clean",
+              "positive": false,
+              "detected": false,
+              "findingsCount": 0,
+              "runtimeMs": 31
+            }
+          ],
+          "metrics": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1,
+            "tpr": 1,
+            "fpr": 0,
+            "precision": 1,
+            "recall": 1,
+            "youdenIndex": 1,
+            "fnr": 0
+          }
+        },
+        "product-simplicity": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "tn": 1,
+          "runtimeMs": 66,
+          "fixtures": [
+            {
+              "id": "ho-journey-slop",
+              "positive": true,
+              "detected": true,
+              "findingsCount": 5,
+              "runtimeMs": 35
+            },
+            {
+              "id": "ho-journey-clean",
+              "positive": false,
+              "detected": false,
+              "findingsCount": 0,
+              "runtimeMs": 31
+            }
+          ],
+          "metrics": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "tn": 1,
+            "tpr": 1,
+            "fpr": 0,
+            "precision": 1,
+            "recall": 1,
+            "youdenIndex": 1,
+            "fnr": 0
+          }
+        }
+      }
+    }
+  },
+  "localRegressionChecks": {
+    "durationMs": 41961,
     "localFixtureClassificationAccuracy": "3/3",
     "relationshipSanity": "2/2"
   },
@@ -28,6 +1091,7 @@
       {
         "repository": "expressjs/express",
         "revision": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+        "role": "mature-oss-negative-control",
         "applicationType": "web-app",
         "characteristics": [
           "dynamic-plugin-host",
@@ -35,26 +1099,134 @@
           "web-frontend",
           "cli-entrypoint"
         ],
-        "filesAnalysed": 213,
+        "filesAnalysed": 216,
+        "totalPaths": 216,
+        "freeBrowser": {
+          "filesInspected": 146,
+          "coveragePct": 67.6,
+          "runtimeMs": 103,
+          "confirmedSecurityDefects": 0,
+          "inferredSecurityRisks": 0,
+          "cwesDetected": []
+        },
+        "paidEngine": {
+          "filesInspected": 216,
+          "coveragePct": 100,
+          "runtimeMs": 384,
+          "confirmedSecurityDefects": 0,
+          "inferredSecurityRisks": 0,
+          "cwesDetected": []
+        },
         "astConfirmedDefects": 0,
         "astInferredRisks": 2
+      },
+      {
+        "repository": "pallets/flask",
+        "revision": "49943b5a94413a530761350f04e896f76e8d620e",
+        "role": "mature-oss-negative-control",
+        "applicationType": "api-service",
+        "characteristics": [
+          "http-api-server",
+          "web-frontend",
+          "database-persistence",
+          "cli-entrypoint"
+        ],
+        "filesAnalysed": 231,
+        "totalPaths": 236,
+        "freeBrowser": {
+          "filesInspected": 87,
+          "coveragePct": 36.9,
+          "runtimeMs": 37,
+          "confirmedSecurityDefects": 0,
+          "inferredSecurityRisks": 0,
+          "cwesDetected": []
+        },
+        "paidEngine": {
+          "filesInspected": 231,
+          "coveragePct": 97.9,
+          "runtimeMs": 488,
+          "confirmedSecurityDefects": 0,
+          "inferredSecurityRisks": 0,
+          "cwesDetected": []
+        },
+        "astConfirmedDefects": 0,
+        "astInferredRisks": 0
+      },
+      {
+        "repository": "juice-shop/juice-shop",
+        "revision": "9fdb1f8f09d13bf12b18219ace3d8f7c3d77222f",
+        "role": "intentionally-vulnerable-oss",
+        "applicationType": "commercial-saas-web",
+        "characteristics": [
+          "dynamic-plugin-host",
+          "http-api-server",
+          "web-frontend",
+          "payment-integration",
+          "cli-entrypoint",
+          "containerised-deployment"
+        ],
+        "filesAnalysed": 1206,
+        "totalPaths": 1500,
+        "freeBrowser": {
+          "filesInspected": 250,
+          "coveragePct": 16.7,
+          "runtimeMs": 20340,
+          "confirmedSecurityDefects": 7,
+          "inferredSecurityRisks": 1,
+          "cwesDetected": [
+            "CWE-328",
+            "CWE-79",
+            "CWE-89",
+            "CWE-94"
+          ]
+        },
+        "paidEngine": {
+          "filesInspected": 1206,
+          "coveragePct": 80.4,
+          "runtimeMs": 5838,
+          "confirmedSecurityDefects": 23,
+          "inferredSecurityRisks": 32,
+          "cwesDetected": [
+            "CWE-22",
+            "CWE-328",
+            "CWE-79",
+            "CWE-798",
+            "CWE-89",
+            "CWE-918",
+            "CWE-94"
+          ]
+        },
+        "astConfirmedDefects": 20,
+        "astInferredRisks": 4
       }
     ],
     "limitations": [
-      "Offline JS/TS AST evaluation without native OSV/Opengrep binaries in local smoke script.",
-      "C, C++, C#, Go, and Rust external corpus repositories (git/git, sqlite/sqlite, tokio-rs/tokio, jellyfin/jellyfin) remain release-tier partial coverage."
+      "Offline evaluation disables native external advisory/SAST binaries not installed on host (ruff, opengrep, trivy, lizard).",
+      "Java OWASP BenchmarkJava (GPL-2.0) requires Java compiler taint analysis outside SlopCheck's JS/TS + Python engine; Java repositories surface explicit partial-coverage notices."
     ]
   },
   "corpusSummary": {
-    "totalCataloguedEntries": 14,
+    "totalCataloguedEntries": 11,
     "sourceDatasets": [
       {
         "id": "qualityclouds/state-of-ai-code-2026",
-        "licence": "CC-BY-4.0"
+        "licence": "CC-BY-4.0",
+        "revision": "78b2fb3428cd45b4f6965a84a8bccc257eb06b88"
       },
       {
-        "id": "yueyueL/tech-debt-ai-coding",
-        "licence": "Research dataset"
+        "id": "owasp-benchmark-python",
+        "licence": "GPL-3.0",
+        "revision": "f1291485808b66e20ddb6b01b10dc71b3df8c8ba"
+      },
+      {
+        "id": "owasp-benchmark-java",
+        "licence": "GPL-2.0",
+        "revision": "cf1a3e951c25e07dee587d5d6f5474f22f81928c"
+      },
+      {
+        "id": "nist-samate-sard",
+        "licence": "Public Domain (NIST)",
+        "revision": null
       }
     ],
     "strongCoverageLanguages": [
@@ -79,12 +1251,20 @@
       "CWE-22",
       "CWE-78",
       "CWE-79",
+      "CWE-89",
+      "CWE-94",
+      "CWE-328",
+      "CWE-330",
+      "CWE-502",
+      "CWE-601",
+      "CWE-614",
       "CWE-798",
+      "CWE-918",
       "CWE-1395"
     ],
     "exclusions": [
-      "Java OWASP BenchmarkJava requires Java taint analysis outside the current JS/TS + Python scanner scope.",
-      "Runtime exploitability, authentication bypass across deployed infrastructure, and native memory safety in C/C++ are not verified."
+      "OWASP BenchmarkJava (GPL-2.0) requires Java taint tracing outside SlopCheck's JS/TS + Python engine; SlopCheck reports explicit partial-coverage for Java.",
+      "Runtime exploitability, live infrastructure misconfiguration outside repo files, and native C/C++ memory safety are not verified."
     ]
   }
 }

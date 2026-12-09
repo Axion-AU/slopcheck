@@ -37,6 +37,7 @@ import { runUiDesignScanner } from "./ui-design.js";
 import { runManagedPlatformScanner } from "./managed-platform.js";
 import { runCommitHistoryScanner } from "./commit-history.js";
 import { runAiGovernanceScanner } from "./ai-governance.js";
+import { runPythonSecurityScanner } from "./python-security.js";
 import { analyseArchitecture } from "../../report/architecture.js";
 import { buildInventory } from "../../report/inventory.js";
 import { analyseQuality } from "../../report/quality.js";
@@ -172,6 +173,9 @@ export async function runEngineAssessment({
     }
     if (!disabledSet.has("js-ts-semantic-ast")) {
       allResults.push(runJsTsSemanticScanner({ tree, profile, commitSha }));
+    }
+    if (!disabledSet.has("python-security")) {
+      allResults.push(runPythonSecurityScanner({ tree, profile, commitSha }));
     }
     if (!disabledSet.has("deep-patterns")) {
       allResults.push(runDeepPatternsScanner({

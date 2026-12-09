@@ -1,0 +1,534 @@
+{
+  "schemaVersion": "1.0.0",
+  "description": "44-case independently structured JS/TS security benchmark (26 calibration, 18 held-out) across 9 CWE classes.",
+  "cases": [
+    {
+      "id": "cal-cwe78-vuln-execsync",
+      "split": "calibration",
+      "cwe": "CWE-78",
+      "vulnerable": true,
+      "expectedRule": "shell-command-injection",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe78-vuln-execsync",
+      "files": [
+        "package.json",
+        "src/git.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe78-vuln-spawn-shell",
+      "split": "calibration",
+      "cwe": "CWE-78",
+      "vulnerable": true,
+      "expectedRule": "shell-command-injection",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe78-vuln-spawn-shell",
+      "files": [
+        "package.json",
+        "src/archive.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe78-safe-execfile",
+      "split": "calibration",
+      "cwe": "CWE-78",
+      "vulnerable": false,
+      "expectedRule": "shell-command-injection",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe78-safe-execfile",
+      "files": [
+        "package.json",
+        "src/git.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe78-safe-spawn-argv",
+      "split": "calibration",
+      "cwe": "CWE-78",
+      "vulnerable": false,
+      "expectedRule": "shell-command-injection",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe78-safe-spawn-argv",
+      "files": [
+        "package.json",
+        "src/archive.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe79-vuln-innerhtml",
+      "split": "calibration",
+      "cwe": "CWE-79",
+      "vulnerable": true,
+      "expectedRule": "unsafe-html",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe79-vuln-innerhtml",
+      "files": [
+        "package.json",
+        "src/render.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe79-vuln-dangerously",
+      "split": "calibration",
+      "cwe": "CWE-79",
+      "vulnerable": true,
+      "expectedRule": "unsafe-html",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe79-vuln-dangerously",
+      "files": [
+        "package.json",
+        "src/Profile.tsx"
+      ]
+    },
+    {
+      "id": "cal-cwe79-safe-textcontent",
+      "split": "calibration",
+      "cwe": "CWE-79",
+      "vulnerable": false,
+      "expectedRule": "unsafe-html",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe79-safe-textcontent",
+      "files": [
+        "package.json",
+        "src/render.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe79-safe-jsx",
+      "split": "calibration",
+      "cwe": "CWE-79",
+      "vulnerable": false,
+      "expectedRule": "unsafe-html",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe79-safe-jsx",
+      "files": [
+        "package.json",
+        "src/Profile.tsx"
+      ]
+    },
+    {
+      "id": "cal-cwe22-vuln-manifest",
+      "split": "calibration",
+      "cwe": "CWE-22",
+      "vulnerable": true,
+      "expectedRule": "unvalidated-manifest-path",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe22-vuln-manifest",
+      "files": [
+        "package.json",
+        "src/loader.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe22-vuln-req-file",
+      "split": "calibration",
+      "cwe": "CWE-22",
+      "vulnerable": true,
+      "expectedRule": "path-traversal",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe22-vuln-req-file",
+      "files": [
+        "package.json",
+        "src/download.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe22-safe-relative",
+      "split": "calibration",
+      "cwe": "CWE-22",
+      "vulnerable": false,
+      "expectedRule": "path-traversal",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe22-safe-relative",
+      "files": [
+        "package.json",
+        "src/download.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe89-vuln-template",
+      "split": "calibration",
+      "cwe": "CWE-89",
+      "vulnerable": true,
+      "expectedRule": "sql-injection",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe89-vuln-template",
+      "files": [
+        "package.json",
+        "src/users.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe89-vuln-concat",
+      "split": "calibration",
+      "cwe": "CWE-89",
+      "vulnerable": true,
+      "expectedRule": "sql-injection",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe89-vuln-concat",
+      "files": [
+        "package.json",
+        "src/orders.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe89-safe-pg-params",
+      "split": "calibration",
+      "cwe": "CWE-89",
+      "vulnerable": false,
+      "expectedRule": "sql-injection",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe89-safe-pg-params",
+      "files": [
+        "package.json",
+        "src/users.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe89-safe-mysql-params",
+      "split": "calibration",
+      "cwe": "CWE-89",
+      "vulnerable": false,
+      "expectedRule": "sql-injection",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe89-safe-mysql-params",
+      "files": [
+        "package.json",
+        "src/orders.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe94-vuln-eval",
+      "split": "calibration",
+      "cwe": "CWE-94",
+      "vulnerable": true,
+      "expectedRule": "code-injection",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe94-vuln-eval",
+      "files": [
+        "package.json",
+        "src/calc.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe94-safe-json",
+      "split": "calibration",
+      "cwe": "CWE-94",
+      "vulnerable": false,
+      "expectedRule": "code-injection",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe94-safe-json",
+      "files": [
+        "package.json",
+        "src/calc.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe328-vuln-md5",
+      "split": "calibration",
+      "cwe": "CWE-328",
+      "vulnerable": true,
+      "expectedRule": "weak-hash",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe328-vuln-md5",
+      "files": [
+        "package.json",
+        "src/hash.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe328-safe-sha256",
+      "split": "calibration",
+      "cwe": "CWE-328",
+      "vulnerable": false,
+      "expectedRule": "weak-hash",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe328-safe-sha256",
+      "files": [
+        "package.json",
+        "src/hash.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe601-vuln-redirect",
+      "split": "calibration",
+      "cwe": "CWE-601",
+      "vulnerable": true,
+      "expectedRule": "open-redirect",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe601-vuln-redirect",
+      "files": [
+        "package.json",
+        "src/auth.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe601-safe-allowlist",
+      "split": "calibration",
+      "cwe": "CWE-601",
+      "vulnerable": false,
+      "expectedRule": "open-redirect",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe601-safe-allowlist",
+      "files": [
+        "package.json",
+        "src/auth.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe798-vuln-fallback",
+      "split": "calibration",
+      "cwe": "CWE-798",
+      "vulnerable": true,
+      "expectedRule": "hardcoded-fallback-credential",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe798-vuln-fallback",
+      "files": [
+        "package.json",
+        "src/config.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe798-vuln-literal",
+      "split": "calibration",
+      "cwe": "CWE-798",
+      "vulnerable": true,
+      "expectedRule": "secret-pattern",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe798-vuln-literal",
+      "files": [
+        "package.json",
+        "src/stripe.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe798-safe-throw",
+      "split": "calibration",
+      "cwe": "CWE-798",
+      "vulnerable": false,
+      "expectedRule": "hardcoded-fallback-credential",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe798-safe-throw",
+      "files": [
+        "package.json",
+        "src/config.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe918-vuln-fetch",
+      "split": "calibration",
+      "cwe": "CWE-918",
+      "vulnerable": true,
+      "expectedRule": "ssrf",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe918-vuln-fetch",
+      "files": [
+        "package.json",
+        "src/webhook.ts"
+      ]
+    },
+    {
+      "id": "cal-cwe918-safe-origin",
+      "split": "calibration",
+      "cwe": "CWE-918",
+      "vulnerable": false,
+      "expectedRule": "ssrf",
+      "path": "benchmarks/js-ts-security/calibration/cal-cwe918-safe-origin",
+      "files": [
+        "package.json",
+        "src/webhook.ts"
+      ]
+    },
+    {
+      "id": "ho-cwe78-vuln-exec",
+      "split": "held-out",
+      "cwe": "CWE-78",
+      "vulnerable": true,
+      "expectedRule": "shell-command-injection",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe78-vuln-exec",
+      "files": [
+        "package.json",
+        "src/media.js"
+      ]
+    },
+    {
+      "id": "ho-cwe78-safe-execfile",
+      "split": "held-out",
+      "cwe": "CWE-78",
+      "vulnerable": false,
+      "expectedRule": "shell-command-injection",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe78-safe-execfile",
+      "files": [
+        "package.json",
+        "src/media.js"
+      ]
+    },
+    {
+      "id": "ho-cwe79-vuln-outerhtml",
+      "split": "held-out",
+      "cwe": "CWE-79",
+      "vulnerable": true,
+      "expectedRule": "unsafe-html",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe79-vuln-outerhtml",
+      "files": [
+        "package.json",
+        "src/banner.js"
+      ]
+    },
+    {
+      "id": "ho-cwe79-safe-escaped",
+      "split": "held-out",
+      "cwe": "CWE-79",
+      "vulnerable": false,
+      "expectedRule": "unsafe-html",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe79-safe-escaped",
+      "files": [
+        "package.json",
+        "src/banner.js"
+      ]
+    },
+    {
+      "id": "ho-cwe22-vuln-sendfile",
+      "split": "held-out",
+      "cwe": "CWE-22",
+      "vulnerable": true,
+      "expectedRule": "path-traversal",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe22-vuln-sendfile",
+      "files": [
+        "package.json",
+        "src/files.js"
+      ]
+    },
+    {
+      "id": "ho-cwe22-safe-contained",
+      "split": "held-out",
+      "cwe": "CWE-22",
+      "vulnerable": false,
+      "expectedRule": "path-traversal",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe22-safe-contained",
+      "files": [
+        "package.json",
+        "src/files.js"
+      ]
+    },
+    {
+      "id": "ho-cwe89-vuln-sqli-var",
+      "split": "held-out",
+      "cwe": "CWE-89",
+      "vulnerable": true,
+      "expectedRule": "sql-injection",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe89-vuln-sqli-var",
+      "files": [
+        "package.json",
+        "src/invoices.ts"
+      ]
+    },
+    {
+      "id": "ho-cwe89-vuln-sqli-sqlite",
+      "split": "held-out",
+      "cwe": "CWE-89",
+      "vulnerable": true,
+      "expectedRule": "sql-injection",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe89-vuln-sqli-sqlite",
+      "files": [
+        "package.json",
+        "src/search.js"
+      ]
+    },
+    {
+      "id": "ho-cwe89-safe-prepared",
+      "split": "held-out",
+      "cwe": "CWE-89",
+      "vulnerable": false,
+      "expectedRule": "sql-injection",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe89-safe-prepared",
+      "files": [
+        "package.json",
+        "src/invoices.ts"
+      ]
+    },
+    {
+      "id": "ho-cwe94-vuln-new-func",
+      "split": "held-out",
+      "cwe": "CWE-94",
+      "vulnerable": true,
+      "expectedRule": "code-injection",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe94-vuln-new-func",
+      "files": [
+        "package.json",
+        "src/plugin-eval.js"
+      ]
+    },
+    {
+      "id": "ho-cwe328-vuln-sha1",
+      "split": "held-out",
+      "cwe": "CWE-328",
+      "vulnerable": true,
+      "expectedRule": "weak-hash",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe328-vuln-sha1",
+      "files": [
+        "package.json",
+        "src/tokens.ts"
+      ]
+    },
+    {
+      "id": "ho-cwe328-safe-scrypt",
+      "split": "held-out",
+      "cwe": "CWE-328",
+      "vulnerable": false,
+      "expectedRule": "weak-hash",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe328-safe-scrypt",
+      "files": [
+        "package.json",
+        "src/tokens.ts"
+      ]
+    },
+    {
+      "id": "ho-cwe601-vuln-redirect",
+      "split": "held-out",
+      "cwe": "CWE-601",
+      "vulnerable": true,
+      "expectedRule": "open-redirect",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe601-vuln-redirect",
+      "files": [
+        "package.json",
+        "src/oauth.js"
+      ]
+    },
+    {
+      "id": "ho-cwe601-safe-route-map",
+      "split": "held-out",
+      "cwe": "CWE-601",
+      "vulnerable": false,
+      "expectedRule": "open-redirect",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe601-safe-route-map",
+      "files": [
+        "package.json",
+        "src/oauth.js"
+      ]
+    },
+    {
+      "id": "ho-cwe798-vuln-nullish",
+      "split": "held-out",
+      "cwe": "CWE-798",
+      "vulnerable": true,
+      "expectedRule": "hardcoded-fallback-credential",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe798-vuln-nullish",
+      "files": [
+        "package.json",
+        "src/signing.ts"
+      ]
+    },
+    {
+      "id": "ho-cwe798-safe-env",
+      "split": "held-out",
+      "cwe": "CWE-798",
+      "vulnerable": false,
+      "expectedRule": "hardcoded-fallback-credential",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe798-safe-env",
+      "files": [
+        "package.json",
+        "src/signing.ts"
+      ]
+    },
+    {
+      "id": "ho-cwe918-vuln-callback",
+      "split": "held-out",
+      "cwe": "CWE-918",
+      "vulnerable": true,
+      "expectedRule": "ssrf",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe918-vuln-callback",
+      "files": [
+        "package.json",
+        "src/notify.js"
+      ]
+    },
+    {
+      "id": "ho-cwe918-safe-fixed-origin",
+      "split": "held-out",
+      "cwe": "CWE-918",
+      "vulnerable": false,
+      "expectedRule": "ssrf",
+      "path": "benchmarks/js-ts-security/held-out/ho-cwe918-safe-fixed-origin",
+      "files": [
+        "package.json",
+        "src/notify.js"
+      ]
+    }
+  ]
+}

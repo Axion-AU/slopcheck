@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Methodology, OWASP CWE/ASVS mapping, and limits | SlopCheck</title>
-<meta name="description" content="Unified four-area methodology across SlopCheck Free and Paid, multi-repo system contract matching, OWASP calibration limits, language coverage, and technical bounds.">
+<title>Methodology, benchmark calibration, and limits | SlopCheck</title>
+<meta name="description" content="Unified four-area methodology across SlopCheck Free and Paid, stratified OWASP BenchmarkPython and JS/TS calibration results, Free vs Paid coverage, and technical bounds.">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://slopcheck.axionventures.com.au/methodology/">
-<meta property="og:title" content="SlopCheck methodology and scope boundaries">
-<meta property="og:description" content="Unified four-area methodology across SlopCheck Free and Paid, multi-repo system contract matching, OWASP calibration limits, language coverage, and technical bounds.">
+<meta property="og:title" content="SlopCheck methodology, calibration, and scope boundaries">
+<meta property="og:description" content="Unified four-area methodology across SlopCheck Free and Paid, stratified OWASP BenchmarkPython and JS/TS calibration results, Free vs Paid coverage, and technical bounds.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://slopcheck.axionventures.com.au/methodology/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d5e56'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%23ffffff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -19,7 +19,7 @@
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "headline": "SlopCheck methodology, OWASP calibration, and scope boundaries",
+  "headline": "SlopCheck methodology, benchmark calibration, and scope boundaries",
   "url": "https://slopcheck.axionventures.com.au/methodology/",
   "publisher": {
     "@type": "Organization",
@@ -55,45 +55,114 @@
 
 <main id="main">
   <section class="page-hero wrap narrow">
-    <h1>Methodology, accuracy calibration, and scope boundaries</h1>
+    <h1>Methodology, benchmark calibration, and scope boundaries</h1>
     <p class="lede">
-      SlopCheck runs deterministic static analysis of source text, package manifests, and system contracts across four areas. Free and paid assessments share one methodology and verdict system; container scanners extend depth where native binaries and live advisories are required.
+      SlopCheck runs deterministic static analysis of source text, package manifests, and system contracts across four areas. Free and paid assessments share one methodology and verdict system; container scanners extend depth where native binaries and live advisories are needed.
     </p>
   </section>
 
   <section class="block wrap narrow prose">
-    <h2>Unified four-area methodology (Free and Paid)</h2>
-    <p>Both SlopCheck Free and the A$79 assessment evaluate four complementary areas using identical verdicts (<code>Fix now</code>, <code>Investigate</code>, <code>Simplify</code>, <code>Working well</code>, <code>Partial coverage</code>, and <code>Not applicable</code>):</p>
+    <h2>Unified four-area methodology</h2>
+    <p>Both SlopCheck Free and the A$79 assessment evaluate four areas using identical verdicts (<code>Fix now</code>, <code>Investigate</code>, <code>Simplify</code>, <code>Working well</code>, <code>Partial coverage</code>, and <code>Not applicable</code>):</p>
     <ul>
-      <li><strong>Engineering quality:</strong> Command injection sinks, hardcoded fallback credentials, unvalidated external manifest paths, unsafe HTML/eval, CLI exit error propagation, type integrity (<code>tsconfig</code> preset resolution + suppressions), CI test gates, dependency drift, and runtime module architecture.</li>
-      <li><strong>Interface design:</strong> Contrast, heading order, focus states, decorative style clutter, and responsive/accessible HTML, Astro, JSX/TSX, Vue, Svelte, and CSS inspection.</li>
-      <li><strong>Copywriting:</strong> Unfinished placeholder wording, empty claims, redundant headings, weak button labels, and dense instructional prose outside comments and tests.</li>
+      <li><strong>Engineering quality:</strong> Command injection, SQL injection, path traversal, unsafe HTML or eval, weak hashing, open redirects, SSRF, hardcoded credentials, TypeScript strictness and suppressions, CI test gates, dependency drift, and module cycles.</li>
+      <li><strong>Interface design:</strong> Contrast, heading hierarchy, focus states, decorative style overload, and responsive markup across HTML, Astro, JSX/TSX, Vue, Svelte, and CSS.</li>
+      <li><strong>Copywriting:</strong> Unfinished placeholder wording, vague marketing claims, redundant headings, weak button labels, and dense instructional prose outside comments and tests.</li>
       <li><strong>Product simplicity and user journeys:</strong> Reachable pages, dead-end routes, duplicate workflows, subsystem responsibilities, and preservation of essential auth, consent, and payment safeguards.</li>
     </ul>
 
-    <h2>Multi-repository system &amp; extension contract detection</h2>
+    <h2>Multi-repository contract detection</h2>
     <p>
-      For connected software systems (such as a frontend, backend, and extension repository, or mixed URL and ZIP inputs), SlopCheck applies deterministic semantic and structural matching. It combines normalised identifier matching, TF-IDF similarity, MinHash signatures, API route contracts, shared data models, host <code>tsconfig</code> aliases, and extension manifest fields. Unrelated repositories are rejected before paid assessment; ambiguous pairs (such as standalone utility libraries) prompt for brief customer clarification.
+      For connected systems (such as a frontend, backend, and extension repository, or mixed URL and ZIP inputs), SlopCheck applies deterministic structural matching. It combines normalised identifier matching, TF-IDF similarity, MinHash signatures, API route contracts, shared data models, host <code>tsconfig</code> aliases, and extension manifest fields. Unrelated repositories are blocked before paid checkout, and ambiguous pairs prompt for brief clarification.
     </p>
 
-    <h2>OWASP CWE / ASVS mapping, AST verification &amp; benchmark boundaries</h2>
+    <h2>Benchmark calibration and held-out validation</h2>
     <p>
-      In container and Node assessments, SlopCheck parses JavaScript and TypeScript modules in memory using the official TypeScript Compiler API alongside native scanners (Gitleaks, OSV-Scanner, Opengrep MIT SAST rules, Oxlint, dependency-cruiser, Lizard, Ruff, Trivy, Impeccable, and Vale). Where intra-file or browser heuristic checks cannot rule out upstream safeguards or promise rejections, findings are reported honestly as <strong>Investigate</strong> (inferred risk) rather than confirmed defects.
+      SlopCheck calibrates its detectors against independent suites separated from held-out validation sets. Machine-readable outputs are published at <a href="/benchmarks/results.json"><code>/benchmarks/results.json</code></a>. CWE, OWASP Benchmark, and OWASP ASVS references are used solely for classification and regression testing, and never imply OWASP endorsement.
     </p>
+    <div class="table-wrap">
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th>Benchmark / Source</th>
+            <th>Role &amp; Split</th>
+            <th>Before</th>
+            <th>After (Held-Out)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th><code>qualityclouds/state-of-ai-code-2026</code> (CC-BY-4.0)</th>
+            <td>Aggregate empirical prior across 424 projects (21.6M LOC, 14% leaked secrets, 87% security findings overall, 99% Lovable). Not used as labelled test cases.</td>
+            <td>Reference prior</td>
+            <td>Empirical prevalence baseline</td>
+          </tr>
+          <tr>
+            <th>OWASP BenchmarkPython v0.1 (1,230 cases, GPL-3.0)</th>
+            <td>Stratified 70/30 split (861 calibration, 369 held-out) across 14 categories.</td>
+            <td>0.0% recall (0/135)</td>
+            <td>78.5% recall overall (106/135), 15.8% FPR, +0.6271 Youden; 98.2% recall across 10 supported CWEs</td>
+          </tr>
+          <tr>
+            <th>Expanded JS/TS security suite (44 cases, 9 CWEs)</th>
+            <td>26 calibration and 18 held-out cases supplementing NIST SARD (which has no JS/TS or Python suites).</td>
+            <td>30.0% recall (3/10)</td>
+            <td>100.0% recall (10/10), 0.0% FPR (0/8) on both Free and Paid</td>
+          </tr>
+          <tr>
+            <th>Four-area quality suite (16 fixtures)</th>
+            <td>8 calibration and 8 held-out positive/negative fixtures for Architecture, UI, Copywriting, and Product Simplicity.</td>
+            <td>Baseline</td>
+            <td>100.0% precision, 100.0% recall, 0.0% FPR</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <p>
-      Applicable security findings map deterministically to CWE identifiers and OWASP ASVS references (including <code>CWE-78</code> OS Command Injection, <code>CWE-79</code> XSS, <code>CWE-22</code> Path Traversal, <code>CWE-798</code> Hardcoded Credentials, and <code>CWE-1395</code> Vulnerable Components).
-    </p>
-    <p>
-      <strong>Synthetic smoke vs external benchmarks (non-endorsement):</strong> CWE, OWASP Benchmark, and OWASP ASVS references are used solely for internal regression calibration and educational taxonomy. Our CI smoke suite reports metrics from 4 synthetic paired JS/TS checks clearly labelled as a synthetic smoke check (not a full OWASP Benchmark run), separate from pinned external OSS reference runs published at <a href="/benchmarks/results.json"><code>/benchmarks/results.json</code></a>. SlopCheck does not imply OWASP certification, endorsement, or full OWASP BenchmarkJava execution.
+      Four BenchmarkPython categories (<code>ldapi</code>, <code>trustbound</code>, <code>xpathi</code>, <code>xxe</code>) remain outside SlopCheck's current detector scope and are reported as unsupported.
     </p>
 
-    <h2>Composable architecture &amp; language coverage limits</h2>
+    <h2>Free browser vs Paid full-tree benchmark comparison</h2>
+    <p>Evaluated identically across pinned public repositories (without external advisory binaries in offline mode):</p>
+    <div class="table-wrap">
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th>Repository</th>
+            <th>Role</th>
+            <th>Free Browser (250-file cap)</th>
+            <th>Paid Full-Tree</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th><code>expressjs/express</code></th>
+            <td>Mature Node OSS control</td>
+            <td>146/216 files (67.6%), 103 ms, 0 security findings</td>
+            <td>216/216 files (100.0%), 384 ms, 0 security findings</td>
+          </tr>
+          <tr>
+            <th><code>pallets/flask</code></th>
+            <td>Mature Python OSS control</td>
+            <td>87/236 paths (36.9%), 37 ms, 0 security findings</td>
+            <td>231/236 paths (97.9%), 488 ms, 0 security findings</td>
+          </tr>
+          <tr>
+            <th><code>juice-shop/juice-shop</code></th>
+            <td>Vulnerable Node/TS OSS</td>
+            <td>250/1,500 paths (16.7%), 20.3 s, 7 confirmed + 1 inferred (4 CWEs)</td>
+            <td>1,206/1,500 paths (80.4%), 5.8 s, 23 confirmed + 32 inferred (7 CWEs)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Language coverage and hard limits</h2>
     <ul>
-      <li><strong>Composable characteristics:</strong> Applications are profiled by observed implementation capabilities (for example chat bot client + dynamic module loader + HTTP server + database persistence + container config) rather than assuming a single mutually exclusive archetype from dependencies alone.</li>
       <li><strong>Strongest static coverage:</strong> JavaScript, TypeScript, Astro, HTML/CSS/SCSS, JSX/TSX, Python, package manifests/lockfiles, Dockerfiles, and GitHub Actions CI.</li>
-      <li><strong>Explicit partial coverage:</strong> Repositories containing C, C++, C#/.NET, Go, Rust, or Java currently receive package, configuration, complexity, and structural heuristics rather than full compiler taint tracing, and surface a prominent <code>Language coverage limitation</code> notice.</li>
-      <li><strong>Free browser vs Paid container caps:</strong> Free browser checks inspect up to 250 prioritised GitHub files (3 MB) or 500 local ZIP text files (6 MB) using browser-native checks with zero source retention. The A$79 assessment runs inside isolated, network-disabled containers reading up to 1,500 files (single repo, 8 MB) or 2,500 files (multi-repo system, 14 MB). It runs Gitleaks, OSV-Scanner CVE DB, Opengrep MIT SAST rules, Oxlint, dependency-cruiser, Lizard, Ruff, Trivy, Impeccable CLI, and Vale.</li>
-      <li><strong>What static analysis cannot verify:</strong> Neither tier boots your application, executes untrusted submitted code, runs production database probes, or replaces penetration testing or legal counsel.</li>
+      <li><strong>Explicit partial coverage:</strong> Repositories containing Java (including <code>OWASP-Benchmark/BenchmarkJava</code>, GPL-2.0), C, C++, C#/.NET, Go, Rust, Ruby, PHP, or Shell receive manifest, configuration, complexity, and structural checks rather than compiler taint tracing, and surface a <code>Language coverage limitation</code> notice.</li>
+      <li><strong>Free browser vs Paid container caps:</strong> Free browser checks inspect up to 250 prioritised GitHub files (3 MB) or 500 local ZIP text files (6 MB) in your browser with zero source upload. The A$79 assessment inspects up to 1,500 files (single repo, 8 MB) or 2,500 files (multi-repo system, 14 MB) using TypeScript AST, Python security, Gitleaks, OSV-Scanner, Opengrep, Oxlint, dependency-cruiser, Lizard, Ruff, Trivy, Impeccable, and Vale.</li>
+      <li><strong>What static analysis cannot verify:</strong> Neither tier boots your application, executes submitted code, tests live infrastructure, or replaces penetration testing or legal advice.</li>
     </ul>
     <p class="cta-row">
       <a class="btn" href="/#scan-form">Run SlopCheck Free</a>

@@ -46,7 +46,7 @@ const FIXTURE_PATH = /(?:^|\/)(?:fixtures?|__fixtures__|testdata|corpus)\//i;
 const FRAMEWORK_ENTRYPOINT_PATH =
   /(?:^|\/)(?:src\/pages\/api\/|app\/(?:.*\/)?route\.[^/]+$|pages\/api\/|server\/api\/|server\/routes\/|src\/middleware\.[^/]+$|middleware\.[^/]+$|src\/routes\/.*?\+server\.[^/]+$|src\/worker\.[^/]+$)/i;
 
-const DOCS_TEMPLATE_EXT = /\.(?:html?|hbs|ejs|mjml)$/i;
+const DOCS_TEMPLATE_EXT = /\.(?:html?|hbs|ejs|mjml|rst|md|txt|adoc)$/i;
 
 function safeJson(text) {
   try {
