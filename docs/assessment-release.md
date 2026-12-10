@@ -2,7 +2,7 @@
 
 ## Deployment controls
 
-Set the production Workers Builds branch to `main` and the deploy command to `npm run deploy`. The command builds the site, deploys the Stripe hooks Worker, then deploys the public Worker. Both Wrangler configurations preserve existing runtime settings. Keep encrypted runtime secrets on their respective Workers.
+Both production Workers Builds connections deploy from `main`. The public Worker uses `npx wrangler deploy --config wrangler.jsonc`, and the hooks Worker uses `npx wrangler deploy --config wrangler.hooks.jsonc`. Both Wrangler configurations preserve existing runtime settings. Keep encrypted runtime secrets on their respective Workers.
 
 The public site links to the A$79 live Stripe Payment Link. The hooks Worker verifies signed live payment events for that link, while the sandbox uses its own link ID, signing secret and R2 bucket. Both run the same async fulfilment code. The production Workers share the `slopcheck-reports` R2 bucket, and the runner polls the hooks Worker.
 
