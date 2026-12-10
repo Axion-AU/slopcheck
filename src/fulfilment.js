@@ -670,6 +670,7 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
     if (isAsync) {
       if (!await store.createJson(`orders/${order.id}.json`, order)) {
         const existing = await store.getOrder(order.id);
+        if (!existing) return { ok: false, reason: "existing_order_unreadable" };
         if (existing.status !== "queued") return { ok: true, order: existing };
         Object.assign(order, existing);
       }
@@ -709,6 +710,7 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
         });
       }
       const job = await enqueueJob({ store, order, now });
+      if (!job) return { ok: false, reason: "job_unavailable" };
       logger.info && logger.info("order_queued", {
         event: "order_queued",
         orderId: order.id,

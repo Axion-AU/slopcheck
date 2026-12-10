@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { CHECKOUT_ENABLED, STRIPE_URL } from "../src/site/layout.js";
+import { STRIPE_URL } from "../src/site/layout.js";
 import { createApp } from "../src/worker.js";
 import { makeEnv, makeFetch } from "./helpers.js";
 
@@ -111,8 +111,7 @@ test("generated pages keep only valid routes and carry the analytics bridge", as
   for (const html of [index, report]) {
     assert.match(html, /\/analytics\.js/);
     assert.match(html, /\/instrument-scan\.js/);
-    if (CHECKOUT_ENABLED) assert.ok(html.includes(`href="${STRIPE_URL}"`));
-    else assert.doesNotMatch(html, /https:\/\/buy\.stripe\.com/);
+    assert.ok(html.includes(`href="${STRIPE_URL}"`));
   }
   assert.match(index, /data-funnel-scan-form/);
   assert.match(index, /data-funnel-result/);

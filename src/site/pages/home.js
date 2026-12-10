@@ -1,9 +1,9 @@
-import { renderPage, SITE_URL, STRIPE_URL, CHECKOUT_ENABLED } from "../layout.js";
+import { renderPage, SITE_URL, STRIPE_URL } from "../layout.js";
 
 // Funnel attributes only describe the click; no repository or buyer data is
-// included. A checkout-started event is emitted only when checkout is enabled.
+// included. Checkout always uses the canonical Stripe Payment Link.
 function upgradeFunnel(sourceCta) {
-  return `data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"${sourceCta}"}' data-funnel-price${CHECKOUT_ENABLED ? ' data-checkout-rail="stripe"' : ''}`;
+  return `data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"${sourceCta}"}' data-funnel-price data-checkout-rail="stripe"`;
 }
 
 const HOME_SCHEMA = {
@@ -47,7 +47,7 @@ const HOME_SCHEMA = {
           "name": "SlopCheck",
           "price": "79",
           "priceCurrency": "AUD",
-          "availability": CHECKOUT_ENABLED ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+          "availability": "https://schema.org/InStock",
           "url": new URL(STRIPE_URL, SITE_URL).toString(),
           "description":
             "Automated full-tree single or multi-repository A$79 codebase assessment delivering a consolidated PDF report, prioritised remediation backlog, and structured evidence.",

@@ -34,8 +34,8 @@
     "name": "SlopCheck",
     "price": "79",
     "priceCurrency": "AUD",
-    "availability": "https://schema.org/OutOfStock",
-    "url": "https://slopcheck.axionventures.com.au/report/#purchase"
+    "availability": "https://schema.org/InStock",
+    "url": "https://buy.stripe.com/7sYcN54Oo1QG0dm9Rxasg01"
   }
 }
 </script>
@@ -55,10 +55,10 @@
       <a href="/methodology/">Methodology</a>
       <a href="/ci/">GitHub Action</a>
     </nav>
-    <a class="btn header-cta" href="/report/#purchase"
+    <a class="btn header-cta" href="https://buy.stripe.com/7sYcN54Oo1QG0dm9Rxasg01"
        data-funnel="upgrade_intent"
        data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"header"}'
-       data-funnel-price>Fix report (A$79)</a>
+       data-funnel-price data-checkout-rail="stripe">Fix report (A$79)</a>
   </div>
 </header>
 
@@ -121,7 +121,7 @@
             </ul>
             <p class="purchase-delivery">Your report will typically arrive by email within 30–90 minutes.</p>
             <div class="purchase-actions">
-              <p id="precheck-checkout-link">Checkout is paused while we verify delivery.</p>
+              <a id="precheck-checkout-link" class="btn" href="https://buy.stripe.com/7sYcN54Oo1QG0dm9Rxasg01" data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"purchase-page"}' data-checkout-rail="stripe" data-funnel-price>Continue to Stripe</a>
               <p class="purchase-secondary"><a href="/#invoice" data-funnel="lead_form_viewed">Request an invoice</a></p>
             </div>
             <p class="fine"><a href="/terms/">Terms of sale</a> · <a href="/terms/#privacy">Privacy</a> · <a href="/terms/#refunds">Refund policy</a></p>

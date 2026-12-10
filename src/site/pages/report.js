@@ -1,9 +1,7 @@
-import { renderPage, SITE_URL, STRIPE_URL, CHECKOUT_ENABLED } from "../layout.js";
+import { renderPage, SITE_URL, STRIPE_URL } from "../layout.js";
 
 export function renderReportPage() {
-  const checkout = CHECKOUT_ENABLED
-    ? `<a id="precheck-checkout-link" class="btn" href="${STRIPE_URL}" data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"purchase-page"}' data-checkout-rail="stripe" data-funnel-price>Continue to Stripe</a>`
-    : `<p id="precheck-checkout-link">Checkout is paused while we verify delivery.</p>`;
+  const checkout = `<a id="precheck-checkout-link" class="btn" href="${STRIPE_URL}" data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"purchase-page"}' data-checkout-rail="stripe" data-funnel-price>Continue to Stripe</a>`;
   const invoiceLink = `<a href="/#invoice" data-funnel="lead_form_viewed">Request an invoice</a>`;
 
   return renderPage({
@@ -30,7 +28,7 @@ export function renderReportPage() {
         "name": "SlopCheck",
         "price": "79",
         "priceCurrency": "AUD",
-        "availability": CHECKOUT_ENABLED ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+        "availability": "https://schema.org/InStock",
         "url": new URL(STRIPE_URL, SITE_URL).toString(),
       },
     },
