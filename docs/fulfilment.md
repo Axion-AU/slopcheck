@@ -66,7 +66,7 @@ repository or in `wrangler.jsonc`.
 |---|---|---|---|
 | `STRIPE_WEBHOOK_SECRET` | secret | yes | Verifies `Stripe-Signature` (HMAC-SHA256, constant-time compare) |
 | `RESEND_API_KEY` | secret | yes | Sends the report and failure emails |
-| `STRIPE_SECRET_KEY` | secret | yes for async checkout | Restricted Refunds: Write key. Legacy inline orders without a key use manual refunds |
+| `STRIPE_SECRET_KEY` | secret | optional for intake | Checkout Sessions: Read for reconciliation. Refunds: Write for automatic refunds |
 | `REPORT_SIGNING_KEY` | secret | recommended | Signs the download links. Falls back to `STRIPE_WEBHOOK_SECRET` |
 | `GITHUB_TOKEN` | secret | recommended | Downloads the tarball at 5,000 req/hour instead of 60/hour anonymously |
 | `REPORT_BUCKET` | R2 binding | yes | Stores the PDF and the order record |
@@ -79,7 +79,7 @@ repository or in `wrangler.jsonc`.
 
 - **Sandbox catalogue provisioning (one-time):** Products: **Write**, Prices: **Write**, Payment Links: **Write**. Stripe grants read access with write; no separate read grants are needed. Keep this `rk_test_` key out of both Workers and remove it from the intake vault after provisioning. Webhook registration is already handled in the Dashboard, so the provisioner does not need Webhook Endpoints access.
 - **Sandbox fulfilment:** no Stripe API key permission is needed. The Worker trusts only a signed test webhook and reads the Checkout Session fields included in that event. `STRIPE_WEBHOOK_SECRET` is a per-endpoint signing secret, not an API key. If automated sandbox refunds are later enabled, add a separate test RAK with Refunds: **Write** only.
-- **Production fulfilment:** no Stripe API key permission is needed for delivery; only the webhook signing secret on `slopcheck-hooks`. If automated refunds are enabled, add a separate live restricted API key with Refunds: **Write** only, stored on `slopcheck-hooks`; do not grant it to the public site Worker. The live product, price and Payment Link already exist, so no production catalogue-provisioning key is needed now.
+- **Production fulfilment:** no Stripe API key permission is needed for delivery; only the webhook signing secret on `slopcheck-hooks`. If automated refunds are enabled, add a separate live restricted API key with Refunds: **Write** only, stored on `slopcheck-hooks`; keep it on the hooks Worker. Scheduled recovery also needs Checkout Sessions: Read. The live product, price and Payment Link already exist, so no production catalogue-provisioning key is needed now.
 
 No key used by a Worker needs Customers, Charges, PaymentIntents, Payouts, Balance, Account, or Webhook Endpoints permissions for this flow. Stripe API keys and webhook signing secrets are separate credentials and must never be committed to the repository.
 
@@ -165,7 +165,7 @@ There are two Workers built from the same entry point, with separate configs and
 
 Both Wrangler Workers use the async flow and a shared R2 bucket. Use the hooks origin as the runner’s `WORKER_BASE_URL` so runner completion signs with the hooks key and runner failures can use its refund key. The public Worker’s cron dispatches the stored email, including its existing hooks-signed download link. The hooks Worker has no cron.
 
-Configure the webhook signing secret, restricted Stripe refund key, and runner bearer token on the hooks Worker. Give each Worker its own report signing key. Both need Resend because hooks sends failure email and the public scheduler sends due reports. Async checkout fails closed without the refund key. Production changes go through GitHub and the Cloudflare build, as defined in [repository governance](../GOVERNANCE.md).
+Configure the webhook signing secret, restricted Stripe refund key, and runner bearer token on the hooks Worker. Give each Worker its own report signing key. Both need Resend because hooks sends failure email and the public scheduler sends due reports. The hooks Worker persists paid orders independently of the refund key. Production changes go through GitHub and the Cloudflare build, as defined in [repository governance](../GOVERNANCE.md).
 
 Before activating checkout, verify the hooks health endpoint, the runner’s hooks origin, and a sandbox purchase through scheduled delivery and a refund. The public host should continue to report that it has no Stripe webhook signing secret.
 

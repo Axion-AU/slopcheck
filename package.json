@@ -8,7 +8,7 @@
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.js",
     "dev": "python3 -m http.server 8788 --directory public",
-    "deploy": "npm run build && wrangler deploy",
+    "deploy": "npm run build && wrangler deploy --config wrangler.hooks.jsonc && wrangler deploy --config wrangler.jsonc",
     "preview": "node scripts/preview-report.mjs"
   },
   "devDependencies": {

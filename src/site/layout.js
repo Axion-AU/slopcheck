@@ -1,9 +1,9 @@
 /* Single-source-of-truth HTML shell, navigation, footer, and reusable blocks. */
 
+import { CANONICAL_PAYMENT_LINK_URL } from "../stripe/contract.js";
+
 export const SITE_URL = "https://slopcheck.axionventures.com.au";
-const verifiedCheckout = process.env.SLOPCHECK_CHECKOUT_URL || "";
-export const CHECKOUT_ENABLED = /^https:\/\/buy\.stripe\.com\/[A-Za-z0-9]+$/.test(verifiedCheckout);
-export const STRIPE_URL = CHECKOUT_ENABLED ? verifiedCheckout : "/report/#purchase";
+export const STRIPE_URL = CANONICAL_PAYMENT_LINK_URL;
 export const ACTION_REPO_URL = "https://github.com/Axion-AU/slopcheck-action";
 export const CONTACT_EMAIL = "hello@axionventures.com.au";
 
@@ -70,7 +70,7 @@ function renderHeader(activeNav) {
     <a class="btn header-cta" href="${STRIPE_URL}"
        data-funnel="upgrade_intent"
        data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"header"}'
-       data-funnel-price${CHECKOUT_ENABLED ? ' data-checkout-rail="stripe"' : ''}>Fix report (A$79)</a>
+       data-funnel-price data-checkout-rail="stripe">Fix report (A$79)</a>
   </div>
 </header>`;
 }

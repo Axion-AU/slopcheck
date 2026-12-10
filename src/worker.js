@@ -25,6 +25,8 @@ import { constantTimeEqual, describeFailure, verifyStripeSignature } from "./web
 import { verifyDownload } from "./report/link.js";
 import { assessPublishedUrl, UrlSecurityError } from "./engine/url-assessment.js";
 import { redactSecret } from "./engine/schema.js";
+import { CANONICAL_PAYMENT_LINK_ID, isValidCheckoutAmount } from "./stripe/contract.js";
+import { reconcilePaidSessions } from "./stripe/reconcile.js";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const MAX_INTAKE_BYTES = 30 * 1024 * 1024;
@@ -74,15 +76,6 @@ function removedPageResponse(path) {
       "Cache-Control": "public, max-age=300",
     },
   });
-}
-
-function isValidCheckoutAmount(session) {
-  if (!session || session.currency !== "aud" || !Number.isInteger(session.amount_total)) return false;
-  const subtotal = Number.isInteger(session.amount_subtotal) ? session.amount_subtotal : session.amount_total;
-  const discount = Number.isInteger(session.total_details?.amount_discount)
-    ? session.total_details.amount_discount
-    : Math.max(0, subtotal - session.amount_total);
-  return subtotal === 7900 && session.amount_total >= 0 && session.amount_total <= 7900 && session.amount_total === subtotal - discount;
 }
 
 function json(body, status = 200, extraHeaders = {}) {
@@ -243,17 +236,17 @@ async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
   const asyncOrder = env.ANALYSIS_MODE === "async";
   let shareCheckout = null;
   if (asyncOrder) {
-    if (!store.durableReports || !env.RUNNER_AUTH_TOKEN || !env.RESEND_API_KEY || !env.STRIPE_SECRET_KEY ||
-        !env.SLOPCHECK_PAYMENT_LINK_ID || !["true", "false"].includes(env.CHECKOUT_LIVEMODE)) {
-      return json({ error: "Checkout attribution is not configured." }, 503);
+    if (!store.durableReports) {
+      return json({ error: "Durable order storage is unavailable." }, 503);
     }
-    if (event.livemode !== (env.CHECKOUT_LIVEMODE === "true") ||
+    if (event.livemode !== (env.CHECKOUT_LIVEMODE !== "false") ||
         session.mode !== "payment" || session.payment_status !== "paid" || !isValidCheckoutAmount(session) ||
         !/^cs_(?:test|live)_[A-Za-z0-9_]+$/.test(session.id || "") ||
         !/^pi_[A-Za-z0-9_]+$/.test(session.payment_intent || "")) {
       return json({ received: true, ignored: true });
     }
-    if (session.payment_link !== env.SLOPCHECK_PAYMENT_LINK_ID) {
+    const paymentLinkId = event.livemode ? CANONICAL_PAYMENT_LINK_ID : env.SLOPCHECK_PAYMENT_LINK_ID;
+    if (!paymentLinkId || session.payment_link !== paymentLinkId) {
       shareCheckout = session.metadata?.share_campaign === "assessment-share-v1" && !session.payment_link &&
         session.amount_total === SHARE_PRICE && await store.getStoredJson(shareCheckoutKey(session.id));
       if (!shareCheckout || shareCheckout.repository !== session.metadata.repo) {
@@ -297,12 +290,12 @@ async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
   }
 
   const result = await work;
-  if (asyncOrder && !result) return json({ error: "Order storage is temporarily unavailable." }, 503);
+  if (asyncOrder && result?.order?.id !== session.id) return json({ error: "Order storage is temporarily unavailable." }, 503);
   if (asyncOrder) await store.claimEvent(event.id);
   return json({
     received: true,
     id: event.id,
-    processed: result ? result.order.status : "error",
+    processed: result?.order?.status || "error",
   });
 }
 
@@ -1064,6 +1057,17 @@ export function createScheduledHandler({ fetchImpl = fetch, now = () => new Date
   return async function scheduled(_controller, env = {}) {
     const store = createOrderStore(env);
     const fulfilment = createFulfilment({ env, fetchImpl, now, logger, store });
+    if (_controller?.cron === "*/5 * * * *" && !env.ASSETS && env.CHECKOUT_LIVEMODE === "true") {
+      const result = await reconcilePaidSessions({
+        env,
+        store,
+        fetchImpl,
+        now,
+        processSession: (session) => fulfilment.processCheckoutSession(session),
+      });
+      if (!result.ok) logger.warn("Stripe reconciliation incomplete", result.reason, result.httpStatus ?? null);
+      return result;
+    }
     const deliveries = await fulfilment.dispatchDueDeliveries();
     if (env.ASSETS && store.durableReports && new Date(_controller?.scheduledTime ?? now()).getUTCMinutes() === 7) {
       await refreshAssessmentActivity(store);

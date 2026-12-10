@@ -293,3 +293,35 @@ test("async webhook accepts a 50% discounted A$39.50 checkout and refunds the ex
   assert.ok(refundCall);
   assert.match(String(refundCall.body), /amount=3950/);
 });
+
+test("a signed live order survives a queue write failure and Stripe can retry it", async () => {
+  const env = makeEnv({
+    ANALYSIS_MODE: "async",
+    CHECKOUT_LIVEMODE: "true",
+    STRIPE_SECRET_KEY: undefined,
+    RESEND_API_KEY: undefined,
+    RUNNER_AUTH_TOKEN: undefined,
+  });
+  const event = checkoutEvent({ sessionId: "cs_live_release" });
+  event.livemode = true;
+  event.data.object.payment_link = "plink_1UjBewFT12KWgNTDGCfmmIBQ";
+  const payload = JSON.stringify(event);
+  const header = await stripeHeader(payload, SECRET, nowSeconds);
+  const handle = app(async () => { throw new Error("Unexpected outbound request"); });
+
+  const put = env.REPORT_BUCKET.put.bind(env.REPORT_BUCKET);
+  env.REPORT_BUCKET.put = async (key, ...args) => {
+    if (key.startsWith("jobs/")) throw new Error("Temporary R2 write failure");
+    return put(key, ...args);
+  };
+  assert.equal((await handle(webhookRequest(payload, header), env)).status, 503);
+  const order = await orderRecord(env, "cs_live_release");
+  assert.equal(order.status, "queued");
+
+  env.REPORT_BUCKET.put = put;
+  const retry = await handle(webhookRequest(payload, header), env);
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).processed, "queued");
+  assert.ok(await env.REPORT_BUCKET.get("jobs/cs_live_release.json"));
+  assert.equal((await orderRecord(env, "cs_live_release")).scheduledDeliveryAt, order.scheduledDeliveryAt);
+});
