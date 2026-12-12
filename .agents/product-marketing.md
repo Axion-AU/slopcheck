@@ -18,7 +18,7 @@ The audience language above describes use cases. It is not based on verified cus
 ## Current capabilities
 
 - The browser scanner covers one public GitHub repository or one chosen project from a local ZIP, with separate engineering, interface, copy and product areas. GitHub inspection considers up to 250 prioritised files and 3 MiB. A local ZIP stays in the browser.
-- The paid assessment adds full-system source intake, native scanners, deeper evidence, a PDF, Markdown remediation backlog and JSON evidence. The paid report is A$79 AUD including GST. Self-serve Stripe checkout is paused pending the documented payment and delivery checks.
+- The paid assessment adds full-system source intake, native scanners, deeper evidence, a PDF, Markdown remediation backlog and JSON evidence. The paid report is A$79 AUD including GST. Self-serve Stripe checkout is live at https://slopcheck.axionventures.com.au/report/ (confirmed by Ethan on 12 December 2026).
 - The free CI workflow, methodology and synthetic sample report provide proof a visitor can independently inspect. Named or aggregate teardown claims require the documented publication review and checkable evidence.
 - Care and Care Pro remain planned entitlements. Monitoring, regression detection, longitudinal progress and scheduled change reports are candidate subscription jobs. Validate demand and operating costs before publishing commitments.
 
