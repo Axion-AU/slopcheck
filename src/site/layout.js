@@ -76,13 +76,12 @@ function renderHeader(activeNav) {
 </header>`;
 }
 
-function renderFooter(canonicalPath = "/") {
+function renderFooter() {
   const columns = FOOTER_GROUPS.map((group) => {
     const items = group.links
       .map((l) => {
-        const href = l.href === "/#invoice" && canonicalPath === "/" ? "#invoice" : l.href;
         const funnelProps = l.funnelProps ? ` data-funnel-props='${esc(JSON.stringify(l.funnelProps))}'` : "";
-        return `<li><a href="${esc(href)}"${l.funnel ? ` data-funnel="${esc(l.funnel)}"` : ""}${funnelProps}>${esc(l.label)}</a></li>`;
+        return `<li><a href="${esc(l.href)}"${l.funnel ? ` data-funnel="${esc(l.funnel)}"` : ""}${funnelProps}>${esc(l.label)}</a></li>`;
       })
       .join("\n          ");
     return `<div class="footer-col">
@@ -159,7 +158,7 @@ ${renderHeader(activeNav)}
 ${mainHtml}
 </main>
 
-${renderFooter(canonicalPath)}
+${renderFooter()}
 ${scriptTags}
 </body>
 </html>
