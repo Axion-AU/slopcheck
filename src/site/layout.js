@@ -23,7 +23,7 @@ export const FOOTER_GROUPS = [
     links: [
       { href: "/", label: "Free browser scanner" },
       { href: "/report/", label: "Paid assessment (A$79)" },
-      { href: "/#invoice", label: "Request an invoice" },
+      { href: "/#invoice", label: "Request an invoice", funnel: "lead_form_viewed" },
       { href: "/sample-report/", label: "Sample report" },
       { href: "/ci/", label: "GitHub Action" },
     ],
@@ -79,7 +79,7 @@ function renderHeader(activeNav) {
 function renderFooter() {
   const columns = FOOTER_GROUPS.map((group) => {
     const items = group.links
-      .map((l) => `<li><a href="${esc(l.href)}">${esc(l.label)}</a></li>`)
+      .map((l) => `<li><a href="${esc(l.href)}"${l.funnel ? ` data-funnel="${esc(l.funnel)}"` : ""}>${esc(l.label)}</a></li>`)
       .join("\n          ");
     return `<div class="footer-col">
         <h2>${esc(group.heading)}</h2>
