@@ -33,30 +33,22 @@ not an assurance of safety or fitness for purpose.
 
 ## The paid report (A$79)
 
-The paid product is a written PDF: the full-tree assessment, inventory,
-findings ordered into a remediation plan with effort ranges, a Wave 1–3
-Markdown ticket backlog, JSON evidence and architecture diagrams.
+The paid report is a written PDF covering the whole repository: an inventory,
+findings ordered into a fix plan with effort ranges, a Markdown ticket
+backlog, JSON evidence and architecture diagrams.
 
-Stripe sends the payment receipt immediately. SlopCheck sends two transactional
-messages only: the report delivery email and a failure/refund explanation.
-Delivery is scheduled 30–90 minutes after payment and dispatched by a cron
-trigger; a failed delivery is refunded automatically when a restricted Stripe
-key is configured and is marked `refund_pending` for manual refund otherwise.
-The code is in `src/worker.js`, `src/fulfilment.js`, `src/email/resend.js` and
-`src/report/`. Bindings, local runs and the two-Worker deployment are in
+[Order the whole-repository report (A$79 incl. GST)](https://slopcheck.axionventures.com.au/report/)
+
+Stripe sends the payment receipt straight away. The report is usually
+delivered by email within 30–90 minutes. If delivery fails, the payment is
+refunded. Implementation details are in
 [`docs/fulfilment.md`](docs/fulfilment.md).
 
-The A$79 checkout is paused in the live page while Stripe account verification
-completes. No live payment should be used to test fulfilment.
+## Analytics and invoice requests
 
-## Funnel analytics and the invoice rail
-
-`public/analytics.js` and `public/instrument-scan.js` emit named, PII-free
-events to Umami; the contract is in [`docs/funnel-events.md`](docs/funnel-events.md).
-Both honour Do Not Track and are no-ops without the tracker. The "request an
-invoice" form stores the request in the `LEADS` KV binding via `POST /api/lead`
-and falls back to the visitor's mail client when the endpoint is unavailable.
-No acknowledgement email is sent from that path.
+Usage analytics are privacy-respecting and honour Do Not Track; details are
+in [`docs/funnel-events.md`](docs/funnel-events.md). Visitors who prefer to pay
+by invoice can request one from the report page.
 
 ## Architecture
 
