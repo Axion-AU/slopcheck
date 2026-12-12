@@ -113,4 +113,8 @@ uses several. The free browser sample is capped by tier, and the paid caps are
 listed above. A clean result means the checks that ran found nothing, not that
 the code is good.
 
+## Commercial support
+
+SlopCheck free scans and the free GitHub Action remain available as above. Axion Ventures also offers [Tender Check](https://axionventures.com.au/tender-check) (A$490 ex GST) and an [Axion Assure](https://axionventures.com.au/assure) launch-readiness pass (A$990 ex GST) combining document and codebase checks.
+
 Maintained by Axion Ventures, Melbourne. ABN 31 279 957 127.
