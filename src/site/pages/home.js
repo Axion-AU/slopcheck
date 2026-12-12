@@ -59,9 +59,9 @@ const HOME_SCHEMA = {
 
 export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
   const mainHtml = `  <section class="hero wrap">
-    <h1>Understand what to fix, what to simplify, and what to leave alone</h1>
+    <h1>Free code quality scanner for AI-built apps</h1>
     <p class="lede">
-      Assess a public GitHub repository, a local ZIP archive, or a published app URL directly in your browser. SlopCheck evaluates engineering quality, interface design, copywriting, and product simplicity without requiring an account or uploading private source code.
+      Scan a public GitHub repository or a local ZIP to see what SlopCheck flags and where to look in the code. Your ZIP stays on your device, and you can start without an account. If you only have a published app URL, you can check the public page.
     </p>
 
     <div class="source-tabs" role="group" aria-label="Source input method">
@@ -421,12 +421,12 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
   </section>`;
 
   return renderPage({
-    title: "SlopCheck: four-area codebase assessment and engineering ticket backlog",
+    title: "Free AI Code Quality Scanner | SlopCheck",
     description:
-      "Assess any public GitHub repository or local private ZIP archive free in your browser across engineering quality, design, copywriting, and product simplicity.",
+      "Scan an AI-built codebase free in your browser. Check a public GitHub repository or a private ZIP without an account. Your ZIP stays on your device.",
     canonicalPath: "/",
     activeNav: "/",
-    ogTitle: "SlopCheck: codebase assessment and engineering ticket backlog",
+    ogTitle: "Free Code Quality Scanner for AI-Built Apps | SlopCheck",
     jsonLd: HOME_SCHEMA,
     skipTarget: "#scan-form",
     skipLabel: "Skip to the scan form",
