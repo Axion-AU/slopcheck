@@ -23,6 +23,7 @@ export const FOOTER_GROUPS = [
     links: [
       { href: "/", label: "Free browser scanner" },
       { href: "/report/", label: "Paid assessment (A$79)" },
+      { href: "/#invoice", label: "Request an invoice" },
       { href: "/sample-report/", label: "Sample report" },
       { href: "/ci/", label: "GitHub Action" },
     ],
