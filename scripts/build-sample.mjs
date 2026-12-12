@@ -38,6 +38,7 @@ export async function generateSampleReportHtml() {
     description: "Download a sample PDF, Markdown backlog and JSON evidence.",
     canonicalPath: "/sample-report/",
     activeNav: "/report/",
+    useReportIntake: true,
     jsonLd: {
       "@context": "https://schema.org",
       "@type": "TechArticle",
@@ -60,6 +61,8 @@ export async function generateSampleReportHtml() {
           <li><a href="/sample-report/backlog.md">Markdown backlog</a></li>
           <li><a href="/sample-report/evidence.json">JSON evidence</a></li>
         </ul>
+        <p><a class="btn" href="/report/#precheck">Get a report for your code (A$79)</a></p>
+        <p>Have a private ZIP or several repositories? Check your sources on the report page first. <a href="/#invoice">Request an invoice instead.</a></p>
       </section>
       <section class="block wrap">
         <h2>Sample simplification</h2>
