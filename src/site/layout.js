@@ -52,11 +52,18 @@ export function esc(value) {
     .replace(/"/g, "&quot;");
 }
 
-function renderHeader(activeNav) {
+function renderHeader(activeNav, useReportIntake) {
   const links = PRIMARY_NAV.map((item) => {
     const current = item.href === activeNav ? ' aria-current="page"' : "";
     return `<a href="${esc(item.href)}"${current}>${esc(item.label)}</a>`;
   }).join("\n      ");
+
+  const cta = useReportIntake
+    ? `<a class="btn header-cta" href="/report/#precheck">Get a report (A$79)</a>`
+    : `<a class="btn header-cta" href="${STRIPE_URL}"
+       data-funnel="upgrade_intent"
+       data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"header"}'
+       data-funnel-price data-checkout-rail="stripe">Fix report (A$79)</a>`;
 
   return `<header class="site">
   <div class="wrap site-inner">
@@ -67,10 +74,7 @@ function renderHeader(activeNav) {
     <nav aria-label="Main">
       ${links}
     </nav>
-    <a class="btn header-cta" href="${STRIPE_URL}"
-       data-funnel="upgrade_intent"
-       data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"header"}'
-       data-funnel-price data-checkout-rail="stripe">Fix report (A$79)</a>
+    ${cta}
   </div>
 </header>`;
 }
@@ -104,6 +108,7 @@ export function renderPage({
   description,
   canonicalPath = "/",
   activeNav = "/",
+  useReportIntake = false,
   robots = "index,follow",
   ogType = "website",
   ogTitle = title,
@@ -148,7 +153,7 @@ ${jsonLdTags}
 <body>
 <a class="skip" href="${esc(skipTarget)}">${esc(skipLabel)}</a>
 
-${renderHeader(activeNav)}
+${renderHeader(activeNav, useReportIntake)}
 
 <main${mainId ? ` id="${esc(mainId)}"` : ""}>
 ${mainHtml}
