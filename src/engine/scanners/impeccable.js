@@ -7,6 +7,7 @@
  */
 
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
@@ -34,11 +35,56 @@ const AI_SLOP_RULES = new Set([
   "bounce-easing",
   "hero-metric-grid",
   "side-stripe-card",
+  // Design-slop taxonomy v1 (2026-12-14): eyebrow/kicker chips and italic-serif
+  // display headlines are recognisable AI conventions (docs/design-slop-taxonomy.md).
+  "hero-eyebrow-chip",
+  "kicker-above-heading",
+  "italic-serif-display",
 ]);
 
+function isImpeccableLauncher(path) {
+  try {
+    if (!existsSync(path)) return false;
+    const head = readFileSync(path, "utf8").slice(0, 400);
+    return head.includes("Impeccable launcher");
+  } catch { return false; }
+}
+
+function engineSiblingOfLauncher(launcherPath) {
+  const dir = dirname(launcherPath);
+  const plat = process.platform === "darwin" ? "darwin" : process.platform === "win32" ? "windows" : "linux";
+  const arch = process.arch === "arm64" ? "arm64" : "x64";
+  const candidates = [
+    join(dir, "bin", `${plat}-${arch}`, plat === "windows" ? "impeccable.exe" : "impeccable"),
+    join(process.env.HOME || "", ".impeccable", "bin"),
+  ];
+  for (const c of candidates.slice(0, 1)) if (existsSync(c)) return c;
+  try {
+    const cacheRoot = candidates[1];
+    const versions = readdirSync(cacheRoot).sort().reverse();
+    for (const v of versions) {
+      const bin = join(cacheRoot, v, plat === "windows" ? "impeccable.exe" : "impeccable");
+      if (existsSync(bin)) return bin;
+    }
+  } catch { /* fall through */ }
+  return null;
+}
+
 function resolveImpeccableBin() {
-  if (process.env.IMPECCABLE_BIN) return process.env.IMPECCABLE_BIN;
-  return resolveBin("impeccable");
+  const fromEnv = process.env.IMPECCABLE_BIN;
+  if (fromEnv) {
+    if (isImpeccableLauncher(fromEnv)) {
+      const engine = engineSiblingOfLauncher(fromEnv);
+      if (engine) return engine;
+    }
+    return fromEnv;
+  }
+  const onPath = resolveBin("impeccable");
+  if (isImpeccableLauncher(onPath)) {
+    const engine = engineSiblingOfLauncher(onPath);
+    if (engine) return engine;
+  }
+  return onPath;
 }
 
 function classifyImpeccableFinding(raw, interfacePurpose, coOccurringSlopCount) {
@@ -63,7 +109,17 @@ function classifyImpeccableFinding(raw, interfacePurpose, coOccurringSlopCount) 
     };
   }
 
-  if (AI_SLOP_RULES.has(rule) && (coOccurringSlopCount >= 2 || interfacePurpose === "marketing-landing")) {
+  const eyebrowRule = rule === "hero-eyebrow-chip" || rule === "kicker-above-heading";
+  if (eyebrowRule && interfacePurpose !== "dashboard-admin" && interfacePurpose !== "web-app-workspace") {
+    return {
+      classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
+      severity: "low",
+      consequence: "Tracked uppercase pre-heading labels are a recognisable generated-template convention; they add clutter without carrying information the heading lacks. Presence alone does not prove AI authorship, but repetition across sections is a strong tell.",
+      action: "Remove the eyebrow/kicker and let the heading speak; keep only true breadcrumbs or navigational indices.",
+    };
+  }
+
+  if (AI_SLOP_RULES.has(rule) && (coOccurringSlopCount >= 2 || interfacePurpose === "marketing-landing" || eyebrowRule)) {
     return {
       classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
       severity: "low",

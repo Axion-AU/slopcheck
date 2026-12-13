@@ -32,6 +32,7 @@ function makeUiFinding({
   interfacePurpose,
   patternKind = "design",
   related = [],
+  confidence = "medium",
 }) {
   return makeEvidenceItem({
     tool: { name: "ui-design", version: "4.0.0" },
@@ -43,7 +44,7 @@ function makeUiFinding({
     fileRole: "production",
     classification,
     severity,
-    confidence: "medium",
+    confidence,
     title,
     summary: `${summary} (Source inspection only.)`,
     evidence: {
@@ -426,6 +427,251 @@ export function runUiDesignScanner({ tree, profile, commitSha = "default-branch"
           patternKind: "responsive",
         })
       );
+    }
+  }
+
+
+  // ---- Design-slop taxonomy v1 (2026-12-14): Ethan benchmark findings ----
+  // Corpus: test/corpus/design-slop/ (ethan-2026-12-14, adversarial, exceptions, held-out).
+  // Taxonomy: docs/design-slop-taxonomy.md. Pattern-substitution aware: detection
+  // keys on the underlying visual pattern (orientation/property/implementation),
+  // never on a single literal class name or CSS property.
+  const cssByPath = new Map();
+  for (const [path, text] of styleEntries) cssByPath.set(path, text);
+  for (const [path, text] of markupEntries) {
+    const blocks = [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]);
+    if (blocks.length) cssByPath.set(path, (cssByPath.get(path) || "") + "\n" + blocks.join("\n"));
+  }
+  const cssEntries = [...cssByPath.entries()];
+  const stripTags = (s) => s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+  const normWords = (s) => new Set(stripTags(s).toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 2));
+
+  // 9. Accent stripe on ANY edge (border property, Tailwind class, pseudo-element bar,
+  //    inset box-shadow stripe, or SVG rect) — decorative side/top/bottom stripes.
+  const accentExempt = (ctx) => /focus-visible|:focus\b|aria-selected|role\s*=\s*["']tab|progress|meter/i.test(ctx);
+  const accentSites = [];
+  for (const [path, text] of cssEntries) {
+    const hits = [];
+    for (const m of text.matchAll(/\bborder-(?:left|right|top|bottom)\s*:\s*(?:[2-9]|\d{2,})px\s+(?:solid|double)\b/gi)) {
+      const before = text.slice(Math.max(0, m.index - 160), m.index);
+      const braceIdx = before.lastIndexOf("}");
+      const sel = braceIdx >= 0 ? before.slice(braceIdx) : before;
+      if (accentExempt(sel)) continue;
+      if (/blockquote/i.test(sel)) continue; // editorial pull-quote rule: legitimate exception (corpus: exceptions)
+      if (/\b(?:table|thead|tbody|tfoot|tr|th|td)\b/i.test(sel)) continue; // table structure rule: functional, not decorative accent
+      hits.push(m.index);
+    }
+    for (const m of text.matchAll(/([^{}]+)::?(?:before|after)\s*\{([^}]*)\}/gi)) {
+      const sel = m[1], body = m[2];
+      if (accentExempt(sel)) continue;
+      const abs = /position\s*:\s*absolute/i.test(body);
+      const edge = /\b(?:left|right|top|bottom)\s*:\s*0(?:px|rem|em)?\s*[;]/i.test(body);
+      const thin = /\b(?:width|height)\s*:\s*(?:[1-6]px|0\.\d+rem|0\.\d+em)\b/i.test(body);
+      const painted = /background(?:-color)?\s*:\s*(?!none|transparent|inherit|initial)/i.test(body);
+      if (abs && edge && thin && painted) hits.push(m.index);
+    }
+    for (const m of text.matchAll(/box-shadow\s*:[^;]*inset\s+(?:(?:[2-9]|\d{2,})px\s+0\s+0|0\s+(?:[2-9]|\d{2,})px\s+0)/gi)) {
+      hits.push(m.index);
+    }
+    if (hits.length) accentSites.push({ path, startLine: lineAt(text, hits[0]), count: hits.length });
+  }
+  for (const [path, text] of markupEntries) {
+    const hits = [];
+    for (const m of text.matchAll(/\bborder-([lrtb])-(?:\[[^\]]+\]|[248]|px)\b/g)) hits.push(m.index);
+    for (const m of text.matchAll(/\bstyle\s*=\s*["'][^"']*border-(?:left|right|top|bottom)\s*:\s*(?:[2-9]|\d{2,})px/gi)) hits.push(m.index);
+    for (const m of text.matchAll(/<rect\b[^>]*(?:width|height)\s*=\s*["']([2-6])["'][^>]*>/gi)) hits.push(m.index);
+    if (hits.length) accentSites.push({ path, startLine: lineAt(text, hits[0]), count: hits.length });
+  }
+  if (accentSites.length > 0) {
+    const total = accentSites.reduce((n, s) => n + s.count, 0);
+    evidence.push(makeUiFinding({
+      ruleId: "ui-accent-border",
+      commitSha, path: accentSites[0].path, startLine: accentSites[0].startLine,
+      classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
+      severity: total >= 3 ? "medium" : "low", confidence: "high",
+      title: "Decorative accent stripe on a card, callout, or heading edge",
+      summary: `${total} accent-stripe treatment(s) across ${accentSites.length} file(s): a coloured band on one edge (any orientation or CSS technique) used as decoration rather than to encode state or structure.`,
+      consequence: "Edge stripes are a recognisable generated-template convention; they add ornament without information and draw the eye to container edges instead of content.",
+      action: "Remove the decorative stripe. If the edge encodes real state (selected tab, focus, progress, table structure), keep it and document that purpose; pattern substitution to another edge or technique does not resolve the finding.",
+      interfacePurpose, related: accentSites.slice(1, 5),
+    }));
+  }
+
+  // 10. Eyebrow/kicker broadening: tracked-uppercase labels by computed style signature,
+  //     regardless of class name (pattern substitution), plus redundancy vs following heading.
+  const trackedCapsClasses = new Set();
+  for (const [, text] of cssEntries) {
+    for (const m of text.matchAll(/\.([a-zA-Z0-9_-]+)\s*\{([^}]*)\}/g)) {
+      const body = m[2];
+      if (/text-transform\s*:\s*uppercase/i.test(body) && /letter-spacing\s*:\s*(?:0?\.[1-9]\d*|[1-9]\d*(?:\.\d+)?)em/i.test(body)) trackedCapsClasses.add(m[1]);
+    }
+  }
+  const eyebrowTextBySite = [];
+  for (const [path, rawText] of markupEntries) {
+    const text = rawText.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ");
+    const tagRe = /<([a-z][a-z0-9]*)\b(?=[^>]*(?:class|className|style)\s*=)([^>]*)>([\s\S]{0,120}?)<\/\1>/gi;
+    for (const m of text.matchAll(tagRe)) {
+      const attrs = m[2];
+      const classVal = (attrs.match(/(?:class|className)\s*=\s*["']([^"']*)["']/i) || [])[1] || "";
+      const styleVal = (attrs.match(/style\s*=\s*["']([^"']*)["']/i) || [])[1] || "";
+      const classes = classVal.split(/\s+/).filter(Boolean);
+      const textual = stripTags(m[3]);
+      if (!textual || textual.length > 80) continue;
+      const literal = classes.some((c) => /eyebrow|kicker|pretitle|overline|suptitle|section-label/i.test(c));
+      const tracked = classes.some((c) => trackedCapsClasses.has(c));
+      const inlineTracked = /text-transform\s*:\s*uppercase[^'"]*letter-spacing\s*:\s*(?:0?\.[1-9]|1)/i.test(styleVal) || /letter-spacing\s*:\s*(?:0?\.[1-9]|1)[^'"]*text-transform\s*:\s*uppercase/i.test(styleVal);
+      if (!literal && !tracked && !inlineTracked) continue;
+      const after = text.slice(m.index + m[0].length, m.index + m[0].length + 400);
+      const beforeEl = text.slice(0, m.index);
+      const lastNavOpen = beforeEl.lastIndexOf("<nav");
+      const lastNavClose = beforeEl.lastIndexOf("</nav>");
+      const insideNav = lastNavOpen > lastNavClose;
+      const navTag = insideNav ? beforeEl.slice(lastNavOpen, lastNavOpen + 220) : "";
+      if (insideNav && (/breadcrumb/i.test(navTag) || /breadcrumb|crumbs/i.test(classVal))) continue;
+      eyebrowTextBySite.push({ path, startLine: lineAt(text, m.index), text: textual, hasHeadingAfter: /<h[1-3]\b/i.test(after) });
+    }
+  }
+  if (eyebrowTextBySite.length > 0 && !evidence.some((e) => e.ruleId === "ui-eyebrow-kicker")) {
+    evidence.push(makeUiFinding({
+      ruleId: "ui-eyebrow-kicker", commitSha, path: eyebrowTextBySite[0].path, startLine: eyebrowTextBySite[0].startLine,
+      classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION, severity: "low", confidence: "high",
+      title: "Decorative eyebrow or kicker labels sit above headings",
+      summary: `${eyebrowTextBySite.length} tracked/wide-spaced pre-heading label(s) found by style signature (class name independent): small uppercase labels above headings are a recognisable generated-template convention even when renamed.`,
+      consequence: "Pre-heading labels add clutter and rarely carry information the heading does not state; renamed classes do not change the visual pattern.",
+      action: "Delete the label and let the heading speak, or fold genuinely needed words into the heading/body. Keep only true breadcrumbs or navigational indices.",
+      interfacePurpose, related: eyebrowTextBySite.slice(1, 5).map((s) => ({ path: s.path, startLine: s.startLine })),
+    }));
+  }
+  // 10b. Redundant label: eyebrow text duplicates the following heading.
+  for (const [path, text] of markupEntries) {
+    const seq = [...text.matchAll(/<(?:p|span|div)\b[^>]*>([\s\S]{0,120}?)<\/(?:p|span|div)>\s*<h([1-3])\b[^>]*>([\s\S]{0,200}?)<\/h\2>/gi)];
+    let done = false;
+    for (const m of seq) {
+      const label = stripTags(m[1]), heading = stripTags(m[3]);
+      if (!label || label.length > 60 || !heading) continue;
+      const lw = normWords(label), hw = normWords(heading);
+      if (lw.size === 0) continue;
+      const overlap = [...lw].filter((w) => hw.has(w)).length / lw.size;
+      const styled = /eyebrow|kicker|pretitle|overline|label/i.test(m[0]) || trackedCapsClasses.size > 0;
+      if (overlap >= 0.6 && styled) {
+        evidence.push(makeUiFinding({
+          ruleId: "ui-redundant-label", commitSha, path, startLine: lineAt(text, m.index),
+          classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION, severity: "low", confidence: "medium",
+          title: "Section label repeats the heading beneath it",
+          summary: `Label "${label.slice(0, 60)}" restates heading "${heading.slice(0, 80)}" instead of adding information.`,
+          consequence: "Duplicated labels make pages feel auto-generated and slower to scan.",
+          action: "Remove one of the two; keep the clearer heading.",
+          interfacePurpose,
+        }));
+        done = true; break;
+      }
+    }
+    if (done) break;
+  }
+
+  // 11. Hero headline construction: overlong / keyword-list headlines + name/location repetition.
+  for (const [path, text] of markupEntries) {
+    const h1 = text.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
+    if (!h1) continue;
+    const h1Text = stripTags(h1[1]);
+    const words = h1Text.split(/\s+/).filter(Boolean);
+    const commas = h1Text.split(",").map((s) => s.trim()).filter(Boolean);
+    const keywordList = commas.length >= 3 && commas.every((c) => c.split(/\s+/).length <= 6) && words.length >= 7;
+    const titleMatch = text.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const bizName = titleMatch ? stripTags(titleMatch[1]).split(/[|–—-]/)[0].trim() : "";
+    let repetitions = 0;
+    if (bizName && bizName.length > 3 && bizName.split(/\s+/).filter(Boolean).length >= 2) {
+      const zoneStart = Math.max(0, h1.index - 2500);
+      const zone = stripTags(text.slice(zoneStart, h1.index + h1[0].length + 600));
+      repetitions = zone.toLowerCase().split(bizName.toLowerCase()).length - 1;
+    }
+    if (words.length > 14 || h1Text.length > 110 || keywordList || repetitions > 2) {
+      evidence.push(makeUiFinding({
+        ruleId: "ui-hero-headline-construction", commitSha, path, startLine: lineAt(text, h1.index),
+        classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION, severity: "low", confidence: "medium",
+        title: "Hero headline is overlong, keyword-stuffed, or repeats business name/location",
+        summary: `H1 "${h1Text.slice(0, 90)}" (${words.length} words${keywordList ? ", comma-list of services" : ""}${repetitions > 2 ? `, business name repeated ${repetitions}x around the hero` : ""}) reads as constructed for search engines rather than written for a person.`,
+        consequence: "Oversized constructed headlines dominate the page, repeat information shown elsewhere, and read as generated marketing copy.",
+        action: "Write one short, specific headline a person would say; put service lists and location in the subhead or body once.",
+        interfacePurpose,
+      }));
+      break;
+    }
+  }
+
+  // 12. Arbitrary emphasis fragments inside headings (italic/coloured partial-phrase spans).
+  for (const [path, text] of markupEntries) {
+    const heads = [...text.matchAll(/<h([12])\b[^>]*>([\s\S]*?)<\/h\1>/gi)];
+    const fragHeads = heads.filter((m) => /<(?:em|i|span|strong)\b/i.test(m[2]));
+    const h1Frag = fragHeads.some((m) => m[1] === "1");
+    if (h1Frag || fragHeads.length >= 2) {
+      evidence.push(makeUiFinding({
+        ruleId: "ui-heading-emphasis-fragment", commitSha, path, startLine: lineAt(text, fragHeads[0].index),
+        classification: CLASSIFICATIONS.OPTIONAL_IMPROVEMENT, severity: "low", confidence: "medium",
+        title: "Partial-phrase emphasis fragments inside headings",
+        summary: `${fragHeads.length} heading(s) emphasise a fragment with italic/accent styling (e.g. "${stripTags(fragHeads[0][2]).slice(0, 70)}").`,
+        consequence: "Mid-heading colour/italic switches are a recognisable generated-hero mannerism and imply meaning the words should carry themselves.",
+        action: "Set headings in one voice; if a phrase truly matters, give it its own line or sentence instead of styling a fragment.",
+        interfacePurpose,
+      }));
+      break;
+    }
+  }
+
+  // 13. Fake affordances: dotted leaders implying prices/values that are absent; dead # CTAs.
+  for (const [path, text] of markupEntries) {
+    const css = cssByPath.get(path) || "";
+    const dottedLeader = /::?(?:after|before)\s*\{[^}]*border-bottom\s*:[^;]*dotted/i.test(css) || /leader|dot-leader/i.test(text) && /dotted/i.test(css);
+    // Locality: a price mentioned anywhere else on the page (or in a script) does not
+    // redeem leaders in a specific list. Strip scripts, then look for values near the list.
+    const noScript = text.replace(/<script[\s\S]*?<\/script>/gi, " ");
+    const leaderAt = noScript.search(/class\s*=\s*["'][^"']*(?:board-list|leader|menu-list)[^"']*["']/i);
+    const localZone = leaderAt >= 0 ? noScript.slice(leaderAt, leaderAt + 2500) : noScript;
+    const hasPrices = /\$\s?\d|AUD\s?\d|\bprice\b|\bfrom\s+\$/i.test(localZone);
+    if (dottedLeader && !hasPrices) {
+      evidence.push(makeUiFinding({
+        ruleId: "ui-fake-affordance", commitSha, path, startLine: 1,
+        classification: CLASSIFICATIONS.INFERRED_RISK, severity: "low", confidence: "medium",
+        title: "Dotted leaders imply prices or values that the page never shows",
+        summary: `${path} renders dotted menu/price leaders but shows no price or value for the items they align.`,
+        consequence: "The layout promises priced information and delivers none, which reads as unfinished template chrome.",
+        action: "Either show the values the leaders point to, or drop the leaders and list items plainly.",
+        interfacePurpose,
+      }));
+      break;
+    }
+    const deadCta = text.match(/<a\b[^>]*href\s*=\s*["']#["'][^>]*class\s*=\s*["'][^"']*\bbtn\b/i);
+    if (deadCta) {
+      evidence.push(makeUiFinding({
+        ruleId: "ui-fake-affordance", commitSha, path, startLine: lineAt(text, deadCta.index),
+        classification: CLASSIFICATIONS.INFERRED_RISK, severity: "medium", confidence: "high",
+        title: "Primary-looking button links nowhere (href=\"#\")",
+        summary: `${path} styles an anchor as a button but points it at "#".`,
+        consequence: "Visitors are promised an action that does nothing.",
+        action: "Point the control at a real destination (tel:, mailto:, or a real route) or remove the button styling.",
+        interfacePurpose,
+      }));
+      break;
+    }
+  }
+
+  // 15. Floating caption cards overlapping hero imagery.
+  for (const [path, text] of markupEntries) {
+    const css = cssByPath.get(path) || "";
+    const capClass = [...css.matchAll(/\.([a-zA-Z0-9_-]*(?:caption|hero-cap)[a-zA-Z0-9_-]*)\s*\{([^}]*)\}/gi)]
+      .filter((m) => /position\s*:\s*absolute/i.test(m[2])).map((m) => m[1]);
+    const used = capClass.find((c) => text.includes(c));
+    if (used) {
+      evidence.push(makeUiFinding({
+        ruleId: "ui-floating-caption", commitSha, path, startLine: lineAt(text, text.indexOf(used)),
+        classification: CLASSIFICATIONS.OPTIONAL_IMPROVEMENT, severity: "low", confidence: "medium",
+        title: "Floating caption card overlays the hero image",
+        summary: `Absolutely-positioned caption card (".${used}") floats over imagery instead of sitting in the page flow.`,
+        consequence: "Floating captions are a generated-hero mannerism; they detach description from content and can obscure the photo.",
+        action: "Place the caption in normal flow (figcaption under the image) or fold its words into the adjacent copy.",
+        interfacePurpose,
+      }));
+      break;
     }
   }
 

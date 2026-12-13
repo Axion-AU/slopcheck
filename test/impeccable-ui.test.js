@@ -48,9 +48,17 @@ test("ui-design scanner flags AI slop UI patterns and accessibility gaps while s
 });
 
 test("impeccable scanner detects AI visual slop on positive control and preserves clean negative control when binary available", async (t) => {
-  const localDarwinBin = "/Users/ethan/.gemini/skills/impeccable/scripts/bin/darwin-arm64/impeccable";
-  if (!process.env.IMPECCABLE_BIN && existsSync(localDarwinBin)) {
-    process.env.IMPECCABLE_BIN = localDarwinBin;
+  // Resolve a real engine binary (not the launcher script, which self-execs):
+  // $HOME/.impeccable/bin/<version>/impeccable, newest first.
+  if (!process.env.IMPECCABLE_BIN) {
+    try {
+      const cacheRoot = join(process.env.HOME || "", ".impeccable", "bin");
+      const versions = readdirSync(cacheRoot).sort().reverse();
+      for (const v of versions) {
+        const cand = join(cacheRoot, v, "impeccable");
+        if (existsSync(cand)) { process.env.IMPECCABLE_BIN = cand; break; }
+      }
+    } catch { /* scanner test skips when no binary */ }
   }
 
   const slopTree = loadDirTree("test/corpus/ai-slop-ui");
