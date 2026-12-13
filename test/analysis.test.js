@@ -319,6 +319,16 @@ test("gradeFor uses the documented bands", () => {
   assert.equal(gradeFor(100).label, "Do not ship this yet");
 });
 
+test("gradeFor floors tone at medium on any high-severity finding (Dot defect 5 residual)", () => {
+  assert.equal(gradeFor(26).tone, "ok");
+  assert.equal(gradeFor(26, []).tone, "ok");
+  assert.equal(gradeFor(26, [{ severity: "low" }]).tone, "ok");
+  assert.equal(gradeFor(26, [{ severity: "high" }]).tone, "medium");
+  assert.equal(gradeFor(0, [{ severity: "high" }]).tone, "medium");
+  // Non-ok bands unchanged by the floor.
+  assert.equal(gradeFor(30, [{ severity: "high" }]).tone, "medium");
+});
+
 test("analyse tolerates missing or hostile input", () => {
   for (const input of [undefined, null, {}, { paths: null, files: null }]) {
     const result = analyse(input);

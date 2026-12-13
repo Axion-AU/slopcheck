@@ -420,18 +420,26 @@ function joinWords(words) {
 /* Grades                                                              */
 /* ------------------------------------------------------------------ */
 
-export function gradeFor(score) {
+export function gradeFor(score, findings) {
+  // A green ring over a committed credential is indefensible. Any high-severity
+  // finding floors the tone at "medium", whatever the weighted total says.
+  // Single source of truth: every caller (analyse, report fallback) gets the
+  // floor by passing findings; score-only callers keep the documented bands.
+  const floorTone = (tone) =>
+    tone === "ok" && Array.isArray(findings) && findings.some((f) => f && f.severity === "high")
+      ? "medium"
+      : tone;
   if (score < 15) {
     return {
       label: "Clean enough",
-      tone: "ok",
+      tone: floorTone("ok"),
       line: "Nothing structural stands out in the sample. This is not a clean bill of health; it means the usual failure patterns are absent.",
     };
   }
   if (score < 30) {
     return {
       label: "Ship with fixes",
-      tone: "ok",
+      tone: floorTone("ok"),
       line: "A handful of fixable gaps. Clear the high-severity items before a real customer depends on this.",
     };
   }
@@ -809,12 +817,7 @@ export function analyse(input) {
 
   const total = findings.reduce((sum, finding) => sum + finding.points, 0);
   const score = Math.min(100, total);
-  const grade = gradeFor(score);
-
-  // A green ring over a committed credential is indefensible. Any high-severity
-  // finding floors the tone at "medium", whatever the weighted total says.
-  const hasHigh = findings.some((finding) => finding.severity === "high");
-  const gatedGrade = hasHigh && grade.tone === "ok" ? { ...grade, tone: "medium" } : grade;
+  const gatedGrade = gradeFor(score, findings);
 
   const coverage = {
     sampledFiles: fileEntries.length,

@@ -275,6 +275,18 @@
     "ui-tracked-label"
    ],
    "notes": "Tracked-caps text that IS link text inside an anchor is a link label, not section furniture."
+  },
+  {
+   "id": "bland-clean",
+   "file": "exceptions/bland-clean.html",
+   "kind": "bland-example",
+   "expectRules": [],
+   "expectAbsent": [
+    "ui-eyebrow-kicker",
+    "ui-accent-border",
+    "ui-tracked-label"
+   ],
+   "notes": "Detector-clean but bland (Ethan 2026-12-14: absence of slop is a baseline, not creative achievement). Zero slop findings must never be reported as good design; positive quality is scored separately (docs/design-slop-taxonomy.md#positive-quality)."
   }
  ]
 }
