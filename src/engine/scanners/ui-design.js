@@ -710,7 +710,10 @@ export function runUiDesignScanner({ tree, profile, commitSha = "default-branch"
         const selClasses = [...sel.matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((x) => x[1]);
         const finalClasses = [...lastCompound.matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((x) => x[1]);
         for (const c of finalClasses) trackedSelClasses.add(c);
-        if (tagM) trackedSelTags.push({ tag: tagM[1].toLowerCase(), classes: selClasses });
+        if (tagM) {
+          const ancestorTags = sel.split(/[\s>+~]+/).slice(0, -1).map((c) => (c.match(/^([a-z][a-z0-9]*)/i) || [])[1]).filter(Boolean).map((x) => x.toLowerCase());
+          trackedSelTags.push({ tag: tagM[1].toLowerCase(), classes: selClasses, ancestorTags });
+        }
       }
     }
     const spanOf = (text, open, close) => {
@@ -745,8 +748,8 @@ export function runUiDesignScanner({ tree, profile, commitSha = "default-branch"
           const byClass = classes.some((c) => trackedSelClasses.has(c));
           let byTag = false;
           if (!byClass && !inlineTracked) {
-            const before = text.slice(Math.max(0, m.index - 400), m.index);
-            byTag = trackedSelTags.some((ts) => ts.tag === tag && ts.classes.some((c) => before.includes(c)));
+            const before = text.slice(Math.max(0, m.index - 2000), m.index);
+            byTag = trackedSelTags.some((ts) => ts.tag === tag && (ts.classes.some((c) => before.includes(c)) || (ts.ancestorTags && ts.ancestorTags.length && ts.ancestorTags.every((at) => before.includes(`<${at}`)))));
           }
           if (byClass || inlineTracked || byTag) {
             trackedSites.push({ path, startLine: lineAt(text, m.index), text: textual });
