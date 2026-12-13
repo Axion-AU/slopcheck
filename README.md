@@ -40,9 +40,9 @@ backlog, JSON evidence and architecture diagrams.
 [Order the whole-repository report (A$79 incl. GST)](https://slopcheck.axionventures.com.au/report/)
 
 Stripe sends the payment receipt straight away. The report is usually
-delivered by email within 30–90 minutes. If delivery fails, the payment is
-refunded. Implementation details are in
-[`docs/fulfilment.md`](docs/fulfilment.md).
+delivered by email within 30–90 minutes. If delivery fails, SlopCheck attempts
+a Stripe refund. Any refund that doesn't go through automatically needs to
+be handled manually. See [`docs/fulfilment.md`](docs/fulfilment.md) for details.
 
 ## Analytics and invoice requests
 
