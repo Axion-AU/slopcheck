@@ -84,6 +84,16 @@ function resolveImpeccableBin() {
     const engine = engineSiblingOfLauncher(onPath);
     if (engine) return engine;
   }
+  // Home cache: ~/.impeccable/bin/<version>/impeccable (newest first). This is
+  // where the launcher caches verified engines; scanning it keeps the adapter
+  // working when neither env nor PATH provides a binary (local pipeline use).
+  try {
+    const cacheRoot = join(process.env.HOME || "", ".impeccable", "bin");
+    for (const v of readdirSync(cacheRoot).sort().reverse()) {
+      const bin = join(cacheRoot, v, process.platform === "win32" ? "impeccable.exe" : "impeccable");
+      if (existsSync(bin)) return bin;
+    }
+  } catch { /* fall through to bare name */ }
   return onPath;
 }
 

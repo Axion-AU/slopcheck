@@ -5,7 +5,7 @@
  * classification, severity, confidence, title}] }
  * Exit 0 always (findings are data); pipeline gate decides. */
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { classifyRepository } from "../src/engine/classify.js";
 import { runUiDesignScanner } from "../src/engine/scanners/ui-design.js";
 import { runImpeccableScanner } from "../src/engine/scanners/impeccable.js";
@@ -21,7 +21,7 @@ function walk(p, base) {
   if (!/\.(html?|css|scss|sass|less|astro|jsx|tsx|vue|svelte)$/i.test(p)) return;
   files[relative(base, p).replace(/\\/g, "/")] = readFileSync(p, "utf8");
 }
-const roots = args.map((a) => join(process.cwd(), a));
+const roots = args.map((a) => resolve(a));
 for (const r of roots) walk(r, statSync(r).isDirectory() ? r : join(r, ".."));
 const tree = { paths: Object.keys(files), files };
 const profile = classifyRepository(tree);
