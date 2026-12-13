@@ -49,6 +49,7 @@ In `src/worker.js`, async checkout ingestion enforces strict payment-link, livem
 2. **Runner execution (`slopcheck-runner`)**: Claims pending job, resolves & pins immutable GitHub commit SHA, executes multi-scanner assessment in `/tmp` on read-only rootfs, uploads PDF/Markdown/JSON deliverables, removes temp directory immediately, and calls `POST /internal/jobs/:id/complete` — releasing the Docker worker without sleeping.
    - If `now >= scheduledDeliveryAt` at completion time, delivery happens immediately; otherwise the Worker writes `scheduled-deliveries/<orderId>.json` and sets order status to `ready_for_delivery`.
 3. **Failure handling**: On failure (e.g. `not_found`, empty/oversized repo), the control plane immediately sends a plain-language failure email and issues an automatic Stripe refund (`status: "refunded"`), or marks `refund_pending` when `STRIPE_SECRET_KEY` is unavailable or the Stripe call fails so no failed order can disappear silently.
+   - **Manual fallback:** Refer `refund_pending` orders to an authorised Axion Stripe operator. Reconcile the order against the Stripe refund record before treating it as refunded. A failure email is not a refund receipt.
 4. **Durable Cron dispatch (`* * * * *`)**: Cloudflare Cron invokes `scheduled()` every minute, scanning `scheduled-deliveries/` and dispatching due reports using an R2 ETag 60-second lease (`deliveryLeaseUntil`) plus Resend idempotency key `assessment/<orderId>`.
 
 ---

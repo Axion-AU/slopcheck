@@ -175,9 +175,10 @@ The public Worker stores an invoice request under `lead:` in the LEADS KV namesp
 
 ## Current offer state
 
-The A$79 checkout remains paused in the live page: `/report/` says "Checkout is paused while we verify delivery", and neither `/` nor `/report/` exposes a `buy.stripe.com` link. The product is marked `OutOfStock`. This was checked against both live URLs on 6 December 2026; no live payment was initiated.
-
-The Resend API currently reports `mail.axionventures.com.au` as `verified` (checked 6 December 2026). Release also requires Stripe account verification and charge/payout readiness. Re-enable the checkout only after that state is verified from Stripe and a sandbox webhook-to-email test passes. Do not use a live payment to test fulfilment.
+The A$79 checkout is live. Customers can order the whole-repository report at
+https://slopcheck.axionventures.com.au/report/ (confirmed by Ethan on
+12 December 2026). Do not use a live payment to test fulfilment; use the
+sandbox webhook-to-email test instead.
 
 Stripe sends payment and refund receipts. Review any `refund_pending` order through the operator runbook.
 
