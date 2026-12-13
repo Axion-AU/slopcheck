@@ -7,7 +7,7 @@
  * multi-repository relationship analysis — completely in the user's browser.
  */
 
-import { parseRepo, pickFiles, analyse } from "../analysis.js";
+import { parseRepo, pickFiles, analyse, isGitHubScanPath } from "../analysis.js";
 import { classifyRepository } from "./classify.js";
 import { runReasoningLayer } from "./reasoning.js";
 import {
@@ -148,11 +148,13 @@ function buildBrowserInventorySummary({
   emptyFiles = [],
   budgetSkipped = [],
   chosenCount = null,
+  githubSelection = false,
 }) {
   const inspectedSet = new Set(Object.keys(files));
   let treeDepsOrBuild = 0;
   let treeBinary = 0;
   let treeEligible = 0;
+  let unsupportedFormat = 0;
   const unreadEligibleSample = [];
 
   for (const p of normPaths) {
@@ -162,6 +164,10 @@ function buildBrowserInventorySummary({
     }
     if (BINARY_ASSET_PATH_RE.test(p)) {
       treeBinary++;
+      continue;
+    }
+    if (githubSelection && !isGitHubScanPath(p)) {
+      unsupportedFormat++;
       continue;
     }
     treeEligible++;
@@ -193,6 +199,7 @@ function buildBrowserInventorySummary({
       osOrGitMetadata,
       oversizedFiles: oversizedCount,
       emptyFiles: emptyCount,
+      ...(githubSelection ? { unsupportedFormat } : {}),
       failedReads: failedCount,
       budgetLimit: budgetCapCount,
     },
@@ -375,6 +382,7 @@ export async function runBrowserAssessment({
     emptyFiles,
     budgetSkipped,
     chosenCount,
+    githubSelection: !privateSource && chosenCount !== null,
   });
   const effectiveTruncated =
     Boolean(truncated) ||
@@ -434,7 +442,7 @@ export async function runBrowserAssessment({
     totalFiles: normPaths.length,
     eligibleFiles: inventorySummary.eligibleFiles,
     bytesRead,
-    truncated: effectiveTruncated || Object.keys(files).length < normPaths.length,
+    truncated: effectiveTruncated || ((privateSource || chosenCount === null) && Object.keys(files).length < normPaths.length),
     inventorySummary,
     checkStates,
   };
