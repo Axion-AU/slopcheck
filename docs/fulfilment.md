@@ -179,6 +179,7 @@ The A$79 checkout is live. Both the home page and `/report/` expose the active S
 
 The Resend API reports `mail.axionventures.com.au` as `verified`, and Stripe charges and payouts are enabled on `acct_1JY8q2FT12KWgNTD`. The account display name is not evidence that the account is closed. Do not use a live payment to test fulfilment.
 
+
 Stripe sends payment and refund receipts. Review any `refund_pending` order through the operator runbook.
 
 ## Tests

@@ -1,0 +1,82 @@
+# Design-Slop Taxonomy v1 (2026-12-14)
+
+Origin: Ethan Cornwill's manual review of Axion's three benchmark websites
+(2026-12-14 01:15 AEDT), which passed every pipeline gate yet read as
+AI-generated. Each observation below is a permanent labelled fixture in
+`test/corpus/design-slop/` (manifest.json), not a one-off fix.
+
+## Why the old gates missed everything
+
+Measured 2026-12-14 by running the tools the pipeline claimed to invoke:
+
+| Capability | Reality |
+|---|---|
+| Impeccable `detect` | Flags hero-eyebrow-chip, kicker-above-heading, italic-serif-display on all three benchmarks (14/6/7 findings). **Never executed by the pipeline.** |
+| SlopCheck ui-design scanner | `ui-eyebrow-kicker` matched literal class names only (renaming evades it); accent stripes counted only left/right inside a density score; no headline/emphasis/fake-affordance/redundancy rules. |
+| SlopCheck impeccable adapter | Reported `unavailable` when `IMPECCABLE_BIN` pointed at the launcher script (self-exec recursion → probe timeout). Eyebrow rules also fell through to `optional_improvement`. |
+| Humanizer / copywriting skills | "Loaded" was attested in a markdown record; no check output was ever produced or gated on. |
+| Independent reviewers | Rubrics praised "coherent systems" and never scored pre-heading labels, edge stripes or headline construction. |
+
+Registration in a registry is not invocation. Invocation without enforcement is not a gate.
+
+## Classes
+
+Every finding carries a class, because they are not the same kind of claim:
+
+- **Objective defect** — broken/inaccessible/misleading regardless of taste (dead CTA, dotted leaders promising absent prices, missing alt). High confidence allowed.
+- **Contextual quality deficiency** — wrong for this audience/genre (keyword-stuffed headline on a local bakery site; formal uncontracted copy where the owner writes casually).
+- **Recognisable AI convention** — historically legitimate patterns whose current frequency makes them read as generated (eyebrow kickers, edge accent stripes, italic-serif display heroes, floating caption cards). Presence does **not** prove AI authorship; frequency, repetition and co-occurrence drive the perception. Flag with context + confidence, never as fraud.
+- **Subjective preference** — recorded, not gated (specific typefaces unless part of a convention cluster).
+
+## Patterns (ruleId → detection → exceptions)
+
+| Rule | Pattern | Detection (pattern-level, substitution-aware) | Legitimate exceptions |
+|---|---|---|---|
+| `ui-eyebrow-kicker` | Tracked-uppercase pre-heading label | Literal classes **or** computed signature: text-transform uppercase + letter-spacing ≥0.08em (CSS class, renamed class, or inline style), short text, before a heading | Breadcrumbs, navigational indices, docs section furniture |
+| `ui-accent-border` | Decorative stripe on one edge | `border-<edge>` ≥2px solid (any edge), Tailwind `border-l-4` etc., `::before/::after` absolute thin bars, inset box-shadow stripes, SVG rect stripes | Selected-tab/focus indicators, progress, table rules, editorial blockquote rules |
+| `ui-redundant-label` | Label restates heading | Eyebrow-class element whose words ≥60% overlap the following heading | None typical |
+| `ui-hero-headline-construction` | Overlong/keyword-list hero headline; name+location repetition | >14 words or >110 chars; ≥3 comma segments that read as a service list; business name repeated >2× around hero | Long editorial headlines in journalism (contextual) |
+| `ui-heading-emphasis-fragment` | Italic/accent-coloured fragment inside h1/h2 | `<em>/<span>` fragments in ≥2 headings or the h1 | Genuine linguistic emphasis, quoted phrases |
+| `ui-fake-affordance` | UI promises information/function it doesn't deliver | Dotted leaders with no value in the same list; `href="#"` primary buttons | Leaders with prices shown; placeholder links in labelled prototypes |
+| `ui-floating-caption` | Caption card floats over hero image | Absolutely-positioned caption-class element over imagery | Photography credits in editorial layout |
+
+Impeccable upstream rules mapped in: `hero-eyebrow-chip`, `kicker-above-heading`,
+`italic-serif-display`, `side-stripe-card` → `recommended_simplification` on
+brand/marketing surfaces (observations on dashboards).
+
+## Pattern substitution (adversarial requirement)
+
+Agents told "no side borders" reproduce the stripe on top, via `::before`,
+inset shadow, SVG, or Tailwind arbitrary values. Detectors key on the
+underlying visual pattern across orientations/properties/implementations.
+`test/corpus/design-slop/adversarial/` holds one fixture per substitution
+vector; a rule change that passes the literal case but fails a cousin is a
+regression, caught by `scripts/eval-design-corpus.mjs`.
+
+## Corpus & metrics (2026-12-14 baseline)
+
+17 labelled cases: 3 Ethan benchmark snapshots (positives), 6 adversarial
+substitutions, 4 legitimate exceptions, 4 held-out (2 pos / 2 neg, reported
+separately, never tuned against). Train metrics at v1: precision 1.00 /
+recall 1.00 on all tracked rules (small corpus — treat as smoke-level, grow
+it with every manual review; see `docs/continuous-learning.md`).
+
+## Positive references (human-designed, outside the AI ecosystem)
+
+`docs/positive-references-2026-12-14.md` — 12 live examples (Bourke Street
+Bakery, Lune, Kate Hill Flowers, Rawsons Electrical, St. JOHN, Moro…).
+Common traits: type + real photography carry the page, owner voice in the
+first screen, named specifics (suburbs, cut-off times, real builds), no
+eyebrow chips or accent-border cards. New Axion builds are reviewed against
+these, not against other AI output.
+
+## Known gaps (honest)
+
+- Invented wordmark replacing a real logo visible in photography: semantic;
+  no deterministic rule. Covered by critique checklist, not code.
+- Formal/unnatural copy register ("See what is…" vs "See what's…"):
+  candidate patterns only; humanizer pass + reviewer judgement required.
+  A copy-registration detector is future work, measured before gating.
+- Rendered-layout checks (eyebrow tracking measured in px, stripes visible
+  only after JS) need the browser; source inspection is an approximation.
+  Impeccable `detect` covers part of this rendered space.
