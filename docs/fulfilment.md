@@ -175,10 +175,10 @@ The public Worker stores an invoice request under `lead:` in the LEADS KV namesp
 
 ## Current offer state
 
-The A$79 checkout is live. Customers can order the whole-repository report at
-https://slopcheck.axionventures.com.au/report/ (confirmed by Ethan on
-12 December 2026). Do not use a live payment to test fulfilment; use the
-sandbox webhook-to-email test instead.
+The A$79 checkout is live. Both the home page and `/report/` expose the active Stripe Payment Link `https://buy.stripe.com/7sYcN54Oo1QG0dm9Rxasg01`, and the product is marked `InStock`. Verified on 10 December 2026 against the deployed site, the Stripe API (active link, single A$79 AUD line item) and both Workers’ binding settings. No live payment was initiated; fulfilment parity was established from the tested sandbox path and the production configuration.
+
+The Resend API reports `mail.axionventures.com.au` as `verified`, and Stripe charges and payouts are enabled on `acct_1JY8q2FT12KWgNTD`. The account display name is not evidence that the account is closed. Do not use a live payment to test fulfilment.
+
 
 Stripe sends payment and refund receipts. Review any `refund_pending` order through the operator runbook.
 
