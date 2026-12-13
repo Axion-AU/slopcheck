@@ -84,9 +84,11 @@ Measured against `Axion-AU/slopcheck` (67 files, `478,651` bytes, pinned commit 
 ### Monitoring Commands (for Stallard / Operator)
 
 ```bash
-# 1. Public Worker configuration & secret boolean readiness (zero secret values exposed)
-curl -sS https://slopcheck.axionventures.com.au/health
-# (or sandbox: https://slopcheck-sandbox.finneh.workers.dev/health)
+# 1. Read-only readiness for the live Stripe webhook and fulfilment Worker
+curl -fsS https://slopcheck-hooks.finneh.workers.dev/health
+# Public site only (do not use its Stripe flags to judge paid fulfilment)
+curl -fsS https://slopcheck.axionventures.com.au/health
+# Sandbox, if checking a test order: https://slopcheck-sandbox.finneh.workers.dev/health
 
 # 2. Protected operational status ledger (counts by status, pending scheduled deliveries, top 20 orders without emails)
 TOK="$(grep '^RUNNER_AUTH_TOKEN=' /mnt/storage/Documents/slopcheck-runner/.env | cut -d= -f2-)"
@@ -96,6 +98,8 @@ curl -sS -H "Authorization: Bearer $TOK" https://slopcheck.axionventures.com.au/
 docker inspect --format '{{.State.Health.Status}}' slopcheck-runner
 docker logs --tail 50 slopcheck-runner
 ```
+
+Stripe delivers live Checkout events to the hooks Worker, not to the public site. Check `ok`, `storeDurable` and the bindings required by [the fulfilment guide](./fulfilment.md) on that Worker. The public site's Stripe flags can correctly be false. `orderKv:false` does not indicate a degraded order store when the R2 binding is present and `storeDurable:true`. These flags report configuration presence, not payment, runner or email delivery success.
 
 ### Secret & Log Hygiene Controls Verified
 
