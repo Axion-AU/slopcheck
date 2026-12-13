@@ -20,7 +20,7 @@ function scanCase(c) {
   return new Set(res.evidence.map((e) => e.ruleId));
 }
 
-const TRACKED = ["ui-eyebrow-kicker", "ui-accent-border", "ui-redundant-label", "ui-hero-headline-construction", "ui-heading-emphasis-fragment", "ui-fake-affordance", "ui-floating-caption"];
+const TRACKED = ["ui-eyebrow-kicker", "ui-accent-border", "ui-redundant-label", "ui-hero-headline-construction", "ui-heading-emphasis-fragment", "ui-fake-affordance", "ui-floating-caption", "ui-tracked-label"];
 const stats = new Map(TRACKED.map((r) => [r, { tp: 0, fp: 0, fn: 0 }]));
 let failures = 0;
 
