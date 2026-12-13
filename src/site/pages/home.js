@@ -290,8 +290,8 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
         <p id="result-cta-detail">The A$79 assessment checks up to 1,500 files (or up to 2,500 files across connected repositories) with deeper security, dependency, and code-quality analysis, and emails a PDF report with a prioritised remediation backlog.</p>
       </div>
       <div class="result-cta-actions">
-        <a class="btn" href="${STRIPE_URL}" ${upgradeFunnel('result-panel')}>Get my assessment</a>
-        <a class="btn ghost" href="/report/#precheck">Multi-repo / ZIP check</a>
+        <a id="result-stripe-link" class="btn" href="${STRIPE_URL}" ${upgradeFunnel('result-panel')}>Get my assessment</a>
+        <a id="result-source-intake-link" class="btn ghost" href="/report/#precheck" rel="noreferrer" data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"result-panel-source-intake"}'>Multi-repo / ZIP check</a>
         <a href="#invoice" data-funnel="lead_form_viewed">Request an invoice</a>
         <a href="/sample-report/">Sample output</a>
         <button type="button" id="copy-repo-url-btn" class="link-btn">Copy repo URL</button>
