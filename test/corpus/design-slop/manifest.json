@@ -265,6 +265,16 @@
    ],
    "expectAbsent": [],
    "notes": "Tag-selector tracked subheads (footer h3) \u2014 round-5 Kevlec footer pattern."
+  },
+  {
+   "id": "exc-link-label",
+   "file": "exceptions/exc-link-label.html",
+   "kind": "negative-exception",
+   "expectRules": [],
+   "expectAbsent": [
+    "ui-tracked-label"
+   ],
+   "notes": "Tracked-caps text that IS link text inside an anchor is a link label, not section furniture."
   }
  ]
 }
