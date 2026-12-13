@@ -452,7 +452,9 @@ export function runUiDesignScanner({ tree, profile, commitSha = "default-branch"
   const accentSites = [];
   for (const [path, text] of cssEntries) {
     const hits = [];
-    for (const m of text.matchAll(/\bborder-(?:left|right|top|bottom)\s*:\s*(?:[2-9]|\d{2,})px\s+(?:solid|double)\b/gi)) {
+    for (const m of text.matchAll(/\bborder-(?:left|right|top|bottom)\s*:\s*(?:[2-9]|\d{2,})px\s+(solid|double)\s+([^;}\n]+)/gi)) {
+      // Transparent reserve borders (hover underlines that are invisible at rest) are not visible accent stripes.
+      if (/transparent/i.test(m[2] || "")) continue;
       const before = text.slice(Math.max(0, m.index - 160), m.index);
       const braceIdx = before.lastIndexOf("}");
       const sel = braceIdx >= 0 ? before.slice(braceIdx) : before;
@@ -528,7 +530,12 @@ export function runUiDesignScanner({ tree, profile, commitSha = "default-branch"
       const insideNav = lastNavOpen > lastNavClose;
       const navTag = insideNav ? beforeEl.slice(lastNavOpen, lastNavOpen + 220) : "";
       if (insideNav && (/breadcrumb/i.test(navTag) || /breadcrumb|crumbs/i.test(classVal))) continue;
-      eyebrowTextBySite.push({ path, startLine: lineAt(text, m.index), text: textual, hasHeadingAfter: /<h[1-3]\b/i.test(after) });
+      // Eyebrow = label that immediately precedes a heading. Tracked-caps labels
+      // elsewhere (brand sublines, table heads, badges) are not eyebrows.
+      const headingSoon = after.slice(0, after.search(/<h[1-3]\b/i) + 8);
+      const interveningBlocks = (headingSoon.match(/<(?:p|div|section|article|header|footer)\b/gi) || []).length;
+      if (!/<h[1-3]\b/i.test(after) || interveningBlocks > 1) continue;
+      eyebrowTextBySite.push({ path, startLine: lineAt(text, m.index), text: textual, hasHeadingAfter: true });
     }
   }
   if (eyebrowTextBySite.length > 0 && !evidence.some((e) => e.ruleId === "ui-eyebrow-kicker")) {
