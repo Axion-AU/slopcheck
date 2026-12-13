@@ -691,6 +691,83 @@ export function runUiDesignScanner({ tree, profile, commitSha = "default-branch"
     }
   }
 
+
+  // 16. Tracked-caps label system (taxonomy v1.1, round-4 founder-pattern pass):
+  // short tracked-uppercase labels in label/furniture roles — caption titles,
+  // column subheads, step markers, panel heads — under ANY class name or via
+  // descendant selectors. Exemptions: nav links, table headers, brand lockup
+  // sublines, interactive elements, and SVG-internal simulated labels.
+  {
+    const trackedSelClasses = new Set(trackedCapsClasses);
+    const trackedSelTags = []; // {tag, ancestorClasses[]}
+    for (const [, cssText] of cssEntries) {
+      for (const m of cssText.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+        const sel = m[1].trim(), body = m[2];
+        if (!/text-transform\s*:\s*uppercase/i.test(body)) continue;
+        if (!/letter-spacing\s*:\s*(?:0?\.[1-9]\d*|[1-9]\d*(?:\.\d+)?)em/i.test(body)) continue;
+        const lastCompound = sel.split(/[\s>+~]+/).pop() || "";
+        const tagM = lastCompound.match(/^([a-z][a-z0-9]*)/i);
+        const selClasses = [...sel.matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((x) => x[1]);
+        const finalClasses = [...lastCompound.matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((x) => x[1]);
+        for (const c of finalClasses) trackedSelClasses.add(c);
+        if (tagM) trackedSelTags.push({ tag: tagM[1].toLowerCase(), classes: selClasses });
+      }
+    }
+    const spanOf = (text, open, close) => {
+      const spans = [];
+      let i = 0;
+      for (;;) {
+        const s = text.indexOf(open, i); if (s < 0) break;
+        const e = text.indexOf(close, s); if (e < 0) break;
+        spans.push([s, e + close.length]); i = e + close.length;
+      }
+      return spans;
+    };
+    const inAny = (idx, spans) => spans.some(([a, b]) => idx >= a && idx < b);
+    const trackedSites = [];
+    const TRACKED_TAGS = ["span", "b", "strong", "small", "div", "p", "h1", "h2", "h3", "h4", "figcaption"];
+    for (const [path, rawText] of markupEntries) {
+      const text = rawText.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ");
+      const navSpans = spanOf(text.toLowerCase(), "<nav", "</nav>");
+      const svgSpans = spanOf(text.toLowerCase(), "<svg", "</svg>");
+      for (const tag of TRACKED_TAGS) {
+        const tagRe = new RegExp(`<(${tag})\\b([^>]*)>([\\s\\S]{0,120}?)<\\/\\1>`, "gi");
+        for (const m of text.matchAll(tagRe)) {
+          if (inAny(m.index, navSpans) || inAny(m.index, svgSpans)) continue;
+          const attrs = m[2];
+          const classVal = (attrs.match(/(?:class|className)\s*=\s*["']([^"']*)["']/i) || [])[1] || "";
+          const styleVal = (attrs.match(/style\s*=\s*["']([^"']*)["']/i) || [])[1] || "";
+          const classes = classVal.split(/\s+/).filter(Boolean);
+          if (classes.some((c) => /wordmark|brand|logo|wm-|bsub/i.test(c))) continue;
+          const textual = stripTags(m[3]);
+          if (!textual || textual.length > 60 || textual.split(/\s+/).filter(Boolean).length > 7) continue;
+          const inlineTracked = /text-transform\s*:\s*uppercase/i.test(styleVal) && /letter-spacing\s*:\s*(?:0?\.[1-9]|1)/i.test(styleVal);
+          const byClass = classes.some((c) => trackedSelClasses.has(c));
+          let byTag = false;
+          if (!byClass && !inlineTracked) {
+            const before = text.slice(Math.max(0, m.index - 400), m.index);
+            byTag = trackedSelTags.some((ts) => ts.tag === tag && ts.classes.some((c) => before.includes(c)));
+          }
+          if (byClass || inlineTracked || byTag) {
+            trackedSites.push({ path, startLine: lineAt(text, m.index), text: textual });
+          }
+        }
+      }
+    }
+    if (trackedSites.length > 0) {
+      evidence.push(makeUiFinding({
+        ruleId: "ui-tracked-label", commitSha, path: trackedSites[0].path, startLine: trackedSites[0].startLine,
+        classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
+        severity: trackedSites.length >= 4 ? "medium" : "low", confidence: "medium",
+        title: "Tracked-uppercase micro-labels used as section furniture",
+        summary: `${trackedSites.length} short tracked-caps label(s) (e.g. "${trackedSites[0].text.slice(0, 40)}"): renamed classes and liquidated eyebrows still render as the same label system. Navigation, table headers, brand lockups and SVG-internal labels are exempt.`,
+        consequence: "A page built from tracked-caps micro-labels reads as generated template chrome even when each label is small; the repetition is the tell.",
+        action: "Restyle labels in sentence case (keep the typeface/genre, drop tracking+uppercase), fold them into the adjacent heading or caption text, or delete where the heading already says it.",
+        interfacePurpose, related: trackedSites.slice(1, 6).map((s) => ({ path: s.path, startLine: s.startLine })),
+      }));
+    }
+  }
+
   return {
     scannerRun: {
       tool: "ui-design",
