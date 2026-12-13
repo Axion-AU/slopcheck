@@ -255,6 +255,16 @@
     "ui-tracked-label"
    ],
    "notes": "Table headers, brand-lockup subline, SVG-internal labels exempt."
+  },
+  {
+   "id": "adv-footer-subheads",
+   "file": "adversarial/adv-footer-subheads.html",
+   "kind": "positive-adversarial",
+   "expectRules": [
+    "ui-tracked-label"
+   ],
+   "expectAbsent": [],
+   "notes": "Tag-selector tracked subheads (footer h3) \u2014 round-5 Kevlec footer pattern."
   }
  ]
 }
