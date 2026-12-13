@@ -481,7 +481,16 @@ export function runUiDesignScanner({ tree, profile, commitSha = "default-branch"
     const hits = [];
     for (const m of text.matchAll(/\bborder-([lrtb])-(?:\[[^\]]+\]|[248]|px)\b/g)) hits.push(m.index);
     for (const m of text.matchAll(/\bstyle\s*=\s*["'][^"']*border-(?:left|right|top|bottom)\s*:\s*(?:[2-9]|\d{2,})px/gi)) hits.push(m.index);
-    for (const m of text.matchAll(/<rect\b[^>]*(?:width|height)\s*=\s*["']([2-6])["'][^>]*>/gi)) hits.push(m.index);
+    // SVG stripe = thin rect spanning the container (100% / >=100px in the long axis).
+    // Thin rects inside diagrams/charts (wires, bars, schematic parts) are not stripes.
+    for (const m of text.matchAll(/<rect\b[^>]*>/gi)) {
+      const tag = m[0];
+      const w = (tag.match(/\bwidth\s*=\s*["']([^"']+)["']/i) || [])[1] || "";
+      const h = (tag.match(/\bheight\s*=\s*["']([^"']+)["']/i) || [])[1] || "";
+      const thin = (v) => /^[2-6]$/.test(v);
+      const span = (v) => v === "100%" || /^\d{3,}(?:px)?$/.test(v);
+      if ((thin(w) && span(h)) || (thin(h) && span(w))) hits.push(m.index);
+    }
     if (hits.length) accentSites.push({ path, startLine: lineAt(text, hits[0]), count: hits.length });
   }
   if (accentSites.length > 0) {
