@@ -452,7 +452,9 @@ export function runUiDesignScanner({ tree, profile, commitSha = "default-branch"
   const accentSites = [];
   for (const [path, text] of cssEntries) {
     const hits = [];
-    for (const m of text.matchAll(/\bborder-(?:left|right|top|bottom)\s*:\s*(?:[2-9]|\d{2,})px\s+(?:solid|double)\b/gi)) {
+    for (const m of text.matchAll(/\bborder-(?:left|right|top|bottom)\s*:\s*(?:[2-9]|\d{2,})px\s+(solid|double)\s+([^;}\n]+)/gi)) {
+      // Transparent reserve borders (hover underlines that are invisible at rest) are not visible accent stripes.
+      if (/transparent/i.test(m[2] || "")) continue;
       const before = text.slice(Math.max(0, m.index - 160), m.index);
       const braceIdx = before.lastIndexOf("}");
       const sel = braceIdx >= 0 ? before.slice(braceIdx) : before;
@@ -479,7 +481,16 @@ export function runUiDesignScanner({ tree, profile, commitSha = "default-branch"
     const hits = [];
     for (const m of text.matchAll(/\bborder-([lrtb])-(?:\[[^\]]+\]|[248]|px)\b/g)) hits.push(m.index);
     for (const m of text.matchAll(/\bstyle\s*=\s*["'][^"']*border-(?:left|right|top|bottom)\s*:\s*(?:[2-9]|\d{2,})px/gi)) hits.push(m.index);
-    for (const m of text.matchAll(/<rect\b[^>]*(?:width|height)\s*=\s*["']([2-6])["'][^>]*>/gi)) hits.push(m.index);
+    // SVG stripe = thin rect spanning the container (100% / >=100px in the long axis).
+    // Thin rects inside diagrams/charts (wires, bars, schematic parts) are not stripes.
+    for (const m of text.matchAll(/<rect\b[^>]*>/gi)) {
+      const tag = m[0];
+      const w = (tag.match(/\bwidth\s*=\s*["']([^"']+)["']/i) || [])[1] || "";
+      const h = (tag.match(/\bheight\s*=\s*["']([^"']+)["']/i) || [])[1] || "";
+      const thin = (v) => /^[2-6]$/.test(v);
+      const span = (v) => v === "100%" || /^\d{3,}(?:px)?$/.test(v);
+      if ((thin(w) && span(h)) || (thin(h) && span(w))) hits.push(m.index);
+    }
     if (hits.length) accentSites.push({ path, startLine: lineAt(text, hits[0]), count: hits.length });
   }
   if (accentSites.length > 0) {
@@ -528,7 +539,12 @@ export function runUiDesignScanner({ tree, profile, commitSha = "default-branch"
       const insideNav = lastNavOpen > lastNavClose;
       const navTag = insideNav ? beforeEl.slice(lastNavOpen, lastNavOpen + 220) : "";
       if (insideNav && (/breadcrumb/i.test(navTag) || /breadcrumb|crumbs/i.test(classVal))) continue;
-      eyebrowTextBySite.push({ path, startLine: lineAt(text, m.index), text: textual, hasHeadingAfter: /<h[1-3]\b/i.test(after) });
+      // Eyebrow = label that immediately precedes a heading. Tracked-caps labels
+      // elsewhere (brand sublines, table heads, badges) are not eyebrows.
+      const headingSoon = after.slice(0, after.search(/<h[1-3]\b/i) + 8);
+      const interveningBlocks = (headingSoon.match(/<(?:p|div|section|article|header|footer)\b/gi) || []).length;
+      if (!/<h[1-3]\b/i.test(after) || interveningBlocks > 1) continue;
+      eyebrowTextBySite.push({ path, startLine: lineAt(text, m.index), text: textual, hasHeadingAfter: true });
     }
   }
   if (eyebrowTextBySite.length > 0 && !evidence.some((e) => e.ruleId === "ui-eyebrow-kicker")) {
