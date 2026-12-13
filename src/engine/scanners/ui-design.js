@@ -732,11 +732,12 @@ export function runUiDesignScanner({ tree, profile, commitSha = "default-branch"
     for (const [path, rawText] of markupEntries) {
       const text = rawText.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ");
       const navSpans = spanOf(text.toLowerCase(), "<nav", "</nav>");
+      const linkSpans = spanOf(text.toLowerCase(), "<a", "</a>");
       const svgSpans = spanOf(text.toLowerCase(), "<svg", "</svg>");
       for (const tag of TRACKED_TAGS) {
         const tagRe = new RegExp(`<(${tag})\\b([^>]*)>([\\s\\S]{0,120}?)<\\/\\1>`, "gi");
         for (const m of text.matchAll(tagRe)) {
-          if (inAny(m.index, navSpans) || inAny(m.index, svgSpans)) continue;
+          if (inAny(m.index, navSpans) || inAny(m.index, svgSpans) || inAny(m.index, linkSpans)) continue;
           const attrs = m[2];
           const classVal = (attrs.match(/(?:class|className)\s*=\s*["']([^"']*)["']/i) || [])[1] || "";
           const styleVal = (attrs.match(/style\s*=\s*["']([^"']*)["']/i) || [])[1] || "";
