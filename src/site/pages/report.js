@@ -65,7 +65,7 @@ export function renderReportPage() {
             </div>
             <div id="precheck-output" class="precheck-feedback" role="status" aria-live="polite"></div>
             <div id="intake-token-box" class="intake-token-box" hidden>
-              <p tabindex="-1"><strong>Checkout reference ready.</strong> Copy it and paste it into the repository field in Stripe.</p>
+              <p tabindex="-1"><strong>Checkout reference ready.</strong> In Stripe, paste this reference into the field labelled “Public GitHub repository URL (owner/repo)”. You do not need to make your code public.</p>
               <p class="hint">This reference expires 2 hours after it was prepared. If it expires before you pay, prepare checkout again to get a new one.</p>
               <p id="intake-expiry-note" class="hint" hidden></p>
               <label for="intake-token-value">Checkout reference</label>
