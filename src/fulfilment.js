@@ -248,6 +248,21 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
     };
   }
 
+  // Persist only the confirmation fields onto a freshly loaded order record.
+  // The runner can claim and complete the job while the confirmation send is
+  // in flight; saving the pre-send in-memory order would overwrite its
+  // status and completion fields with the stale snapshot.
+  async function persistConfirmationFields(order, fields) {
+    Object.assign(order, fields);
+    if (fields.confirmationEmailSent) delete order.confirmationEmailError;
+    const current = await store.getOrder(order.id).catch(() => null);
+    if (!current) return;
+    if (current.confirmationEmailSent && !fields.confirmationEmailSent) return;
+    Object.assign(current, fields);
+    if (fields.confirmationEmailSent) delete current.confirmationEmailError;
+    await store.saveOrder(current).catch(() => {});
+  }
+
   // Async orders sit queued for the delivery window before the report email
   // arrives, so the buyer gets this confirmation at checkout instead of
   // silence. Inline mode delivers synchronously in the webhook request, so
@@ -288,15 +303,14 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
         fetchImpl,
       });
     } catch (emailError) {
-      order.confirmationEmailError = emailError.message;
-      await store.saveOrder(order).catch(() => {});
+      await persistConfirmationFields(order, { confirmationEmailError: emailError.message });
       logger.error && logger.error("confirmation email failed", { orderId: order.id, error: emailError.message });
       return;
     }
-    order.confirmationEmailSent = true;
-    order.confirmationSentAt = now().toISOString();
-    delete order.confirmationEmailError;
-    await store.saveOrder(order).catch(() => {});
+    await persistConfirmationFields(order, {
+      confirmationEmailSent: true,
+      confirmationSentAt: now().toISOString(),
+    });
     logger.info && logger.info("confirmation_email_sent", { event: "confirmation_email_sent", orderId: order.id });
   }
 
