@@ -80,3 +80,37 @@ these, not against other AI output.
 - Rendered-layout checks (eyebrow tracking measured in px, stripes visible
   only after JS) need the browser; source inspection is an approximation.
   Impeccable `detect` covers part of this rendered space.
+
+## Positive quality: the second axis (2026-12-14)
+
+Founder feedback (see `docs/blandness-feedback-2026-12-14.jpg`): *"A website
+containing zero detectable anti-patterns isn't necessarily a good website.
+The absence of slop is a baseline, not a creative achievement."* The three
+iterations map as: generic AI output → expressive but sloppy → clean but
+bland. Target is the fourth quadrant: **distinctive & polished**.
+
+SlopCheck detectors answer "what is wrong?" They must never be optimised
+for exclusively: a page can reach zero findings by deleting everything
+characterful. Remediation therefore follows **replace, don't just delete**:
+when a treatment is removed, reconsider the surrounding composition and
+substitute a deliberate, business-specific treatment (e.g. the bakery's
+taped photograph — a personality carrier worth retaining in refined form —
+rather than a bare rectangle).
+
+Positive quality is scored separately, by independent reviewers against
+`docs/positive-references-2026-12-14.md`, on five dimensions (1–10 each):
+
+- **Character** — does it look/sound like this business, or any business?
+- **Craftsmanship** — typography, spacing, alignment and detail care.
+- **Visual interest** — photography/illustration/composition worth looking at.
+- **Brand authenticity** — real logo, real photos, real voice; nothing invented.
+- **Commercial appeal** — would the owner be proud to send customers here?
+
+Gate guidance (Axion pipeline): no dimension below 5, mean at least 6.5,
+else the critique verdict is FIX (blandness), regardless of detector score.
+Fixture `exceptions/bland-clean.html` documents the failure mode: zero
+findings, zero character. Detector-clean is necessary, never sufficient.
+
+Commercial SlopCheck reports should keep the axes separate: findings
+(defects/conventions with confidence) are not a design-quality score, and
+a clean scan must not be marketed as "well-designed".

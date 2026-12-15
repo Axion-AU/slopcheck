@@ -53,3 +53,13 @@ customer findings enter this same corpus as labelled cases with source
   and are labelled as such — never faked with a brittle regex.
 - Precision matters as much as recall: a detector that flags everything
   teaches authors to ignore it. Exceptions are first-class.
+
+## Blandness guard (2026-12-14)
+
+Remediation changes are reviewed on the positive axis too: removing a
+flagged treatment without a deliberate replacement is an incomplete fix.
+Record in the project notes what was removed, what replaced it, and why
+the replacement is business-specific. Corpus `bland-clean` fixture keeps
+the failure mode visible: detector-clean ≠ good. Reviewers score the
+five positive dimensions; a mean below the gate threshold is a FIX even
+with zero detector findings.
