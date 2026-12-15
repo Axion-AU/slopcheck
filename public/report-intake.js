@@ -23,6 +23,7 @@ const outputBox = document.getElementById('precheck-output');
 const prepareIntakeBtn = document.getElementById('prepare-intake-btn');
 const intakeTokenBox = document.getElementById('intake-token-box');
 const intakeTokenInput = document.getElementById('intake-token-value');
+const intakeExpiryNote = document.getElementById('intake-expiry-note');
 const copyIntakeTokenBtn = document.getElementById('copy-intake-token-btn');
 
 let lastSubmission = null;
@@ -60,6 +61,10 @@ function clearPreparedCheckout() {
   prepareIntakeBtn.hidden = true;
   intakeTokenBox.hidden = true;
   intakeTokenInput.value = '';
+  if (intakeExpiryNote) {
+    intakeExpiryNote.hidden = true;
+    intakeExpiryNote.textContent = '';
+  }
 }
 
 function renderError(title, message) {
@@ -212,6 +217,13 @@ if (prepareIntakeBtn) {
         throw new Error(body.error || 'Could not prepare checkout intake package.');
       }
       intakeTokenInput.value = body.checkoutToken;
+      if (intakeExpiryNote) {
+        const expiry = body.expiresAt ? new Date(body.expiresAt) : null;
+        intakeExpiryNote.textContent = expiry && !Number.isNaN(expiry.getTime())
+          ? `This reference expires at ${expiry.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`
+          : 'This reference expires 2 hours after it was prepared.';
+        intakeExpiryNote.hidden = false;
+      }
       intakeTokenBox.hidden = false;
       outputBox.replaceChildren();
       intakeTokenBox.querySelector('p').focus();
