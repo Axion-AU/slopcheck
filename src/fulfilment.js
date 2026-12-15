@@ -15,7 +15,7 @@ import { fetchRepository, extractTarGz, RepoError } from "./repo/tar.js";
 import { buildReport, serialiseAssessment } from "./report/report.js";
 import { renderReportPdf } from "./report/render.js";
 import { buildDownloadUrl, signDownload } from "./report/link.js";
-import { buildFailureEmail, buildReportEmail, formatMoney, sendEmail } from "./email/resend.js";
+import { buildConfirmationEmail, buildFailureEmail, buildReportEmail, formatMoney, sendEmail } from "./email/resend.js";
 import { enqueueJob, completeJob, failJobAttempt, getJob, getJobRevision, ownsJobLease, deliveryKey } from "./jobs/queue.js";
 
 export const LINK_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -246,6 +246,58 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
         pdfBytes: pdf.length,
       },
     };
+  }
+
+  // Async orders sit queued for the delivery window before the report email
+  // arrives, so the buyer gets this confirmation at checkout instead of
+  // silence. Inline mode delivers synchronously in the webhook request, so
+  // the report email itself is the confirmation there. Best effort only: a
+  // failed confirmation never blocks or refunds fulfilment, and the stored
+  // flag (plus a stable Resend idempotency key) prevents duplicates on
+  // Stripe webhook redelivery.
+  async function sendConfirmationEmail(order) {
+    if (order.confirmationEmailSent) return;
+    if (!order.email) {
+      logger.warn && logger.warn("confirmation email skipped: no buyer email", { orderId: order.id });
+      return;
+    }
+    const slugs = (order.repositories || [])
+      .map((url) => {
+        const parsed = parseRepo(url);
+        return parsed ? `${parsed.owner}/${parsed.repo}` : String(url);
+      })
+      .filter(Boolean);
+    const parsedRepo = parseRepo(order.repository);
+    const repository =
+      slugs.join(", ") ||
+      (order.intakeId ? "your uploaded archive" : parsedRepo ? `${parsedRepo.owner}/${parsedRepo.repo}` : "your repository");
+    const message = buildConfirmationEmail({
+      repository,
+      amount: order.amount,
+      currency: order.currency || "aud",
+      deliveryWindow: order.deliveryWindow || resolveDeliveryWindow(env).label,
+    });
+    try {
+      await sendEmail({
+        apiKey: env.RESEND_API_KEY,
+        idempotencyKey: `confirmation/${order.id}`,
+        to: order.email,
+        subject: message.subject,
+        text: message.text,
+        html: message.html,
+        fetchImpl,
+      });
+    } catch (emailError) {
+      order.confirmationEmailError = emailError.message;
+      await store.saveOrder(order).catch(() => {});
+      logger.error && logger.error("confirmation email failed", { orderId: order.id, error: emailError.message });
+      return;
+    }
+    order.confirmationEmailSent = true;
+    order.confirmationSentAt = now().toISOString();
+    delete order.confirmationEmailError;
+    await store.saveOrder(order).catch(() => {});
+    logger.info && logger.info("confirmation_email_sent", { event: "confirmation_email_sent", orderId: order.id });
   }
 
   async function finaliseAndEmail(order, repo, report) {
@@ -711,6 +763,7 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       }
       const job = await enqueueJob({ store, order, now });
       if (!job) return { ok: false, reason: "job_unavailable" };
+      await sendConfirmationEmail(order);
       logger.info && logger.info("order_queued", {
         event: "order_queued",
         orderId: order.id,

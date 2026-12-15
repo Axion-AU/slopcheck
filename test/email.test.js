@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { buildFailureEmail, buildReportEmail, formatMoney } from "../src/email/resend.js";
+import { buildConfirmationEmail, buildFailureEmail, buildReportEmail, formatMoney } from "../src/email/resend.js";
 
 test("formatMoney formats minor currency units cleanly without exposing raw cents", () => {
   assert.equal(formatMoney(3950, "aud"), "A$39.50");
@@ -46,6 +46,26 @@ test("buildReportEmail renders branded customer delivery email without internal 
   assert.match(msg.html, /Download Markdown backlog/);
   assert.match(msg.html, /Download structured JSON evidence/);
   assert.doesNotMatch(msg.text + msg.html, /cs_live_|cs_test_|T\d{2}:\d{2}:\d{2}/);
+});
+
+test("buildConfirmationEmail confirms the amount and delivery window without internal IDs or raw cents", () => {
+  const msg = buildConfirmationEmail({
+    repository: "example/messy-repo",
+    amount: 7900,
+    currency: "aud",
+    deliveryWindow: "30 to 90 minutes",
+  });
+
+  assert.equal(msg.subject, "We've received your SlopCheck order for example/messy-repo");
+  assert.match(msg.text, /A\$79\.00/);
+  assert.match(msg.text, /within 30 to 90 minutes/);
+  assert.match(msg.text, /refund your payment in full/);
+  assert.match(msg.html, /SLOPCHECK/);
+  assert.doesNotMatch(msg.text + msg.html + msg.subject, /cs_live_|cs_test_|\b7900\b|T\d{2}:\d{2}:\d{2}/);
+
+  const noAmount = buildConfirmationEmail({ repository: "your uploaded archive" });
+  assert.match(noAmount.text, /Stripe has sent your payment receipt separately\./);
+  assert.doesNotMatch(noAmount.text, /Payment of/);
 });
 
 test("buildFailureEmail formats paid amounts cleanly as A$39.50 and omits internal checkout session IDs", () => {

@@ -1,6 +1,7 @@
-/* Resend email delivery and the two customer messages the fulfilment path sends:
- *   1. Report delivery email (PDF + Markdown backlog attached + signed links)
- *   2. Assessment failure email (clear reason + Stripe refund status)
+/* Resend email delivery and the three customer messages the fulfilment path sends:
+ *   1. Order confirmation email (queued async orders: payment received, delivery window)
+ *   2. Report delivery email (PDF + Markdown backlog attached + signed links)
+ *   3. Assessment failure email (clear reason + Stripe refund status)
  *
  * Payment receipts and refund receipts are delegated to Stripe.
  * Copy rules, same as the site: no claim that the code is secure or safe, no
@@ -266,6 +267,43 @@ export function buildReportEmail(report, { link, backlogLink, evidenceLink, link
       )}" style="display:inline-block;margin-left:8px;border:1px solid #cbd5e1;color:#0b1015;text-decoration:none;padding:10px 16px;border-radius:6px;font:600 14px -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">Download Markdown backlog</a></p>
       <p style="margin:0 0 14px;font:12px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#6b7785">Links expire on ${escapeHtml(linkExpiresOn)}. The email attachments do not.</p>`,
       paragraph("No source code is kept after the report is built. Reply directly to this email with any questions."),
+    ].join("")
+  );
+
+  return { subject, text, html };
+}
+
+/** Sent when a paid async order is queued: confirms receipt, amount and delivery window. */
+export function buildConfirmationEmail({ repository, amount = null, currency = "aud", deliveryWindow = null }) {
+  const subject = `We've received your SlopCheck order for ${repository}`;
+  const formattedAmount = formatMoney(amount, currency);
+  const paymentLine = formattedAmount
+    ? `Payment of ${formattedAmount} received. Stripe has sent your payment receipt separately.`
+    : `Stripe has sent your payment receipt separately.`;
+  const deliveryLine = deliveryWindow
+    ? `Your assessment is queued. Your PDF report and Markdown backlog will be emailed to this address within ${deliveryWindow}.`
+    : `Your assessment is queued. Your PDF report and Markdown backlog will be emailed to this address.`;
+
+  const text = [
+    `We've received your SlopCheck order for ${repository}.`,
+    ``,
+    paymentLine,
+    ``,
+    deliveryLine,
+    ``,
+    `If the assessment cannot be completed, we will email you an explanation and refund your payment in full.`,
+    ``,
+    `Questions? Reply directly to this email.`,
+  ].join("\n");
+
+  const html = htmlShell(
+    `We've received your order for ${repository}`,
+    [
+      paragraph(paymentLine),
+      paragraph(deliveryLine),
+      paragraph(
+        "If the assessment cannot be completed, we will email you an explanation and refund your payment in full. Reply directly to this email with any questions."
+      ),
     ].join("")
   );
 

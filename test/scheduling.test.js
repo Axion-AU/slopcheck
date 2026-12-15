@@ -100,7 +100,7 @@ test("scheduled delivery persists across duplicate webhooks, releases worker imm
   const evPayload = JSON.stringify(checkoutEvent());
   const sig = await stripeHeader(evPayload, env.STRIPE_WEBHOOK_SECRET, ts);
 
-  // 1. Payment confirmed -> 0 SlopCheck emails (Stripe sends receipt) & persisted scheduledDeliveryAt in [30m, 90m]
+  // 1. Payment confirmed -> 1 confirmation email (no report yet) & persisted scheduledDeliveryAt in [30m, 90m]
   const wh1 = await app(webhookRequest(evPayload, sig), env);
   assert.equal(wh1.status, 200);
   const order1 = JSON.parse(await (await bucket.get("orders/cs_test_1.json")).text());
@@ -108,12 +108,12 @@ test("scheduled delivery persists across duplicate webhooks, releases worker imm
   assert.ok(order1.scheduledDeliveryAt);
   const schedMs = Date.parse(order1.scheduledDeliveryAt);
   assert.ok(schedMs >= now.getTime() + 30 * 60_000 && schedMs <= now.getTime() + 90 * 60_000);
-  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails").length, 0);
+  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails").length, 1);
 
-  // 2. Duplicate Stripe webhook -> identical scheduledDeliveryAt, still 0 emails
+  // 2. Duplicate Stripe webhook -> identical scheduledDeliveryAt, still 1 confirmation email
   const wh2 = await app(webhookRequest(evPayload, sig), env);
   assert.equal((await wh2.json()).duplicate, true);
-  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails").length, 0);
+  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails").length, 1);
 
   // 3. Runner executes assessment immediately -> stores validated PDF/MD/JSON & releases worker job
   const authHeaders = {
@@ -160,14 +160,14 @@ test("scheduled delivery persists across duplicate webhooks, releases worker imm
   const readyOrder = JSON.parse(await (await bucket.get("orders/cs_test_1.json")).text());
   assert.equal(readyOrder.status, "ready_for_delivery");
   assert.equal(readyOrder.scheduledDeliveryAt, order1.scheduledDeliveryAt, "scheduledDeliveryAt must never mutate");
-  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails").length, 0);
+  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails").length, 1);
 
   // 4. Cron trigger BEFORE scheduledDeliveryAt does NOT deliver
   now = new Date(schedMs - 60_000);
   const earlyTick = await cron({}, env);
   assert.equal(earlyTick.dispatched, 0);
   assert.equal(earlyTick.skipped, 1);
-  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails").length, 0);
+  assert.equal(calls.filter((c) => c.url === "https://api.resend.com/emails").length, 1);
 
   // 5. Cron trigger AT/AFTER scheduledDeliveryAt delivers PDF+MD email once (no ops copy) & removes pending schedule item
   now = new Date(schedMs + 1_000);
@@ -177,7 +177,8 @@ test("scheduled delivery persists across duplicate webhooks, releases worker imm
   const deliveredOrder = JSON.parse(await (await bucket.get("orders/cs_test_1.json")).text());
   assert.equal(deliveredOrder.status, "delivered");
   const allEmails = calls.filter((c) => c.url === "https://api.resend.com/emails");
-  assert.equal(allEmails.length, 1, "normal customer journey sends exactly 1 SlopCheck delivery email total");
+  assert.equal(allEmails.length, 2, "normal customer journey sends exactly 1 confirmation + 1 delivery email total");
+  assert.equal(allEmails.filter((c) => /We've received your SlopCheck order/.test(c.json.subject)).length, 1);
   const buyerDelivery = allEmails.filter((c) => /Your SlopCheck assessment/.test(c.json.subject));
   assert.equal(buyerDelivery.length, 1);
   assert.equal(buyerDelivery[0].json.attachments.length, 2);
@@ -365,8 +366,10 @@ test("verified Bluesky share queues the pinned A$15.80 report and public cron de
   assert.equal((await cron({ scheduledTime: Date.UTC(2026, 11, 5, 12, 7) }, publicEnv)).dispatched, 1);
   assert.equal((await cron({}, publicEnv)).dispatched, 0);
   const emails = calls.filter((call) => call.url === "https://api.resend.com/emails");
-  assert.equal(emails.length, 1);
-  const signedLink = emails[0].json.text.match(/https:\/\/hooks\.slopcheck\.test\/report\/[^\s]+/)[0];
+  assert.equal(emails.length, 2, "one confirmation at checkout plus one delivered report");
+  assert.equal(emails.filter((c) => /We've received your SlopCheck order/.test(c.json.subject)).length, 1);
+  const reportEmail = emails.find((c) => /Your SlopCheck (?:assessment|report) for/.test(c.json.subject));
+  const signedLink = reportEmail.json.text.match(/https:\/\/hooks\.slopcheck\.test\/report\/[^\s]+/)[0];
   assert.equal((await app(new Request(signedLink), hookEnv)).status, 200);
   assert.equal((await app(new Request(signedLink.replace(hooksOrigin, origin)), publicEnv)).status, 403);
   const stats = await app(new Request(`${origin}/api/assessment-activity`), publicEnv);
