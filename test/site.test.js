@@ -110,6 +110,17 @@ test("report purchase section is customer-facing and links to valid terms anchor
   assert.ok(termsHtml.includes('id="refunds"'), "/terms/ has #refunds anchor");
 });
 
+test("report page discloses the 2-hour checkout reference expiry", async () => {
+  const [reportHtml, intakeJs] = await Promise.all([
+    readFile("public/report/index.html", "utf8"),
+    readFile("public/report-intake.js", "utf8"),
+  ]);
+  assert.ok(reportHtml.includes("This reference expires 2 hours after it was prepared."), "/report/ states the 2-hour reference expiry");
+  assert.ok(reportHtml.includes('id="intake-expiry-note"'), "/report/ has the dynamic expiry note element");
+  assert.ok(intakeJs.includes("intake-expiry-note"), "report-intake.js fills the expiry note");
+  assert.ok(intakeJs.includes("body.expiresAt"), "report-intake.js uses the intake expiresAt value");
+});
+
 test("all 9 built site HTML pages pass SlopCheck copywriting audit with zero findings", async () => {
   const allHtmlPaths = [
     ...BUILT_HTML_FILES,
