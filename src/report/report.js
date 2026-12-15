@@ -368,7 +368,7 @@ export function buildReport({
     ? null
     : analysis && analysis.grade
       ? analysis.grade
-      : gradeFor(rawScore);
+      : gradeFor(rawScore, findings);
 
   const grade = baseGrade
     ? {

@@ -85,6 +85,9 @@ Measured against `Axion-AU/slopcheck` (67 files, `478,651` bytes, pinned commit 
 
 ```bash
 # 1. Read-only readiness for the live Stripe webhook and fulfilment Worker
+# NOTE: /health returns HTTP 200 with ok:false when report storage is not durable
+# (intake/webhook then fail closed with 503). curl -f alone passes — always read
+# the body's ok field (and role: public vs hooks) before judging readiness.
 curl -fsS https://slopcheck-hooks.finneh.workers.dev/health
 # Public site only (do not use its Stripe flags to judge paid fulfilment)
 curl -fsS https://slopcheck.axionventures.com.au/health
