@@ -11,6 +11,7 @@ import {
 } from './assessment-engine.js';
 import { ScanError, getRepoMeta, getRepoRevision, getTree, sampleFiles } from './github.js';
 import { updateScoreSharing } from './score-sharing.js';
+import { updateResultAssessmentLinks } from './result-assessment-route.js';
 import { mountSponsorSlot } from './ads.js';
 import {
   el,
@@ -82,6 +83,8 @@ const printBtn = document.getElementById('print-btn');
 const reportFeedbackBtn = document.getElementById('report-feedback-btn');
 const copyStatus = document.getElementById('copy-status');
 const copyRepoUrlBtn = document.getElementById('copy-repo-url-btn');
+const resultStripeLink = document.getElementById('result-stripe-link');
+const resultSourceIntakeLink = document.getElementById('result-source-intake-link');
 const copyPatchBtn = document.getElementById('copy-patch-btn');
 const downloadPatchBtn = document.getElementById('download-patch-btn');
 
@@ -346,6 +349,7 @@ function showRenderedOutcome(resultBundle, parsed, meta) {
     onOpenFeedback: (item) => openFeedbackPanel(item),
   });
   lastRenderState = rendered;
+  updateResultAssessmentLinks(resultStripeLink, resultSourceIntakeLink, rendered.privateSource ? 'zip' : 'github');
 
   for (const btn of filterBtns) {
     btn.classList.toggle('active', btn.dataset.areaFilter === 'all');
@@ -410,6 +414,7 @@ function showUrlSurfaceOutcome(urlResult) {
   });
   rendered.portableContract = buildPortableContract({ urlResult });
   lastRenderState = rendered;
+  updateResultAssessmentLinks(resultStripeLink, resultSourceIntakeLink, 'url');
 
   if (share) share.hidden = false;
   if (sharePublicRow) sharePublicRow.hidden = true;
