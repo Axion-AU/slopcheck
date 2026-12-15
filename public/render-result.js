@@ -352,7 +352,7 @@ function renderInventoryDetails(wrap, body, coverage) {
   body.replaceChildren();
 
   const summary = el('p', null,
-    `Discovered ${inv.totalDiscovered} paths (${inv.eligibleFiles} eligible source/config files, ${inv.inspectedFiles} inspected in browser).`
+    `Discovered ${inv.totalDiscovered} paths (${inv.eligibleFiles} eligible files, ${inv.inspectedFiles} inspected in browser).`
   );
   body.append(summary);
 
@@ -363,6 +363,7 @@ function renderInventoryDetails(wrap, body, coverage) {
     ['OS / git metadata', ex.osOrGitMetadata || 0],
     ['Files above browser size limit', ex.oversizedFiles || 0],
     ['Empty files', ex.emptyFiles || 0],
+    ['File type not read by the GitHub scanner', ex.unsupportedFormat || 0],
     ['Failed reads', ex.failedReads || 0],
     ['Skipped by browser file/byte budget', ex.budgetLimit || 0],
   ].filter(([, count]) => count > 0);
@@ -463,7 +464,7 @@ export function renderResultView(dom, { resultBundle, parsed, meta, onOpenFeedba
     const eligibleNote = inv ? ` (${inv.eligibleFiles} eligible)` : '';
     const failedCount = inv?.excludedByReason?.failedReads || 0;
     const failedNote = failedCount > 0 ? ` · ${failedCount} failed read(s)` : '';
-    const truncNote = coverage.truncated ? ` · ${Math.max(0, (inv?.eligibleFiles ?? coverage.totalFiles) - coverage.sampledFiles)} eligible unread in browser cap` : '';
+    const truncNote = coverage.truncated ? ` · ${Math.max(0, (inv?.eligibleFiles ?? coverage.totalFiles) - coverage.sampledFiles)} eligible files unread` : '';
     const appType = String(report.classification?.applicationType || 'software').replace(/-/g, ' ');
     dom.coverage.textContent = `Inspected ${coverage.sampledFiles} of ${coverage.totalFiles} paths${eligibleNote} (${kb} KB)${truncNote}${failedNote}. Type: ${appType}.`;
   }
