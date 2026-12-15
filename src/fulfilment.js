@@ -255,12 +255,20 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
   async function persistConfirmationFields(order, fields) {
     Object.assign(order, fields);
     if (fields.confirmationEmailSent) delete order.confirmationEmailError;
-    const current = await store.getOrder(order.id).catch(() => null);
+    let current;
+    try {
+      current = await store.getOrder(order.id);
+    } catch (lookupError) {
+      logger.error && logger.error("confirmation persist lookup failed", { orderId: order.id, error: lookupError.message });
+      return;
+    }
     if (!current) return;
     if (current.confirmationEmailSent && !fields.confirmationEmailSent) return;
     Object.assign(current, fields);
     if (fields.confirmationEmailSent) delete current.confirmationEmailError;
-    await store.saveOrder(current).catch(() => {});
+    await store.saveOrder(current).catch((saveError) => {
+      logger.error && logger.error("confirmation persist failed", { orderId: order.id, error: saveError.message });
+    });
   }
 
   // Async orders sit queued for the delivery window before the report email
