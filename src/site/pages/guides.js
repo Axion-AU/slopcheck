@@ -7,11 +7,15 @@ export const assessmentGuides = [
     description: "Export a Lovable project to GitHub or a ZIP, then inspect the source and verify the running app before launch.",
     answer: "Lovable projects can sync to GitHub. Review the connected repository or a downloaded codebase to identify source-level issues, then test the deployed app’s real user flows separately. SlopCheck can assess a public GitHub repository or a local ZIP in your browser.",
     checks: [
-      ["Connect GitHub or download the code", "In Lovable, open More → Developer → Git → GitHub and connect the project to a repository, or use Download codebase in the Git settings. Connecting GitHub creates a new private repository by default and syncs changes between Lovable and the active branch. Check that the displayed sync status matches before assessing the code."],
-      ["Choose the source that matches your privacy needs", "For a public repository, enter its GitHub URL in SlopCheck. For private code, download the codebase and select its ZIP in the local scanner. The browser ZIP assessment keeps the source on your device. SlopCheck Free assesses one repository at a time, including a monorepo as one repository."],
+      ["Get a copy of your code", "In Lovable, use More → Developer → Git → GitHub to sync the project. Git sync is available on all Lovable plans and creates a private repository by default. Check that the branch and latest changes match what you want to assess. Lovable also offers a direct codebase download on paid plans."],
+      ["Keep private code private", "Open the synced repository in GitHub, select the branch you want to check, then choose Code → Download ZIP. Open that ZIP in SlopCheck’s local scanner. You do not need to make the repository public or pay Lovable for a direct download. If the repository is already public, you can use its URL instead. The free scanner assesses one repository at a time."],
       ["Review the evidence and test the live app", "Read the files linked to each finding and check whether the pattern affects your application. Then test authentication, permissions, data changes, payments and recovery in a safe staging environment. A source scan cannot confirm what the running application does."],
     ],
     evidence: "SlopCheck assesses source structure across engineering quality, interface design, copywriting and product simplicity. The free scan covers up to 250 prioritised GitHub files or 500 local ZIP files. It does not run the application, test authentication or authorization, or provide a security audit.",
+    sources: [
+      { href: "https://docs.lovable.dev/tips-tricks/external-deployment-hosting#get-your-source-code", title: "Lovable’s source export options" },
+      { href: "https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives", title: "GitHub’s source ZIP instructions" },
+    ],
     next: { href: "/guides/production-readiness/", title: "Check production readiness before launch" },
   },
   {
@@ -72,6 +76,7 @@ export function renderAssessmentGuide(guide) {
         <a href="/sample-report/">Inspect the sample output</a>
       </nav>
     </section>
+    ${guide.sources?.length ? `<section><h2>Source instructions</h2><ul>${guide.sources.map(({ href, title }) => `<li><a href="${esc(href)}">${esc(title)}</a></li>`).join("")}</ul></section>` : ""}
     <p><a href="${esc(guide.next.href)}">${esc(guide.next.title)}</a></p>
     </article>`,
   });
