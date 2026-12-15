@@ -96,7 +96,9 @@
             </div>
             <div id="precheck-output" class="precheck-feedback" role="status" aria-live="polite"></div>
             <div id="intake-token-box" class="intake-token-box" hidden>
-              <p tabindex="-1"><strong>Checkout reference ready.</strong> Copy it and paste it into the repository field in Stripe.</p>
+              <p tabindex="-1"><strong>Checkout reference ready.</strong> In Stripe, paste this reference into the field labelled “Public GitHub repository URL (owner/repo)”. You do not need to make your code public.</p>
+              <p class="hint">This reference expires 2 hours after it was prepared. If it expires before you pay, prepare checkout again to get a new one.</p>
+              <p id="intake-expiry-note" class="hint" hidden></p>
               <label for="intake-token-value">Checkout reference</label>
               <div class="share-row">
                 <input id="intake-token-value" type="text" readonly>
@@ -119,7 +121,7 @@
               <li>PDF report and prioritised Markdown backlog</li>
               <li>JSON evidence for follow-up</li>
             </ul>
-            <p class="purchase-delivery">Your report will typically arrive by email within 30–90 minutes.</p>
+            <p class="purchase-delivery">Your report will typically arrive by email within 30 to 90 minutes.</p>
             <div class="purchase-actions">
               <a id="precheck-checkout-link" class="btn" href="https://buy.stripe.com/7sYcN54Oo1QG0dm9Rxasg01" data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"purchase-page"}' data-checkout-rail="stripe" data-funnel-price>Continue to Stripe</a>
               <p class="purchase-secondary"><a href="/#invoice" data-funnel="lead_form_viewed">Request an invoice</a></p>
@@ -159,6 +161,7 @@
         <ul>
           <li><a href="/">Free browser scanner</a></li>
           <li><a href="/report/">Paid assessment (A$79)</a></li>
+          <li><a href="/#invoice" data-funnel="lead_form_viewed" data-funnel-props='{&quot;rail&quot;:&quot;invoice&quot;}'>Request an invoice</a></li>
           <li><a href="/sample-report/">Sample report</a></li>
           <li><a href="/ci/">GitHub Action</a></li>
         </ul>

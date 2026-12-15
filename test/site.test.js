@@ -88,7 +88,7 @@ test("report purchase section is customer-facing and links to valid terms anchor
     "A$79",
     "One-time payment",
     "PDF report and prioritised Markdown backlog",
-    "Your report will typically arrive by email within 30–90 minutes.",
+    "Your report will typically arrive by email within 30 to 90 minutes.",
     "Request an invoice",
     'href="/terms/"',
     'href="/terms/#privacy"',
