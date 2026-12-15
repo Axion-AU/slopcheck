@@ -90,7 +90,7 @@ export function renderReportPage() {
               <li>PDF report and prioritised Markdown backlog</li>
               <li>JSON evidence for follow-up</li>
             </ul>
-            <p class="purchase-delivery">Your report will typically arrive by email within 30–90 minutes.</p>
+            <p class="purchase-delivery">Your report will typically arrive by email within 30 to 90 minutes.</p>
             <div class="purchase-actions">
               ${checkout}
               <p class="purchase-secondary">${invoiceLink}</p>

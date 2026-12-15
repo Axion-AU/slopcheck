@@ -363,7 +363,7 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
           <li>Single repository (up to 1,500 files) or connected multi-repo system (up to 10 repos / 2,500 files)</li>
           <li>Full-tree security, vulnerability, architecture, UI, and copywriting analysis</li>
           <li>Consolidated PDF report, prioritised remediation backlog, and structured JSON evidence</li>
-          <li>Delivered by email within 30–90 minutes, with private source deleted after analysis</li>
+          <li>Delivered by email within 30 to 90 minutes, with private source deleted after analysis</li>
         </ul>
         <div class="offer-actions">
           <a class="btn" href="${STRIPE_URL}" ${upgradeFunnel('intent-page')}>Get my assessment</a>
