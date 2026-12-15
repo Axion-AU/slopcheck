@@ -179,6 +179,28 @@ test("an empty tree produces an honest report instead of throwing", () => {
   assert.match(report.summary.headline, /floor of what these checks can say/i);
 });
 
+test("report fallback grade floors tone at medium on a high-severity finding", () => {
+  const paths = ["package.json", "package-lock.json", "src/config.js", "test/a.test.js"];
+  const files = {
+    "package.json": JSON.stringify({ name: "x", scripts: { test: "node --test" } }),
+    "package-lock.json": "{}",
+    "src/config.js": 'const apiKey = "sk-live-abcdefghijklmnopqrstuvwx";\n',
+    "test/a.test.js": 'import test from "node:test";\n',
+  };
+  const analysis = analyse({ paths, files });
+  assert.equal(analysis.grade.tone, "medium");
+  // Fallback path: no analysis.grade and a low score must not lose the floor.
+  const report = buildReport({
+    repo: { owner: "example", repo: "secret-repo" },
+    analysis: { ...analysis, grade: undefined, score: 5 },
+    tree: { paths, files, truncated: false, bytesRead: 0 },
+    orderId: "cs_floor",
+    generatedAt: FIXED_NOW,
+  });
+  assert.ok(report.findings.some((f) => f.severity === "high"));
+  assert.equal(report.grade.tone, "medium");
+});
+
 test("a manifest with no lockfile reports unknown versions rather than inventing them", () => {
   const inventory = buildInventory({
     paths: ["package.json"],
