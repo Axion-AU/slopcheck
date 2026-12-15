@@ -1057,22 +1057,30 @@ export function createScheduledHandler({ fetchImpl = fetch, now = () => new Date
   return async function scheduled(_controller, env = {}) {
     const store = createOrderStore(env);
     const fulfilment = createFulfilment({ env, fetchImpl, now, logger, store });
+    let reconciliation = null;
     if (_controller?.cron === "*/5 * * * *" && !env.ASSETS && env.CHECKOUT_LIVEMODE === "true") {
-      const result = await reconcilePaidSessions({
-        env,
-        store,
-        fetchImpl,
-        now,
-        processSession: (session) => fulfilment.processCheckoutSession(session),
-      });
-      if (!result.ok) logger.warn("Stripe reconciliation incomplete", result.reason, result.httpStatus ?? null);
-      return result;
+      try {
+        reconciliation = await reconcilePaidSessions({
+          env,
+          store,
+          fetchImpl,
+          now,
+          processSession: (session) => fulfilment.processCheckoutSession(session),
+        });
+        if (!reconciliation.ok) logger.warn("Stripe reconciliation incomplete", reconciliation.reason, reconciliation.httpStatus ?? null);
+      } catch (error) {
+        logger.warn("Stripe reconciliation failed", error?.message ?? null);
+        reconciliation = { ok: false, reason: "reconciliation_failed" };
+      }
+      // Fall through: the hooks Worker owns the order lifecycle (webhook intake
+      // and runner completion), so it must also dispatch due deliveries rather
+      // than depending solely on the public Worker's separate cron.
     }
     const deliveries = await fulfilment.dispatchDueDeliveries();
     if (env.ASSETS && store.durableReports && new Date(_controller?.scheduledTime ?? now()).getUTCMinutes() === 7) {
       await refreshAssessmentActivity(store);
     }
-    return deliveries;
+    return reconciliation ? { ...deliveries, reconciliation } : deliveries;
   };
 }
 

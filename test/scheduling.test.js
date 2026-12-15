@@ -372,3 +372,52 @@ test("verified Bluesky share queues the pinned A$15.80 report and public cron de
   const stats = await app(new Request(`${origin}/api/assessment-activity`), publicEnv);
   assert.deepEqual(await stats.json(), { reportsGenerated: 1 });
 });
+
+test("hooks cron reconciles and still dispatches due deliveries without the public cron", async () => {
+  const now = new Date("2026-12-05T12:00:00.000Z");
+  const { fetch: fetchImpl, calls } = makeFetch();
+  // Hooks role: live mode, no ASSETS binding, no Stripe API key (reconciliation
+  // short-circuits), so any dispatch here comes from the fall-through alone.
+  const env = makeSchedulingEnv({ CHECKOUT_LIVEMODE: "true", STRIPE_SECRET_KEY: undefined });
+  const bucket = env.REPORT_BUCKET;
+  const store = createOrderStore({ REPORT_BUCKET: bucket });
+  const orderId = "cs_live_hooks1";
+  await store.saveOrder({
+    id: orderId,
+    email: "buyer@example.com",
+    status: "ready_for_delivery",
+    repository: "example/hooks-repo",
+    amount: 7900,
+    currency: "aud",
+    createdAt: now.toISOString(),
+    updatedAt: now.toISOString(),
+  });
+  await store.putReport(orderId, new TextEncoder().encode("%PDF-1.4 fixture"));
+  await store.putStoredJson(`scheduled-deliveries/${orderId}.json`, {
+    orderId,
+    repository: "example/hooks-repo",
+    email: "buyer@example.com",
+    scheduledDeliveryAt: new Date(now.getTime() - 60_000).toISOString(),
+    status: "pending",
+    leaseExpiresAt: null,
+    attempts: 0,
+    subject: "Your SlopCheck assessment",
+    text: "report",
+    html: "<p>report</p>",
+    pdfFilename: "slopcheck-example-hooks-repo.pdf",
+    backlogFilename: null,
+    opsSummary: { findings: 1, tickets: 1 },
+    createdAt: now.toISOString(),
+  });
+
+  const cron = createScheduledHandler({ fetchImpl, now: () => now, logger: { info() {}, warn() {}, error() {} } });
+  const result = await cron({ cron: "*/5 * * * *", scheduledTime: now.getTime() }, env);
+  assert.equal(result.reconciliation?.ok, false, "reconciliation branch ran (missing Stripe key)");
+  assert.equal(result.dispatched, 1);
+  assert.equal(await bucket.get(`scheduled-deliveries/${orderId}.json`), null);
+  const delivered = await store.getOrder(orderId);
+  assert.equal(delivered.status, "delivered");
+  const emails = calls.filter((c) => c.url === "https://api.resend.com/emails");
+  assert.equal(emails.length, 1);
+  assert.deepEqual(emails[0].json.to, ["buyer@example.com"]);
+});
