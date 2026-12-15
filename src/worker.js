@@ -425,7 +425,10 @@ async function handleInternalJobs(request, path, { env, store, fulfilment, now }
 function handleHealth(env, store) {
   const deliveryWindow = resolveDeliveryWindow(env);
   return json({
-    ok: true,
+    // Truthful health: without a durable report backend intake and webhook
+    // handling fail closed (503), so ok must not report healthy.
+    ok: !!store.durableReports,
+    role: env.ASSETS ? "public" : "hooks",
     analysisMode: env.ANALYSIS_MODE === "async" ? "async" : "inline",
     deliveryWindow: { minMs: deliveryWindow.minMs, maxMs: deliveryWindow.maxMs, label: deliveryWindow.label },
     configured: {
@@ -441,6 +444,7 @@ function handleHealth(env, store) {
       runnerAuthToken: !!env.RUNNER_AUTH_TOKEN,
     },
     storeDurable: store.durable,
+    durableReports: !!store.durableReports,
   });
 }
 

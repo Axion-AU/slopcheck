@@ -234,7 +234,31 @@ test("health reports which bindings exist, without leaking values", async () => 
   const body = await response.json();
   assert.equal(body.configured.stripeWebhookSecret, true);
   assert.equal(body.configured.resendApiKey, true);
+  assert.equal(body.ok, true);
+  assert.equal(body.durableReports, true);
+  assert.equal(body.role, "hooks");
   assert.equal(JSON.stringify(body).includes("whsec_test_secret"), false);
+});
+
+test("health is not ok when report storage is not durable", async () => {
+  const env = makeEnv({ REPORT_BUCKET: undefined, ORDERS: undefined });
+  const { fetch: fetchImpl } = makeFetch();
+  const response = await app(fetchImpl)(new Request("https://slopcheck.test/health"), env);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.ok, false);
+  assert.equal(body.durableReports, false);
+  assert.equal(body.storeDurable, false);
+  assert.equal(body.role, "hooks");
+});
+
+test("health identifies the public worker by its ASSETS binding", async () => {
+  const env = makeEnv({ ASSETS: { fetch: async () => new Response("static") } });
+  const { fetch: fetchImpl } = makeFetch();
+  const response = await app(fetchImpl)(new Request("https://slopcheck.test/health"), env);
+  const body = await response.json();
+  assert.equal(body.role, "public");
+  assert.equal(body.ok, true);
 });
 
 test("unknown routes fall through to static assets when bound", async () => {
