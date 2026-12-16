@@ -97,6 +97,8 @@
             <div id="precheck-output" class="precheck-feedback" role="status" aria-live="polite"></div>
             <div id="intake-token-box" class="intake-token-box" hidden>
               <p tabindex="-1"><strong>Checkout reference ready.</strong> Copy it and paste it into the repository field in Stripe.</p>
+              <p class="hint">This reference expires 2 hours after it was prepared. If it expires before you pay, prepare checkout again to get a new one.</p>
+              <p id="intake-expiry-note" class="hint" hidden></p>
               <label for="intake-token-value">Checkout reference</label>
               <div class="share-row">
                 <input id="intake-token-value" type="text" readonly>
@@ -159,6 +161,7 @@
         <ul>
           <li><a href="/">Free browser scanner</a></li>
           <li><a href="/report/">Paid assessment (A$79)</a></li>
+          <li><a href="/#invoice" data-funnel="lead_form_viewed" data-funnel-props='{&quot;rail&quot;:&quot;invoice&quot;}'>Request an invoice</a></li>
           <li><a href="/sample-report/">Sample report</a></li>
           <li><a href="/ci/">GitHub Action</a></li>
         </ul>
