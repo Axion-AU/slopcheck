@@ -471,6 +471,17 @@ h1 {
   background: var(--accent-soft);
 }
 
+.featured-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.85rem;
+  padding-block: 0.75rem 1.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.featured-on .jump-pills { margin: 0; }
+
 /* Sections */
 .block { padding: 3.1rem 0; border-top: 1px solid var(--rule); }
 .block h2 { font-size: clamp(1.45rem, 2.8vw, 1.9rem); margin: 0 0 0.7rem; }
