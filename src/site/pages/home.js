@@ -299,6 +299,14 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
     </div>
   </section>
 
+  <aside class="featured-on wrap" aria-labelledby="featured-on-label">
+    <strong id="featured-on-label">Featured on</strong>
+    <div class="jump-pills">
+      <a href="https://github.com/marketplace/actions/slopcheck-action">GitHub Marketplace</a>
+      <a href="https://techtools.cz/tools/launchpad/?tool=21047">TechTools</a>
+    </div>
+  </aside>
+
   <section class="block wrap">
     <div class="split-band">
       <div>
