@@ -92,7 +92,7 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
     <details id="zip-export-guide" class="export-guide" hidden>
       <summary>How to export a ZIP from Lovable, Bolt, Replit, or a local folder</summary>
       <ul>
-        <li><strong>Lovable:</strong> Open your project menu or GitHub sync, export or download the project code as a ZIP file.</li>
+        <li><strong>Lovable:</strong> On any Lovable plan, sync to a private GitHub repository, then download its ZIP from GitHub. Lovable also offers direct ZIP download on paid plans. <a href="/guides/lovable-code-assessment/">See the steps for both options</a>.</li>
         <li><strong>Bolt.new:</strong> Click the Download or Export project button in the workspace header to save a <code>.zip</code> archive.</li>
         <li><strong>Replit:</strong> Open the three-dot menu in the Files sidebar and select Download as zip.</li>
         <li><strong>Cursor or local folder:</strong> Right-click your project folder and choose Compress to ZIP. Dependency and build folders are skipped automatically in your browser.</li>
