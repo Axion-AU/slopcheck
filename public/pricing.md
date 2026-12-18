@@ -1,4 +1,4 @@
-# Pricing - SlopCheck
+# Pricing: SlopCheck
 
 Last updated: 2026-12-06
 Currency: Australian Dollars (AUD)
@@ -23,7 +23,7 @@ Maintained by: Axion Ventures (ABN 31 279 957 127), Melbourne, Australia
 - **What is included:**
   - Cross-repository system analysis (dependency drift, extension/host contract mismatches, API route/method mismatches, shared model drift, auth/CORS inconsistencies, and uneven CI test gates).
   - Full-tree security, vulnerability, architecture, UI, and copywriting checks (see `/methodology/` for the complete scanner list).
-  - Delivered by email within 30–90 minutes with three deliverables (and 7-day signed download links):
+  - Delivered by email within 30 to 90 minutes with three deliverables (and 7-day signed download links):
     1. Consolidated plain-English PDF report with executive verdict, subsystem diagrams, and technical evidence.
     2. Prioritised Markdown remediation backlog (`SLOP-01`, `SLOP-02`, ...) with `Blocked by` dependencies, exact repo:file:line links, verification steps, and coding-agent prompts.
     3. Structured JSON evidence bundle.

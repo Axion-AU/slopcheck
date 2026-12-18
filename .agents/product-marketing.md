@@ -31,3 +31,7 @@ Publish claims grounded in inspectable code or observed evidence. Describe analy
 ## Measurement
 
 Measure acquisition, assessment completion, scorecard sharing, referred visits, payment and delivery through the existing analytics and order records. Preserve opt-out and exclude source, repository and buyer identifiers. Treat internal assessments as product activity. Use live Stripe state to measure real revenue and keep test activity separate. No commercial baseline has been independently verified for this branch.
+
+## Writing rules
+
+**Dash punctuation (standing rule, 2026-12-15):** Dash punctuation is prohibited in all Axion authored content, at the same severity as decorative eyebrows. Never use an em dash, en dash, spaced hyphen, double hyphen or visually equivalent character as punctuation, and never substitute one dash form for another to circumvent this rule. Rewrite naturally with full stops, commas, colons or sentence restructuring. Any violation is an automatic QA failure and critical release blocker regardless of overall quality score. Existing content is subject to proactive remediation. Permitted: legitimate compound word hyphenation, mathematical notation, technical syntax and verbatim source quotations. Run the deterministic dash punctuation gate on authored text before QA sign off.

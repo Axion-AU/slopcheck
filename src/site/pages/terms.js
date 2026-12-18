@@ -82,7 +82,7 @@ export function renderThanksPage() {
     <h1>Your order is confirmed</h1>
     <p class="lede">Thank you for ordering a SlopCheck assessment.</p>
     <p>
-      Your assessment is now underway. You will receive your PDF report, prioritised remediation backlog, and download links by email within 30–90 minutes.
+      Your assessment is now underway. You will receive your PDF report, prioritised remediation backlog, and download links by email within 30 to 90 minutes.
     </p>
     <p>
       If we are unable to access or assess your submission, we will email you an explanation and automatically issue a full refund.
@@ -99,7 +99,7 @@ export function renderThanksPage() {
   return renderPage({
     title: "Your order is confirmed | SlopCheck",
     description:
-      "Your SlopCheck order is confirmed. Your PDF report and prioritised remediation backlog will arrive by email within 30–90 minutes.",
+      "Your SlopCheck order is confirmed. Your PDF report and prioritised remediation backlog will arrive by email within 30 to 90 minutes.",
     canonicalPath: null,
     activeNav: "/report/",
     robots: "noindex,follow",
