@@ -193,6 +193,37 @@ export function createOrderStore(env = {}) {
       }
     },
 
+    /**
+     * Apply a field-level change with an optimistic concurrency check where the
+     * backend supports it (R2 ETag, in-memory version). The runner and the
+     * confirmation sender can otherwise overwrite each other's fields with a
+     * stale whole-record save. Returns the updated order, or null when absent.
+     * A mutate function returning null leaves the record unchanged.
+     */
+    async updateOrder(orderId, mutate, { attempts = 5 } = {}) {
+      const key = KEY.order(orderId);
+      for (let attempt = 0; attempt < attempts; attempt += 1) {
+        const raw = await recordBackend.get(key);
+        if (raw === null) return null;
+        let current;
+        try {
+          current = typeof raw === "string" ? JSON.parse(raw) : JSON.parse(decoder.decode(raw.bytes));
+        } catch {
+          return null;
+        }
+        const next = await mutate(current);
+        if (next === null) return current;
+        const body = JSON.stringify(next);
+        if (typeof recordBackend.replace === "function" && raw.version) {
+          if (await recordBackend.replace(key, body, raw.version)) return next;
+          continue;
+        }
+        await recordBackend.put(key, body);
+        return next;
+      }
+      throw new Error(`order update conflict after ${attempts} attempts: ${orderId}`);
+    },
+
     async putReport(orderId, bytes) {
       await reportBackend.put(KEY.report(orderId), bytes, {
         httpMetadata: { contentType: "application/pdf" },

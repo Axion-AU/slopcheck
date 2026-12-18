@@ -37,6 +37,7 @@ function toBase64(bytes) {
  * @param {string} [input.html]
  * @param {Array<{filename: string, bytes: Uint8Array, contentType?: string}>} [input.attachments]
  * @param {Function} [input.fetchImpl]
+ * @param {AbortSignal} [input.signal] bounds the request so a stalled provider cannot hold the caller
  */
 export async function sendEmail({
   apiKey,
@@ -48,6 +49,7 @@ export async function sendEmail({
   idempotencyKey,
   from = DEFAULT_FROM,
   fetchImpl = fetch,
+  signal,
 }) {
   if (!apiKey) throw new EmailError("RESEND_API_KEY is not configured", 0);
   if (!to || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) {
@@ -80,6 +82,7 @@ export async function sendEmail({
         ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
       body: JSON.stringify(body),
+      signal,
     });
   } catch (error) {
     throw new EmailError(`Resend request failed: ${error.message}`, 0);
