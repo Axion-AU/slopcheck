@@ -13,6 +13,7 @@
 export const MAX_FILES = 40;
 
 const SOURCE_EXT = /\.(?:ts|tsx|js|jsx|mjs|cjs|vue|svelte|py|rb|go|php|java|kt|swift|cs|rs)$/i;
+const SCAN_CONFIG_EXT = /\.(?:ya?ml|jsonc?|toml|ini|sh|bash|astro|html?|css|scss|sass|less|mts|cts|sql)$/i;
 const DOC_EXT = /\.(?:md|markdown|txt|rst)$/i;
 
 const PRIORITY = [
@@ -32,6 +33,8 @@ const PRIORITY = [
   "wrangler.jsonc",
   "docker-compose.yml",
   "Dockerfile",
+  "action.yml",
+  "action.yaml",
   ".gitignore",
 ];
 
@@ -50,7 +53,8 @@ const BUILD_DIRS = [
   ".astro",
   ".turbo",
 ];
-const BUILD_SEGMENTS = new Set(BUILD_DIRS);
+const BUILD_SEGMENTS = new Set([...BUILD_DIRS, "vendor", ".venv", "venv", "__pycache__"]);
+const PRIORITY_PATHS = new Set(PRIORITY);
 
 // Lockfiles grouped by the manager that owns them; two formats from one manager
 // are a migration, not a disagreement.
@@ -123,6 +127,12 @@ function comparePaths(a, b) {
   return a < b ? -1 : 1;
 }
 
+/** Paths supported by both the GitHub picker and its coverage ledger. */
+export function isGitHubScanPath(path) {
+  if (path.toLowerCase().split("/").some((part) => BUILD_SEGMENTS.has(part))) return false;
+  return PRIORITY_PATHS.has(path) || isSource(path) || DOC_EXT.test(path) || SCAN_CONFIG_EXT.test(path);
+}
+
 /** Deterministic selection of paths worth reading, capped at the caller’s limit. */
 export function pickFiles(paths, limit = MAX_FILES) {
   const input = Array.isArray(paths) ? paths : [];
@@ -132,7 +142,7 @@ export function pickFiles(paths, limit = MAX_FILES) {
   for (const raw of input) {
     if (typeof raw !== "string") continue;
     const path = raw.replace(/^\.?\//, "");
-    if (!path || seenInput.has(path)) continue;
+    if (!path || seenInput.has(path) || !isGitHubScanPath(path)) continue;
     seenInput.add(path);
     unique.push(path);
   }
@@ -163,9 +173,9 @@ export function pickFiles(paths, limit = MAX_FILES) {
 
   // Then source files: shallow first, spread across top-level folders.
   const sources = unique
-    .filter(isSource)
-    .filter((p) => !p.toLowerCase().split("/").some((seg) => seg === "vendor" || BUILD_SEGMENTS.has(seg)))
+    .filter((path) => !seen.has(path))
     .sort((a, b) => {
+      if (isSource(a) !== isSource(b)) return isSource(a) ? -1 : 1;
       const da = depthOf(a);
       const db = depthOf(b);
       if (da !== db) return da - db;

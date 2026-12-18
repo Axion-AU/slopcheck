@@ -59,9 +59,9 @@ const HOME_SCHEMA = {
 
 export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
   const mainHtml = `  <section class="hero wrap">
-    <h1>Understand what to fix, what to simplify, and what to leave alone</h1>
+    <h1>Free code quality scanner for AI-built apps</h1>
     <p class="lede">
-      Assess a public GitHub repository, a local ZIP archive, or a published app URL directly in your browser. SlopCheck evaluates engineering quality, interface design, copywriting, and product simplicity without requiring an account or uploading private source code.
+      Scan a public GitHub repository or a local ZIP to see what SlopCheck flags and where to look in the code. Your ZIP stays on your device, and you can start without an account. If you only have a published app URL, you can check the public page.
     </p>
 
     <div class="source-tabs" role="group" aria-label="Source input method">
@@ -290,8 +290,8 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
         <p id="result-cta-detail">The A$79 assessment checks up to 1,500 files (or up to 2,500 files across connected repositories) with deeper security, dependency, and code-quality analysis, and emails a PDF report with a prioritised remediation backlog.</p>
       </div>
       <div class="result-cta-actions">
-        <a class="btn" href="${STRIPE_URL}" ${upgradeFunnel('result-panel')}>Get my assessment</a>
-        <a class="btn ghost" href="/report/#precheck">Multi-repo / ZIP check</a>
+        <a id="result-stripe-link" class="btn" href="${STRIPE_URL}" ${upgradeFunnel('result-panel')}>Get my assessment</a>
+        <a id="result-source-intake-link" class="btn ghost" href="/report/#precheck" rel="noreferrer" data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"result-panel-source-intake"}'>Multi-repo / ZIP check</a>
         <a href="#invoice" data-funnel="lead_form_viewed">Request an invoice</a>
         <a href="/sample-report/">Sample output</a>
         <button type="button" id="copy-repo-url-btn" class="link-btn">Copy repo URL</button>
@@ -363,7 +363,7 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
           <li>Single repository (up to 1,500 files) or connected multi-repo system (up to 10 repos / 2,500 files)</li>
           <li>Full-tree security, vulnerability, architecture, UI, and copywriting analysis</li>
           <li>Consolidated PDF report, prioritised remediation backlog, and structured JSON evidence</li>
-          <li>Delivered by email within 30–90 minutes, with private source deleted after analysis</li>
+          <li>Delivered by email within 30 to 90 minutes, with private source deleted after analysis</li>
         </ul>
         <div class="offer-actions">
           <a class="btn" href="${STRIPE_URL}" ${upgradeFunnel('intent-page')}>Get my assessment</a>
@@ -421,12 +421,12 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
   </section>`;
 
   return renderPage({
-    title: "SlopCheck: four-area codebase assessment and engineering ticket backlog",
+    title: "Free AI Code Quality Scanner | SlopCheck",
     description:
-      "Assess any public GitHub repository or local private ZIP archive free in your browser across engineering quality, design, copywriting, and product simplicity.",
+      "Scan an AI-built codebase free in your browser. Check a public GitHub repository or a private ZIP without an account. Your ZIP stays on your device.",
     canonicalPath: "/",
     activeNav: "/",
-    ogTitle: "SlopCheck: codebase assessment and engineering ticket backlog",
+    ogTitle: "Free Code Quality Scanner for AI-Built Apps | SlopCheck",
     jsonLd: HOME_SCHEMA,
     skipTarget: "#scan-form",
     skipLabel: "Skip to the scan form",
