@@ -44,3 +44,22 @@ test("all indexable sitemap pages have unique titles, descriptions, canonicals, 
     assert.match(html, /https:\/\/axionventures\.com\.au/, `${file} JSON-LD links to axionventures.com.au`);
   }
 });
+
+test("Lovable guide sends private-source buyers to the existing source check", async () => {
+  const guide = await readFile("public/guides/lovable-code-assessment/index.html", "utf8");
+  const report = await readFile("public/report/index.html", "utf8");
+  assert.match(guide, /class="btn header-cta" href="\/report\/#precheck"/);
+  assert.match(guide, /<a href="\/">Run the free assessment<\/a>/);
+  assert.match(report, /id="precheck"/);
+  assert.match(report, /id="precheck-checkout-link"[^>]*href="https:\/\/buy\.stripe\.com\//);
+});
+
+test("the generated homepage retains the two verified Featured on links", async () => {
+  const home = await readFile("public/index.html", "utf8");
+  const featured = home.match(/<aside class="featured-on\b[\s\S]*?<\/aside>/)?.[0] ?? "";
+  assert.match(featured, /<strong[^>]*>Featured on<\/strong>/);
+  assert.deepEqual([...featured.matchAll(/href="([^"]+)"/g)].map((link) => link[1]), [
+    "https://github.com/marketplace/actions/slopcheck-action",
+    "https://techtools.cz/tools/launchpad/?tool=21047",
+  ]);
+});
