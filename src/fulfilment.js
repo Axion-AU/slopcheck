@@ -253,22 +253,17 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
   // in flight; saving the pre-send in-memory order would overwrite its
   // status and completion fields with the stale snapshot.
   async function persistConfirmationFields(order, fields) {
-    Object.assign(order, fields);
-    if (fields.confirmationEmailSent) delete order.confirmationEmailError;
-    let current;
     try {
-      current = await store.getOrder(order.id);
-    } catch (lookupError) {
-      logger.error && logger.error("confirmation persist lookup failed", { orderId: order.id, error: lookupError.message });
-      return;
-    }
-    if (!current) return;
-    if (current.confirmationEmailSent && !fields.confirmationEmailSent) return;
-    Object.assign(current, fields);
-    if (fields.confirmationEmailSent) delete current.confirmationEmailError;
-    await store.saveOrder(current).catch((saveError) => {
+      const updated = await store.updateOrder(order.id, (current) => {
+        if (current.confirmationEmailSent && !fields.confirmationEmailSent) return null;
+        Object.assign(current, fields);
+        if (fields.confirmationEmailSent) delete current.confirmationEmailError;
+        return current;
+      });
+      if (updated) Object.assign(order, updated);
+    } catch (saveError) {
       logger.error && logger.error("confirmation persist failed", { orderId: order.id, error: saveError.message });
-    });
+    }
   }
 
   // Async orders sit queued for the delivery window before the report email
@@ -301,6 +296,10 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       deliveryWindow: order.deliveryWindow || resolveDeliveryWindow(env).label,
     });
     try {
+      const timeoutMs = Number(env.CONFIRMATION_EMAIL_TIMEOUT_MS || 10000);
+      const signal = typeof AbortSignal !== "undefined" && AbortSignal.timeout
+        ? AbortSignal.timeout(timeoutMs)
+        : undefined;
       await sendEmail({
         apiKey: env.RESEND_API_KEY,
         idempotencyKey: `confirmation/${order.id}`,
@@ -309,6 +308,7 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
         text: message.text,
         html: message.html,
         fetchImpl,
+        signal,
       });
     } catch (emailError) {
       await persistConfirmationFields(order, { confirmationEmailError: emailError.message });
@@ -663,7 +663,14 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
         completedAt: now().toISOString(),
         updatedAt: now().toISOString(),
       });
-      await store.saveOrder(order);
+      await store.updateOrder(orderId, (current) => {
+        Object.assign(current, prepared.summary, {
+          status: "ready_for_delivery",
+          completedAt: order.completedAt,
+          updatedAt: order.updatedAt,
+        });
+        return current;
+      });
       await completeJob({ store, jobId: orderId, workerId, now });
       if (order.intakeId && typeof store.deleteIntake === "function") {
         await store.deleteIntake(order.intakeId).catch(() => {});
@@ -682,7 +689,14 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       order.status = "delivery_failed";
       order.failureReason = deliveryError && deliveryError.message ? deliveryError.message : "delivery_failed";
       order.updatedAt = now().toISOString();
-      await store.saveOrder(order);
+      await store.updateOrder(order.id, (current) => {
+        Object.assign(current, {
+          status: "delivery_failed",
+          failureReason: order.failureReason,
+          updatedAt: order.updatedAt,
+        });
+        return current;
+      });
       return { ok: false, status: 502, reason: order.failureReason, order };
     }
   }
