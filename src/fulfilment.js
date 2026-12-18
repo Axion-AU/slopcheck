@@ -15,7 +15,7 @@ import { fetchRepository, extractTarGz, RepoError } from "./repo/tar.js";
 import { buildReport, serialiseAssessment } from "./report/report.js";
 import { renderReportPdf } from "./report/render.js";
 import { buildDownloadUrl, signDownload } from "./report/link.js";
-import { buildFailureEmail, buildReportEmail, formatMoney, sendEmail } from "./email/resend.js";
+import { buildConfirmationEmail, buildFailureEmail, buildReportEmail, formatMoney, sendEmail } from "./email/resend.js";
 import { enqueueJob, completeJob, failJobAttempt, getJob, getJobRevision, ownsJobLease, deliveryKey } from "./jobs/queue.js";
 
 export const LINK_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -246,6 +246,84 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
         pdfBytes: pdf.length,
       },
     };
+  }
+
+  // Persist only the confirmation fields onto a freshly loaded order record.
+  // The runner can claim and complete the job while the confirmation send is
+  // in flight; saving the pre-send in-memory order would overwrite its
+  // status and completion fields with the stale snapshot.
+  async function persistConfirmationFields(order, fields) {
+    try {
+      const updated = await store.updateOrder(order.id, (current) => {
+        if (current.confirmationEmailSent && !fields.confirmationEmailSent) return null;
+        Object.assign(current, fields);
+        if (fields.confirmationEmailSent) delete current.confirmationEmailError;
+        return current;
+      });
+      if (updated) Object.assign(order, updated);
+    } catch (saveError) {
+      logger.error && logger.error("confirmation persist failed", { orderId: order.id, error: saveError.message });
+    }
+  }
+
+  // Async orders sit queued for the delivery window before the report email
+  // arrives, so the buyer gets this confirmation at checkout instead of
+  // silence. Inline mode delivers synchronously in the webhook request, so
+  // the report email itself is the confirmation there. Best effort only: a
+  // failed confirmation never blocks or refunds fulfilment, and the stored
+  // flag (plus a stable Resend idempotency key) prevents duplicates on
+  // Stripe webhook redelivery.
+  async function sendConfirmationEmail(order) {
+    if (order.confirmationEmailSent) return;
+    if (!order.email) {
+      logger.warn && logger.warn("confirmation email skipped: no buyer email", { orderId: order.id });
+      return;
+    }
+    const slugs = (order.repositories || [])
+      .map((url) => {
+        const parsed = parseRepo(url);
+        return parsed ? `${parsed.owner}/${parsed.repo}` : String(url);
+      })
+      .filter(Boolean);
+    const parsedRepo = parseRepo(order.repository);
+    const repository =
+      slugs.join(", ") ||
+      (order.intakeId ? "your uploaded archive" : parsedRepo ? `${parsedRepo.owner}/${parsedRepo.repo}` : "your repository");
+    const message = buildConfirmationEmail({
+      repository,
+      amount: order.amount,
+      currency: order.currency || "aud",
+      deliveryWindow: order.deliveryWindow || resolveDeliveryWindow(env).label,
+    });
+    let confirmationTimer;
+    try {
+      const timeoutMs = Number(env.CONFIRMATION_EMAIL_TIMEOUT_MS || 10000);
+      const controller = new AbortController();
+      // A referenced timer, not AbortSignal.timeout: the latter's timer is
+      // unref'd, so a short-lived runtime can drain the event loop before it fires.
+      confirmationTimer = setTimeout(() => controller.abort(), timeoutMs);
+      await sendEmail({
+        apiKey: env.RESEND_API_KEY,
+        idempotencyKey: `confirmation/${order.id}`,
+        to: order.email,
+        subject: message.subject,
+        text: message.text,
+        html: message.html,
+        fetchImpl,
+        signal: controller.signal,
+      });
+    } catch (emailError) {
+      await persistConfirmationFields(order, { confirmationEmailError: emailError.message });
+      logger.error && logger.error("confirmation email failed", { orderId: order.id, error: emailError.message });
+      return;
+    } finally {
+      if (confirmationTimer) clearTimeout(confirmationTimer);
+    }
+    await persistConfirmationFields(order, {
+      confirmationEmailSent: true,
+      confirmationSentAt: now().toISOString(),
+    });
+    logger.info && logger.info("confirmation_email_sent", { event: "confirmation_email_sent", orderId: order.id });
   }
 
   async function finaliseAndEmail(order, repo, report) {
@@ -589,7 +667,14 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
         completedAt: now().toISOString(),
         updatedAt: now().toISOString(),
       });
-      await store.saveOrder(order);
+      await store.updateOrder(orderId, (current) => {
+        Object.assign(current, prepared.summary, {
+          status: "ready_for_delivery",
+          completedAt: order.completedAt,
+          updatedAt: order.updatedAt,
+        });
+        return current;
+      });
       await completeJob({ store, jobId: orderId, workerId, now });
       if (order.intakeId && typeof store.deleteIntake === "function") {
         await store.deleteIntake(order.intakeId).catch(() => {});
@@ -608,7 +693,14 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       order.status = "delivery_failed";
       order.failureReason = deliveryError && deliveryError.message ? deliveryError.message : "delivery_failed";
       order.updatedAt = now().toISOString();
-      await store.saveOrder(order);
+      await store.updateOrder(order.id, (current) => {
+        Object.assign(current, {
+          status: "delivery_failed",
+          failureReason: order.failureReason,
+          updatedAt: order.updatedAt,
+        });
+        return current;
+      });
       return { ok: false, status: 502, reason: order.failureReason, order };
     }
   }
@@ -711,6 +803,7 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       }
       const job = await enqueueJob({ store, order, now });
       if (!job) return { ok: false, reason: "job_unavailable" };
+      await sendConfirmationEmail(order);
       logger.info && logger.info("order_queued", {
         event: "order_queued",
         orderId: order.id,

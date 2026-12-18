@@ -83,14 +83,16 @@ test("Worker internal runner endpoints enforce bearer auth, accept runner comple
   );
   assert.equal(unauthRes.status, 401);
 
-  // 2. Stripe webhook enqueues job asynchronously without touching GitHub and sends 0 emails (Stripe handles receipts)
+  // 2. Stripe webhook enqueues job asynchronously without touching GitHub; the only email in the webhook turn is the order confirmation (no report yet)
   const payload = JSON.stringify(checkoutEvent());
   const header = await stripeHeader(payload, env.STRIPE_WEBHOOK_SECRET, nowSeconds);
   const webhookRes = await app(webhookRequest(payload, header), env);
   assert.equal(webhookRes.status, 200);
   const webhookJson = await webhookRes.json();
   assert.equal(webhookJson.processed, "queued");
-  assert.equal(calls.length, 0, "async mode sends zero emails inside webhook turn (Stripe handles receipt)");
+  assert.equal(calls.length, 1, "async webhook turn sends only the confirmation email");
+  assert.match(calls[0].json.subject, /We've received your SlopCheck order/);
+  assert.equal(calls[0].json.attachments, undefined);
 
   // Duplicate Stripe delivery returns duplicate: true idempotently
   const dupRes = await app(webhookRequest(payload, header), env);

@@ -27,6 +27,32 @@ test("MemoryBackend returns uniform bytes and contentType for reports, orders, a
   assert.equal(backlog.contentType, "text/markdown; charset=utf-8");
 });
 
+test("updateOrder retries a conflicting write instead of overwriting concurrent fields", async () => {
+  const store = createOrderStore({});
+  await store.saveOrder({ id: "ord_cas", status: "queued", confirmationEmailSent: false });
+
+  let firstAttempt = true;
+  const updated = await store.updateOrder("ord_cas", async (current) => {
+    if (firstAttempt) {
+      firstAttempt = false;
+      // The runner completes between this read and the conditional write.
+      const runner = await store.getOrder("ord_cas");
+      runner.status = "ready_for_delivery";
+      runner.completedAt = "2026-12-18T00:00:00.000Z";
+      await store.saveOrder(runner);
+    }
+    current.confirmationEmailSent = true;
+    return current;
+  });
+
+  assert.equal(updated.status, "ready_for_delivery");
+  assert.equal(updated.confirmationEmailSent, true);
+  const stored = await store.getOrder("ord_cas");
+  assert.equal(stored.status, "ready_for_delivery", "runner status survives the retry");
+  assert.equal(stored.completedAt, "2026-12-18T00:00:00.000Z");
+  assert.equal(stored.confirmationEmailSent, true, "confirmation survives the retry");
+});
+
 test("R2Backend decodes getOrder() JSON from stored bytes and reads report/backlog", async () => {
   const bucket = new MemoryBucket();
   const store = createOrderStore({ REPORT_BUCKET: bucket });

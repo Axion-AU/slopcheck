@@ -316,6 +316,126 @@ test("async webhook accepts a 50% discounted A$39.50 checkout and refunds the ex
   const refundCall = calls.find((c) => c.url === "https://api.stripe.com/v1/refunds");
   assert.ok(refundCall);
   assert.match(String(refundCall.body), /amount=3950/);
+  // Validation fails before queueing, so no confirmation email promises a report.
+  assert.equal(
+    calls.filter((c) => c.url.startsWith("https://api.resend.com/emails") && /received your SlopCheck order/.test(c.json.subject)).length,
+    0
+  );
+  assert.equal(order.confirmationEmailSent, false);
+});
+
+test("async checkout sends one confirmation email with the delivery window, and a webhook replay does not resend it", async () => {
+  const env = makeEnv({ ANALYSIS_MODE: "async", CHECKOUT_LIVEMODE: "true", RUNNER_AUTH_TOKEN: "tok_confirm_test" });
+  const { fetch: fetchImpl, calls } = makeFetch();
+  const event = checkoutEvent({ sessionId: "cs_test_confirm" });
+  event.livemode = true;
+  event.data.object.payment_link = "plink_1UjBewFT12KWgNTDGCfmmIBQ";
+  const payload = JSON.stringify(event);
+  const header = await stripeHeader(payload, SECRET, nowSeconds);
+
+  const res = await app(fetchImpl)(webhookRequest(payload, header), env);
+  assert.equal(res.status, 200);
+  const order = await orderRecord(env, "cs_test_confirm");
+  assert.equal(order.status, "queued");
+  assert.equal(order.confirmationEmailSent, true);
+  assert.ok(order.confirmationSentAt);
+
+  const confirmations = () =>
+    calls.filter(
+      (c) => c.url.startsWith("https://api.resend.com/emails") && /We've received your SlopCheck order/.test(c.json.subject)
+    );
+  assert.equal(confirmations().length, 1);
+  assert.deepEqual(confirmations()[0].json.to, ["buyer@example.com"]);
+  assert.match(confirmations()[0].json.text, /within 30 to 90 minutes/);
+  assert.equal(confirmations()[0].json.attachments, undefined);
+  assert.equal(confirmations()[0].headers["Idempotency-Key"], "confirmation/cs_test_confirm");
+
+  const replay = await app(fetchImpl)(webhookRequest(payload, header), env);
+  assert.equal(replay.status, 200);
+  assert.equal(confirmations().length, 1, "webhook replay must not send a second confirmation");
+});
+
+test("a failed confirmation email never blocks a queued order", async () => {
+  const env = makeEnv({ ANALYSIS_MODE: "async", CHECKOUT_LIVEMODE: "true", RUNNER_AUTH_TOKEN: "tok_confirm_fail" });
+  const { fetch: fetchImpl, calls } = makeFetch({ resendStatus: 500 });
+  const event = checkoutEvent({ sessionId: "cs_test_confirm_fail" });
+  event.livemode = true;
+  event.data.object.payment_link = "plink_1UjBewFT12KWgNTDGCfmmIBQ";
+  const payload = JSON.stringify(event);
+  const header = await stripeHeader(payload, SECRET, nowSeconds);
+
+  const res = await app(fetchImpl)(webhookRequest(payload, header), env);
+  assert.equal(res.status, 200);
+  const order = await orderRecord(env, "cs_test_confirm_fail");
+  assert.equal(order.status, "queued");
+  assert.equal(order.confirmationEmailSent, false);
+  assert.match(order.confirmationEmailError, /Resend returned 500/);
+  assert.ok(await env.REPORT_BUCKET.get("jobs/cs_test_confirm_fail.json"), "job still enqueued");
+  assert.equal(calls.filter((c) => c.url.startsWith("https://api.resend.com/emails")).length, 1);
+});
+
+test("a stalled confirmation email is bounded and never blocks the queued order", async () => {
+  const env = makeEnv({
+    ANALYSIS_MODE: "async",
+    CHECKOUT_LIVEMODE: "true",
+    RUNNER_AUTH_TOKEN: "tok_confirm_timeout",
+    CONFIRMATION_EMAIL_TIMEOUT_MS: "20",
+  });
+  const base = makeFetch();
+  const fetchImpl = (url, options = {}) => {
+    const href = typeof url === "string" ? url : url.url;
+    if (href.startsWith("https://api.resend.com/emails")) {
+      return new Promise((_, reject) => {
+        if (!options.signal) return reject(new Error("confirmation send has no abort signal"));
+        if (options.signal.aborted) return reject(new Error("The operation was aborted"));
+        options.signal.addEventListener("abort", () => reject(new Error("The operation was aborted")));
+      });
+    }
+    return base.fetch(url, options);
+  };
+  const event = checkoutEvent({ sessionId: "cs_test_confirm_timeout" });
+  event.livemode = true;
+  event.data.object.payment_link = "plink_1UjBewFT12KWgNTDGCfmmIBQ";
+  const payload = JSON.stringify(event);
+  const header = await stripeHeader(payload, SECRET, nowSeconds);
+
+  const res = await app(fetchImpl)(webhookRequest(payload, header), env);
+  assert.equal(res.status, 200);
+  const order = await orderRecord(env, "cs_test_confirm_timeout");
+  assert.equal(order.status, "queued", "the queued job is unaffected by the email timeout");
+  assert.equal(order.confirmationEmailSent, false);
+  assert.match(order.confirmationEmailError, /abort/i);
+  assert.ok(await env.REPORT_BUCKET.get("jobs/cs_test_confirm_timeout.json"), "job still enqueued");
+});
+
+test("confirmation save does not overwrite runner state written during the send", async () => {
+  const env = makeEnv({ ANALYSIS_MODE: "async", CHECKOUT_LIVEMODE: "true", RUNNER_AUTH_TOKEN: "tok_confirm_race" });
+  const base = makeFetch();
+  // Simulate the runner completing the job while the confirmation email is in flight.
+  const fetchImpl = async (url, options = {}) => {
+    const href = typeof url === "string" ? url : url.url;
+    if (href.startsWith("https://api.resend.com/emails")) {
+      const stored = JSON.parse(await (await env.REPORT_BUCKET.get("orders/cs_test_confirm_race.json")).text());
+      stored.status = "ready_for_delivery";
+      stored.completedAt = "2026-12-05T01:05:00.000Z";
+      stored.reportSummary = { findings: 3 };
+      await env.REPORT_BUCKET.put("orders/cs_test_confirm_race.json", JSON.stringify(stored));
+    }
+    return base.fetch(url, options);
+  };
+  const event = checkoutEvent({ sessionId: "cs_test_confirm_race" });
+  event.livemode = true;
+  event.data.object.payment_link = "plink_1UjBewFT12KWgNTDGCfmmIBQ";
+  const payload = JSON.stringify(event);
+  const header = await stripeHeader(payload, SECRET, nowSeconds);
+
+  const res = await app(fetchImpl)(webhookRequest(payload, header), env);
+  assert.equal(res.status, 200);
+  const order = await orderRecord(env, "cs_test_confirm_race");
+  assert.equal(order.status, "ready_for_delivery", "runner completion must survive the confirmation save");
+  assert.equal(order.completedAt, "2026-12-05T01:05:00.000Z");
+  assert.deepEqual(order.reportSummary, { findings: 3 });
+  assert.equal(order.confirmationEmailSent, true);
 });
 
 test("a signed live order survives a queue write failure and Stripe can retry it", async () => {
