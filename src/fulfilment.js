@@ -295,11 +295,13 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
       currency: order.currency || "aud",
       deliveryWindow: order.deliveryWindow || resolveDeliveryWindow(env).label,
     });
+    let confirmationTimer;
     try {
       const timeoutMs = Number(env.CONFIRMATION_EMAIL_TIMEOUT_MS || 10000);
-      const signal = typeof AbortSignal !== "undefined" && AbortSignal.timeout
-        ? AbortSignal.timeout(timeoutMs)
-        : undefined;
+      const controller = new AbortController();
+      // A referenced timer, not AbortSignal.timeout: the latter's timer is
+      // unref'd, so a short-lived runtime can drain the event loop before it fires.
+      confirmationTimer = setTimeout(() => controller.abort(), timeoutMs);
       await sendEmail({
         apiKey: env.RESEND_API_KEY,
         idempotencyKey: `confirmation/${order.id}`,
@@ -308,12 +310,14 @@ export function createFulfilment({ env = {}, fetchImpl = fetch, now = () => new 
         text: message.text,
         html: message.html,
         fetchImpl,
-        signal,
+        signal: controller.signal,
       });
     } catch (emailError) {
       await persistConfirmationFields(order, { confirmationEmailError: emailError.message });
       logger.error && logger.error("confirmation email failed", { orderId: order.id, error: emailError.message });
       return;
+    } finally {
+      if (confirmationTimer) clearTimeout(confirmationTimer);
     }
     await persistConfirmationFields(order, {
       confirmationEmailSent: true,
