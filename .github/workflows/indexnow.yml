@@ -62,7 +62,7 @@ jobs:
           path: |
             .indexnow-state.json
             .indexnow-last-commit
-          key: indexnow-state-${{ github.run_id }}
+          key: indexnow-state-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: indexnow-state-
 
       - name: Fetch key route
@@ -122,4 +122,4 @@ jobs:
           path: |
             .indexnow-state.json
             .indexnow-last-commit
-          key: indexnow-state-${{ github.run_id }}
+          key: indexnow-state-${{ github.run_id }}-${{ github.run_attempt }}
