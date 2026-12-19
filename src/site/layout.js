@@ -32,6 +32,7 @@ export const FOOTER_GROUPS = [
     heading: "Documentation",
     links: [
       { href: "/methodology/", label: "Methodology and limits" },
+      { href: "/guides/", label: "Assessment guides" },
       { href: "/pricing.md", label: "Pricing (Markdown)" },
       { href: "/llms.txt", label: "llms.txt" },
     ],
