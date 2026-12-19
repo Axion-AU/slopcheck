@@ -84,7 +84,7 @@ export function renderAssessmentGuide(guide) {
     description: guide.description,
     activeNav: "/methodology/",
     canonicalPath,
-    useReportIntake: guide.slug === "lovable-code-assessment",
+    useReportIntake: true,
     ogType: "article",
     jsonLd: {
       "@context": "https://schema.org",
