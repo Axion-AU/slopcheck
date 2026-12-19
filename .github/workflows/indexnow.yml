@@ -1,0 +1,125 @@
+name: IndexNow
+
+# Submits canonical URLs that changed, after a successful build.
+# The build-generated sitemap is the canonical URL source, so a run never
+# depends on a previous deployment being live. Previews never submit:
+# pull requests run the tests and a dry run only. Pushes and the daily
+# schedule submit; a manual dispatch submits only when asked. The state file
+# and the last processed commit are carried between runs in the Actions
+# cache, so a URL is not resubmitted while the sitemap still says the same
+# thing, and a pending run that GitHub replaces is not lost.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 3 * * *'
+  pull_request:
+    paths:
+      - 'scripts/indexnow.mjs'
+      - 'test/indexnow.test.js'
+      - '.github/workflows/indexnow.yml'
+  workflow_dispatch:
+    inputs:
+      submit:
+        description: 'Submit changed URLs to IndexNow'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: indexnow-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'production' }}
+  cancel-in-progress: false
+
+env:
+  INDEXNOW_KEY: faf083410516cf3fc4c9d4c557a1c7cd
+  SITE_HOST: slopcheck.axionventures.com.au
+
+jobs:
+  indexnow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The push diff below reads the previous push commit, which a shallow clone lacks.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+
+      - name: Unit tests
+        run: node --test test/indexnow.test.js
+
+      - name: Restore submission state
+        if: github.event_name != 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .indexnow-state.json
+            .indexnow-last-commit
+          key: indexnow-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: indexnow-state-
+
+      - name: Fetch key route
+        env:
+          USER_AGENT: Axion-IndexNow/1.0 (+https://slopcheck.axionventures.com.au)
+        run: |
+          set -euo pipefail
+          if curl -fsS -A "$USER_AGENT" "https://${SITE_HOST}/${INDEXNOW_KEY}.txt" -o "$RUNNER_TEMP/indexnow-key.txt"; then
+            echo "Key route is served."
+          else
+            echo "Key route is not served yet, submission will refuse."
+            rm -f "$RUNNER_TEMP/indexnow-key.txt"
+          fi
+
+      - name: Preview dry run, sends nothing
+        if: github.event_name == 'pull_request'
+        run: node scripts/indexnow.mjs --host "$SITE_HOST" --key "$INDEXNOW_KEY" --state .indexnow-preview.json --sitemap-file public/sitemap.xml --dry-run
+
+      - name: Submit changed canonical URLs
+        if: github.event_name != 'pull_request'
+        env:
+          SUBMIT: ${{ github.event_name == 'push' || github.event_name == 'schedule' || inputs.submit }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/run-start"
+          args=(--host "$SITE_HOST" --key "$INDEXNOW_KEY" --state .indexnow-state.json --sitemap-file public/sitemap.xml)
+          if [ -f "$RUNNER_TEMP/indexnow-key.txt" ]; then
+            args+=(--key-file "$RUNNER_TEMP/indexnow-key.txt")
+          fi
+          if [ "${SUBMIT}" != "true" ]; then
+            args+=(--dry-run)
+          fi
+          # Compare from the last processed commit, not only this push, so a
+          # replaced pending run's changes stay eligible.
+          FROM="${BEFORE:-}"
+          if [ -f .indexnow-last-commit ]; then FROM="$(cat .indexnow-last-commit)"; fi
+          if [ -n "$FROM" ] && [ "$FROM" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${FROM}^{commit}" 2>/dev/null; then
+            git diff --name-only "$FROM" "$GITHUB_SHA" > "$RUNNER_TEMP/changed-files.txt"
+            args+=(--changed-files "$RUNNER_TEMP/changed-files.txt")
+          fi
+          set +e
+          node scripts/indexnow.mjs "${args[@]}"
+          code=$?
+          # Only advance when this run actually wrote state, so an early
+          # failure cannot skip unprocessed changes. Pending URLs in the
+          # state file carry a failed submission to the next run.
+          if [ -f .indexnow-state.json ] && [ .indexnow-state.json -nt "$RUNNER_TEMP/run-start" ]; then
+            printf '%s\n' "$GITHUB_SHA" > .indexnow-last-commit
+          fi
+          exit $code
+
+      - name: Save submission state
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .indexnow-state.json
+            .indexnow-last-commit
+          key: indexnow-state-${{ github.run_id }}-${{ github.run_attempt }}
