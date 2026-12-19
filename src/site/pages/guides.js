@@ -1,8 +1,13 @@
 import { esc, renderPage, SITE_URL } from "../layout.js";
 
+/** @typedef {import("../guides/registry.js").AssessmentGuide} AssessmentGuide */
+
+/** @type {AssessmentGuide[]} */
 export const assessmentGuides = [
   {
     slug: "lovable-code-assessment",
+    platform: "lovable",
+    status: "published",
     title: "How to assess a Lovable app’s code before launch",
     description: "Export a Lovable project to GitHub or a ZIP, then inspect the source and verify the running app before launch.",
     answer: "Lovable projects can sync to GitHub. Review the connected repository or a downloaded codebase to identify source-level issues, then test the deployed app’s real user flows separately. SlopCheck can assess a public GitHub repository or a local ZIP in your browser.",
@@ -19,7 +24,30 @@ export const assessmentGuides = [
     next: { href: "/guides/production-readiness/", title: "Check production readiness before launch" },
   },
   {
+    slug: "replit-app-code-assessment",
+    platform: "replit",
+    status: "published",
+    title: "How to assess a Replit app’s code before you publish",
+    description: "Export a Replit project as a ZIP or sync it to GitHub, inspect the source, and verify the published app before launch.",
+    answer: "Replit projects use Git for version control and include a Shell, so you can review the same source Replit runs. Download a ZIP or sync to GitHub, scan it for source-level issues, then test the published app’s real user flows separately. The free browser scanner accepts a public repository URL or a local ZIP.",
+    checks: [
+      ["Get a copy of your code", "Open your Replit project and use the three-dot menu at the top of the file tree to choose Download as zip. If the download fails, open the Shell and run zip -r project.zip ., then download the file. To keep a hosted copy instead, open Tools → Git in the Project Editor and connect GitHub with one-click sync. Check that the branch and latest commit match what you want to assess."],
+      ["Keep private code private", "New Replit projects are private, so there is no need to make one public for a review. Open the downloaded ZIP in SlopCheck’s local scanner and the source stays in your browser. If you synced a repository and it is public, you can use its URL instead. Each scan covers a single repository."],
+      ["Read the platform configuration", "The .replit file controls the project’s run command, dependencies and environment settings. SlopCheck’s managed-platform check profiles .replit alongside other deployment configuration, so read those findings against the file in your repository rather than assuming the published app behaves the same way."],
+      ["Review the evidence and test the published app", "Open the file behind each finding and decide whether the pattern matters in your app. Then exercise the published app with test data: log in as each role, change a record, run a payment, and try recovery. Source alone cannot prove how the running deployment behaves."],
+    ],
+    evidence: "The scan reads source structure across engineering quality, interface design, copywriting and product simplicity. Limits are 250 prioritised GitHub files or 500 files from a local ZIP. It cannot exercise the app, verify authentication or authorisation, or replace a security audit.",
+    sources: [
+      { href: "https://docs.replit.com/learn/projects-and-artifacts/version-control.md", title: "Replit’s version control and GitHub sync" },
+      { href: "https://docs.replit.com/help/projects-and-files.md", title: "Replit’s project download and export steps" },
+      { href: "https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives", title: "GitHub’s source ZIP instructions" },
+    ],
+    next: { href: "/guides/production-readiness/", title: "Check production readiness before launch" },
+  },
+  {
     slug: "production-readiness",
+    platform: null,
+    status: "published",
     title: "Production readiness checklist for an AI-built app",
     description: "Check how an AI-built app handles a release, a critical user journey and a failed deployment. Use SlopCheck to collect source evidence before runtime verification.",
     answer: "Before taking real users or payments, prove that you can reproduce a deployment, exercise a critical user journey and recover from a failed release. Run static checks first to find the files and configuration that need inspection, then verify the running behaviour in staging.",
@@ -33,6 +61,8 @@ export const assessmentGuides = [
   },
   {
     slug: "codebase-handover",
+    platform: null,
+    status: "published",
     title: "AI-built codebase handover checklist",
     description: "Review repository ownership, reproducibility and change risk before you accept an AI-built application from a contractor, agency or previous developer.",
     answer: "Ask for a source export or read access before agreeing to take over an application. Identify who controls the repository and deployment, prove a fresh checkout can run, and trace one change through the code before estimating ongoing work.",
@@ -46,6 +76,7 @@ export const assessmentGuides = [
   },
 ];
 
+/** @param {AssessmentGuide} guide */
 export function renderAssessmentGuide(guide) {
   const canonicalPath = `/guides/${guide.slug}/`;
   return renderPage({
@@ -75,10 +106,63 @@ export function renderAssessmentGuide(guide) {
         <a href="/">Run the free assessment</a>
         <a href="/methodology/">Review the scanner’s coverage</a>
         <a href="/sample-report/">Inspect the sample output</a>
+        <a href="/guides/">All assessment guides</a>
       </nav>
     </section>
     ${guide.sources?.length ? `<section><h2>Source instructions</h2><ul>${guide.sources.map(({ href, title }) => `<li><a href="${esc(href)}">${esc(title)}</a></li>`).join("")}</ul></section>` : ""}
     <p><a href="${esc(guide.next.href)}">${esc(guide.next.title)}</a></p>
     </article>`,
+  });
+}
+
+/**
+ * A superseded guide stays reachable, points its canonical at the replacement
+ * and asks search engines not to index the older page.
+ * @param {AssessmentGuide} guide
+ * @param {AssessmentGuide} replacement
+ */
+export function renderConsolidatedGuide(guide, replacement) {
+  return renderPage({
+    title: `${guide.title} | SlopCheck`,
+    description: `This guide has been consolidated into ${replacement.title}.`,
+    activeNav: "/methodology/",
+    canonicalPath: `/guides/${replacement.slug}/`,
+    robots: "noindex,follow",
+    mainHtml: `<article class="block wrap narrow">
+    <h1>${esc(guide.title)}</h1>
+    <p>This guide now lives in <a href="/guides/${esc(replacement.slug)}/">${esc(replacement.title)}</a>.</p>
+    </article>`,
+  });
+}
+
+/** @param {AssessmentGuide[]} guides */
+export function renderGuidesIndex(guides) {
+  const title = "Assessment guides for AI app builders";
+  const description = "Platform-specific and cross-platform guides for reviewing AI-built source before launch, covering Lovable, Replit and production readiness.";
+  return renderPage({
+    title: `${title} | SlopCheck`,
+    description,
+    activeNav: "/methodology/",
+    canonicalPath: "/guides/",
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      name: title,
+      description,
+      url: `${SITE_URL}/guides/`,
+      publisher: { "@id": "https://axionventures.com.au/#organization", "@type": "Organization", name: "Axion Ventures", url: "https://axionventures.com.au" },
+      inLanguage: "en-AU",
+    },
+    mainHtml: `<section class="block wrap narrow">
+    <h1>${esc(title)}</h1>
+    <p class="lede">Each guide covers one source review you can do before you publish or hand over an app. Start with the platform you build on, or with the release you are about to make.</p>
+    <ul>
+    ${guides.map((guide) => `<li><a href="/guides/${esc(guide.slug)}/">${esc(guide.title)}</a></li>`).join("\n    ")}
+    </ul>
+    <nav aria-label="Next steps">
+      <a href="/">Run the free assessment</a>
+      <a href="/methodology/">Review the scanner’s coverage</a>
+    </nav>
+    </section>`,
   });
 }

@@ -4,7 +4,8 @@ import * as esbuild from "esbuild";
 
 import { generateSampleReportHtml } from "./build-sample.mjs";
 import { renderPage, SITE_URL } from "../src/site/layout.js";
-import { assessmentGuides, renderAssessmentGuide } from "../src/site/pages/guides.js";
+import { assessmentGuides, renderAssessmentGuide, renderConsolidatedGuide, renderGuidesIndex } from "../src/site/pages/guides.js";
+import { selectGuides } from "../src/site/guides/registry.js";
 import { renderHomePage } from "../src/site/pages/home.js";
 import { renderReportPage } from "../src/site/pages/report.js";
 import { renderMethodologyPage } from "../src/site/pages/methodology.js";
@@ -42,6 +43,11 @@ const externalRuns = benchmark.externalEvaluation?.evaluated === true
   : [];
 const benchmarkAssessments = new Set(externalRuns.map((run) => `${run.repository.toLowerCase()}@${run.revision}`)).size;
 
+const guideSet = selectGuides(assessmentGuides);
+for (const exclusion of guideSet.excluded) {
+  console.log(`guide excluded: ${exclusion.slug} (${exclusion.reason})`);
+}
+
 const pages = [
   { route: "/", file: "public/index.html", html: renderHomePage({ benchmarkAssessments }), indexable: true },
   { route: "/report/", file: "public/report/index.html", html: renderReportPage(), indexable: true },
@@ -49,11 +55,18 @@ const pages = [
   { route: "/ci/", file: "public/ci/index.html", html: renderCiPage(), indexable: true },
   { route: "/terms/", file: "public/terms/index.html", html: renderTermsPage(), indexable: true },
   { route: "/thanks/", file: "public/thanks/index.html", html: renderThanksPage(), indexable: false },
-  ...assessmentGuides.map((guide) => ({
+  { route: "/guides/", file: "public/guides/index.html", html: renderGuidesIndex(guideSet.published), indexable: true },
+  ...guideSet.published.map((guide) => ({
     route: `/guides/${guide.slug}/`,
     file: `public/guides/${guide.slug}/index.html`,
     html: renderAssessmentGuide(guide),
     indexable: true,
+  })),
+  ...guideSet.consolidated.map(({ guide, replacedBy }) => ({
+    route: `/guides/${guide.slug}/`,
+    file: `public/guides/${guide.slug}/index.html`,
+    html: renderConsolidatedGuide(guide, replacedBy),
+    indexable: false,
   })),
   {
     file: "public/404.html",
