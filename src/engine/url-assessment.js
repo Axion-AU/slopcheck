@@ -775,3 +775,120 @@ export async function assessPublishedUrl(rawUrl, { fetchImpl = fetch, resolveIpF
     clearTimeout(timer);
   }
 }
+
+/**
+ * Fetches a public page and its same-origin stylesheets for the free design
+ * and copy preview. Uses the same SSRF and redirect validation as the surface
+ * check. Returns the source text; the browser runs the design and copy
+ * scanners locally, so the Worker stays network-bound and cheap.
+ */
+export async function fetchPublishedSiteSource(rawUrl, {
+  fetchImpl = fetch,
+  resolveIpFn = null,
+  timeoutMs = 15000,
+  maxCssFiles = 5,
+} = {}) {
+  const initialParsed = validatePublicHttpUrl(rawUrl);
+  const startedAt = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    let rootResult;
+    try {
+      rootResult = await fetchWithValidatedRedirects(initialParsed.toString(), {
+        fetchImpl,
+        method: "GET",
+        signal: controller.signal,
+        resolveIpFn,
+      });
+    } catch (err) {
+      if (err instanceof UrlSecurityError) throw err;
+      throw new UrlSecurityError(
+        err?.name === "AbortError" ? "timeout" : "fetch_failed",
+        err?.name === "AbortError"
+          ? "The website did not respond in time."
+          : `Could not fetch ${initialParsed.hostname}: ${err?.message || "network error"}`,
+      );
+    }
+
+    const { response, finalUrl, hops } = rootResult;
+    const finalParsed = new URL(finalUrl);
+    const contentType = (response.headers?.get?.("content-type") || "").toLowerCase();
+    const isHtml = contentType.includes("text/html") || contentType.includes("application/xhtml+xml") || contentType === "";
+    if (!isHtml) {
+      if (response.body && typeof response.body.cancel === "function") {
+        await response.body.cancel().catch(() => {});
+      }
+      throw new UrlSecurityError("not_html", "That URL did not return an HTML page.");
+    }
+
+    const bodyRead = await readBoundedText(response, MAX_HTML_BYTES);
+    const html = bodyRead.text;
+    const hrefs = [];
+    for (const m of html.matchAll(/<link\b[^>]*>/gi)) {
+      const tag = m[0];
+      if (!/rel\s*=\s*["']?stylesheet/i.test(tag)) continue;
+      const href = getAttr(tag, "href");
+      if (!href) continue;
+      try {
+        const u = new URL(href, finalParsed);
+        if (u.origin !== finalParsed.origin) continue;
+        if (!hrefs.includes(u.toString())) hrefs.push(u.toString());
+      } catch {
+        /* ignore malformed href */
+      }
+      if (hrefs.length >= maxCssFiles) break;
+    }
+
+    const css = [];
+    await Promise.allSettled(
+      hrefs.map(async (href) => {
+        try {
+          const result = await fetchWithValidatedRedirects(href, {
+            fetchImpl,
+            method: "GET",
+            signal: controller.signal,
+            resolveIpFn,
+            accept: "text/css,*/*;q=0.1",
+          });
+          const ct = (result.response.headers?.get?.("content-type") || "").toLowerCase();
+          if (ct && !ct.includes("text/css") && !ct.includes("text/plain")) {
+            if (result.response.body && typeof result.response.body.cancel === "function") {
+              await result.response.body.cancel().catch(() => {});
+            }
+            return;
+          }
+          const read = await readBoundedText(result.response, 256 * 1024);
+          if (read.text.trim()) css.push({ url: result.finalUrl, text: read.text });
+        } catch {
+          /* a missing stylesheet is not fatal for the preview */
+        }
+      }),
+    );
+
+    for (const m of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
+      if (m[1].trim()) css.push({ url: `${finalUrl}#inline-style`, text: m[1] });
+    }
+
+    return {
+      ok: true,
+      requestedUrl: initialParsed.toString(),
+      finalUrl,
+      status: response.status,
+      hops,
+      html,
+      css,
+      htmlBytes: bodyRead.bytesRead,
+      htmlTruncated: bodyRead.truncated,
+      durationMs: Date.now() - startedAt,
+    };
+  } catch (err) {
+    if (err instanceof UrlSecurityError) throw err;
+    throw new UrlSecurityError(
+      err?.name === "AbortError" ? "timeout" : "fetch_failed",
+      err?.name === "AbortError" ? "The website did not respond in time." : "Could not fetch the published page.",
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}

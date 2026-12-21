@@ -8,6 +8,7 @@ import {
   parseRepo,
   pickFiles,
   runBrowserAssessment,
+  runPublicSitePreview,
 } from './assessment-engine.js';
 import { ScanError, getRepoMeta, getRepoRevision, getTree, sampleFiles } from './github.js';
 import { updateScoreSharing } from './score-sharing.js';
@@ -21,6 +22,7 @@ import {
   renderResultView,
   renderUrlSurfaceView,
 } from './render-result.js';
+import { renderSitePreviewView } from './render-site-preview.js';
 
 const HISTORY_KEY = 'slopcheck_local_history_v1';
 const HISTORY_PREF_KEY = 'slopcheck_save_history_v1';
@@ -157,7 +159,7 @@ function setBusy(isBusy) {
     } else if (sourceMode === 'zip') {
       button.textContent = 'Assess ZIP archive';
     } else if (sourceMode === 'url') {
-      button.textContent = 'Assess published URL';
+      button.textContent = 'Check the public page';
     } else {
       button.textContent = 'Assess repository';
     }
@@ -350,6 +352,10 @@ function showRenderedOutcome(resultBundle, parsed, meta) {
   });
   lastRenderState = rendered;
   updateResultAssessmentLinks(resultStripeLink, resultSourceIntakeLink, rendered.privateSource ? 'zip' : 'github');
+  if (dom.areasGrid) dom.areasGrid.hidden = false;
+  if (resultStripeLink) resultStripeLink.textContent = 'Get my assessment';
+  const findingsSubtitle = document.getElementById('findings-subtitle');
+  if (findingsSubtitle) findingsSubtitle.textContent = 'Every computed finding in scope is shown in full, with file evidence and a copyable prompt for your coding agent.';
 
   for (const btn of filterBtns) {
     btn.classList.toggle('active', btn.dataset.areaFilter === 'all');
@@ -415,6 +421,10 @@ function showUrlSurfaceOutcome(urlResult) {
   rendered.portableContract = buildPortableContract({ urlResult });
   lastRenderState = rendered;
   updateResultAssessmentLinks(resultStripeLink, resultSourceIntakeLink, 'url');
+  if (dom.areasGrid) dom.areasGrid.hidden = false;
+  if (resultStripeLink) resultStripeLink.textContent = 'Get my assessment';
+  const findingsSubtitle = document.getElementById('findings-subtitle');
+  if (findingsSubtitle) findingsSubtitle.textContent = 'Every computed finding in scope is shown in full, with file evidence and a copyable prompt for your coding agent.';
 
   if (share) share.hidden = false;
   if (sharePublicRow) sharePublicRow.hidden = true;
@@ -438,6 +448,51 @@ function showUrlSurfaceOutcome(urlResult) {
     result.setAttribute('data-source-mode', 'url');
     result.setAttribute('data-grade', rendered.verdictLabel || '');
     result.setAttribute('data-findings', String(rendered.findings.length));
+    result.removeAttribute('data-score');
+  }
+
+  if (sponsorSlot) mountSponsorSlot(sponsorSlot);
+
+  clearProgress();
+  if (result) result.hidden = false;
+  resultHeading?.focus({ preventScroll: true });
+  result?.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
+}
+
+function showSitePreviewOutcome(preview, source) {
+  if (feedbackPanel) feedbackPanel.hidden = true;
+  const targetUrl = source.finalUrl || source.requestedUrl;
+  const shareUrl = `https://slopcheck.axionventures.com.au/?url=${encodeURIComponent(targetUrl)}`;
+  const rendered = renderSitePreviewView(dom, preview, {
+    url: targetUrl,
+    shareUrl,
+    cssCount: (source.css || []).length,
+  });
+  lastRenderState = rendered;
+  updateResultAssessmentLinks(resultStripeLink, resultSourceIntakeLink, 'url');
+  if (resultStripeLink) resultStripeLink.textContent = 'Get the full report';
+
+  if (share) share.hidden = false;
+  if (sharePublicRow) sharePublicRow.hidden = true;
+  if (sharePrivateNote) sharePrivateNote.hidden = true;
+  if (scoreSharing) scoreSharing.hidden = true;
+  if (copyRepoUrlBtn) copyRepoUrlBtn.hidden = true;
+  if (copyStatus) copyStatus.textContent = '';
+
+  lastSummaryText = [
+    `SlopCheck public page preview: ${targetUrl}`,
+    "",
+    ...preview.findings.map(
+      (finding) =>
+        `${finding.title}\nWhy it matters: ${finding.why}\nWhat we found: ${finding.evidence}\nWhat to do: ${finding.action}`,
+    ),
+  ].join("\n");
+
+  if (result) {
+    result.setAttribute('data-repo-public', 'true');
+    result.setAttribute('data-source-mode', 'url');
+    result.setAttribute('data-grade', rendered.verdictLabel || '');
+    result.setAttribute('data-findings', String(preview.findings.length));
     result.removeAttribute('data-score');
   }
 
@@ -667,8 +722,8 @@ async function runUrlScan(rawInput) {
   activeAbortController = controller;
 
   try {
-    setProgress('Inspecting published headers, HTML metadata, and links', 45);
-    const res = await fetch('/api/url-assess', {
+    setProgress('Reading the public page and its stylesheets', 35);
+    const res = await fetch('/api/site-preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: candidate }),
@@ -677,15 +732,22 @@ async function runUrlScan(rawInput) {
     const body = await res.json().catch(() => null);
     if (token !== scanToken) return;
     if (!res.ok || !body?.ok) {
-      showError('Published URL could not be assessed', body?.error || `Request failed with HTTP ${res.status}.`);
+      showError('Published URL could not be previewed', body?.error || `Request failed with HTTP ${res.status}.`);
       return;
     }
     if (urlInput) urlInput.value = body.finalUrl || candidate;
-    showUrlSurfaceOutcome(body);
+    setProgress('Ranking the design and copy findings', 70);
+    const preview = runPublicSitePreview({
+      html: body.html,
+      css: body.css || [],
+      url: body.finalUrl || candidate,
+      limit: 3,
+    });
+    showSitePreviewOutcome(preview, body);
   } catch (err) {
     if (token !== scanToken) return;
     if (err?.name === 'AbortError') return;
-    showError('Published URL could not be assessed', err?.message || 'The surface check request failed.');
+    showError('Published URL could not be previewed', err?.message || 'The public page preview request failed.');
   } finally {
     if (token === scanToken) {
       activeAbortController = null;
@@ -851,4 +913,11 @@ const repoParam = new URLSearchParams(window.location.search).get('repo');
 if (repoParam) {
   if (input) input.value = repoParam;
   runGithubScan(repoParam);
+}
+
+const urlParam = new URLSearchParams(window.location.search).get('url');
+if (urlParam) {
+  if (urlInput) urlInput.value = urlParam;
+  updateSourceMode('url');
+  runUrlScan(urlParam);
 }
