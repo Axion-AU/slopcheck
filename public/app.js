@@ -354,6 +354,7 @@ function showRenderedOutcome(resultBundle, parsed, meta) {
   updateResultAssessmentLinks(resultStripeLink, resultSourceIntakeLink, rendered.privateSource ? 'zip' : 'github');
   if (dom.areasGrid) dom.areasGrid.hidden = false;
   if (resultStripeLink) resultStripeLink.textContent = 'Get my assessment';
+  if (sponsorSlot) sponsorSlot.hidden = false;
   const findingsSubtitle = document.getElementById('findings-subtitle');
   if (findingsSubtitle) findingsSubtitle.textContent = 'Every computed finding in scope is shown in full, with file evidence and a copyable prompt for your coding agent.';
 
@@ -401,7 +402,10 @@ function showRenderedOutcome(resultBundle, parsed, meta) {
 
   updateScoreSharing(rendered, meta?.treeSha);
   saveHistoryEntry(rendered);
-  if (sponsorSlot) mountSponsorSlot(sponsorSlot);
+  if (sponsorSlot) {
+    sponsorSlot.hidden = false;
+    mountSponsorSlot(sponsorSlot);
+  }
 
   clearProgress();
   if (result) result.hidden = false;
@@ -451,7 +455,10 @@ function showUrlSurfaceOutcome(urlResult) {
     result.removeAttribute('data-score');
   }
 
-  if (sponsorSlot) mountSponsorSlot(sponsorSlot);
+  if (sponsorSlot) {
+    sponsorSlot.hidden = false;
+    mountSponsorSlot(sponsorSlot);
+  }
 
   clearProgress();
   if (result) result.hidden = false;
@@ -472,12 +479,13 @@ function showSitePreviewOutcome(preview, source) {
   updateResultAssessmentLinks(resultStripeLink, resultSourceIntakeLink, 'url');
   if (resultStripeLink) resultStripeLink.textContent = 'Get the full report';
 
-  if (share) share.hidden = false;
+  if (share) share.hidden = true;
   if (sharePublicRow) sharePublicRow.hidden = true;
   if (sharePrivateNote) sharePrivateNote.hidden = true;
   if (scoreSharing) scoreSharing.hidden = true;
   if (copyRepoUrlBtn) copyRepoUrlBtn.hidden = true;
   if (copyStatus) copyStatus.textContent = '';
+  if (sponsorSlot) sponsorSlot.hidden = true;
 
   lastSummaryText = [
     `SlopCheck public page preview: ${targetUrl}`,
@@ -496,16 +504,27 @@ function showSitePreviewOutcome(preview, source) {
     result.removeAttribute('data-score');
   }
 
-  if (sponsorSlot) mountSponsorSlot(sponsorSlot);
-
   clearProgress();
   if (result) result.hidden = false;
   resultHeading?.focus({ preventScroll: true });
   result?.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
 }
 
+function looksLikeWebsite(value) {
+  const v = String(value || '').trim();
+  if (!v || /github\.com/i.test(v)) return false;
+  if (/^https?:\/\//i.test(v)) return true;
+  return /^[^/\s]+\.[^/\s]+(?:\/.*)?$/.test(v);
+}
+
 async function runGithubScan(rawInput) {
   if (scanning) return;
+  const raw = String(rawInput || '').trim();
+  if (looksLikeWebsite(raw)) {
+    if (urlInput) urlInput.value = raw;
+    updateSourceMode('url');
+    return runUrlScan(raw);
+  }
   clearError();
   if (zipPickerModal) zipPickerModal.hidden = true;
   if (result) result.hidden = true;
@@ -518,7 +537,7 @@ async function runGithubScan(rawInput) {
 
   let parsed = null;
   try {
-    parsed = parseRepo(String(rawInput || '').trim());
+    parsed = parseRepo(raw);
   } catch {
     parsed = null;
   }
@@ -527,7 +546,7 @@ async function runGithubScan(rawInput) {
     setBusy(false);
     showError(
       'Enter a public GitHub repository',
-      'Use owner/repository (for example expressjs/express) or paste the full GitHub URL, or switch to Local ZIP to upload private source.'
+      'Use owner/repository (for example expressjs/express), paste the full GitHub URL, switch to Published App URL for a live site, or switch to Local ZIP to upload private source.'
     );
     input?.focus();
     return;
