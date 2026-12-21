@@ -88,9 +88,18 @@ export function runPublicSitePreview({ html, css = [], url = "", limit = 3 } = {
   const snippetOf = (finding) =>
     String(finding.evidence?.snippet || finding.evidence?.copy?.originalWording || "");
   const truePlaceholder = /\b(?:lorem\s+ipsum|acme\s+corp|TBD|TODO:\s*\w+|placeholder\s+text)\b|\[insert\s+[^\]]+\]/i;
+  const pageHasComingSoon = /coming\s+soon/i.test(String(html || ""));
+  const pageHasTruePlaceholder = truePlaceholder.test(String(html || ""));
+  const isContentIndex = (String(html || "").match(/<article\b/gi) || []).length >= 3;
   const combined = [...(ui.evidence || []), ...(copy.evidence || [])].filter((finding) => {
     const snippet = snippetOf(finding);
+    if (finding.ruleId === "copy-placeholder" && pageHasComingSoon && !pageHasTruePlaceholder) {
+      return false;
+    }
     if (finding.ruleId === "copy-placeholder" && /coming\s+soon/i.test(snippet) && !truePlaceholder.test(snippet)) {
+      return false;
+    }
+    if (isContentIndex && (finding.ruleId === "copy-empty-claims" || finding.ruleId === "copy-redundant-heading")) {
       return false;
     }
     if (finding.ruleId === "copy-repeated-messaging" && snippet && !/[a-z0-9]/i.test(snippet)) {

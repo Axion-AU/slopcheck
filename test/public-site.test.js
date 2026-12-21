@@ -53,3 +53,12 @@ test("public site preview does not treat a legitimate coming soon label as place
   });
   assert.equal(preview.findings.some((f) => f.ruleId === "copy-placeholder"), false);
 });
+
+test("public site preview does not apply marketing copy rules to a content index", () => {
+  const preview = runPublicSitePreview({
+    html: "<html><body><main><article><h2>Effortlessly Support Next Gen Image Formats</h2><p>A technical article about JPEG XL.</p></article><article><h2>Another article</h2><p>More detail.</p></article><article><h2>Third article</h2><p>More detail.</p></article></main></body></html>",
+    css: "body { font-size: 16px; color: #111; }",
+    url: "https://example.com/",
+  });
+  assert.equal(preview.findings.some((f) => f.ruleId === "copy-empty-claims"), false);
+});
