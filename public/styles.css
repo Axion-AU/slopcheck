@@ -394,6 +394,12 @@ h1 {
 .result-cta-copy p { margin: 0; color: var(--body); font-size: 0.9375rem; }
 .result-cta-copy p + p { margin-top: 0.35rem; font-size: 0.875rem; color: var(--muted); }
 .result-cta-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center; }
+.result-cta.compact {
+  margin: 1rem 0 1.2rem;
+  padding: 1rem 1.15rem;
+  border-width: 1px;
+}
+.result-cta.compact .result-cta-copy p { font-size: 0.9rem; }
 
 /* Two-column editorial & product sections */
 .split-band {

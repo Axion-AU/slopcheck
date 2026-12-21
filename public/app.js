@@ -342,6 +342,34 @@ function downloadTextFile(filename, mimeType, text) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function insertCompactCta() {
+  document.getElementById('result-cta-compact')?.remove();
+  const scorecard = document.getElementById('scorecard');
+  const href = resultStripeLink?.getAttribute('href');
+  if (!scorecard || !href) return;
+  const card = document.createElement('div');
+  card.id = 'result-cta-compact';
+  card.className = 'result-cta compact';
+  const copy = document.createElement('div');
+  copy.className = 'result-cta-copy';
+  const title = document.createElement('p');
+  title.innerHTML = '<strong>Want the full-tree report?</strong>';
+  const detail = document.createElement('p');
+  detail.textContent = 'A$79. Full-tree assessment, PDF report, prioritised Markdown backlog and JSON evidence by email in 30 to 90 minutes.';
+  copy.append(title, detail);
+  const actions = document.createElement('div');
+  actions.className = 'result-cta-actions';
+  const link = document.createElement('a');
+  link.className = 'btn';
+  link.href = href;
+  link.textContent = 'Get my assessment';
+  link.setAttribute('data-funnel', 'upgrade_intent');
+  link.setAttribute('data-funnel-props', '{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"result-top"}');
+  actions.append(link);
+  card.append(copy, actions);
+  scorecard.insertAdjacentElement('afterend', card);
+}
+
 function showRenderedOutcome(resultBundle, parsed, meta) {
   if (feedbackPanel) feedbackPanel.hidden = true;
   const rendered = renderResultView(dom, {
@@ -355,6 +383,7 @@ function showRenderedOutcome(resultBundle, parsed, meta) {
   if (dom.areasGrid) dom.areasGrid.hidden = false;
   if (resultStripeLink) resultStripeLink.textContent = 'Get my assessment';
   if (sponsorSlot) sponsorSlot.hidden = false;
+  insertCompactCta();
   const findingsSubtitle = document.getElementById('findings-subtitle');
   if (findingsSubtitle) findingsSubtitle.textContent = 'Every computed finding in scope is shown in full, with file evidence and a copyable prompt for your coding agent.';
 
@@ -427,6 +456,7 @@ function showUrlSurfaceOutcome(urlResult) {
   updateResultAssessmentLinks(resultStripeLink, resultSourceIntakeLink, 'url');
   if (dom.areasGrid) dom.areasGrid.hidden = false;
   if (resultStripeLink) resultStripeLink.textContent = 'Get my assessment';
+  insertCompactCta();
   const findingsSubtitle = document.getElementById('findings-subtitle');
   if (findingsSubtitle) findingsSubtitle.textContent = 'Every computed finding in scope is shown in full, with file evidence and a copyable prompt for your coding agent.';
 
@@ -468,6 +498,7 @@ function showUrlSurfaceOutcome(urlResult) {
 
 function showSitePreviewOutcome(preview, source) {
   if (feedbackPanel) feedbackPanel.hidden = true;
+  document.getElementById('result-cta-compact')?.remove();
   const targetUrl = source.finalUrl || source.requestedUrl;
   const shareUrl = `https://slopcheck.axionventures.com.au/?url=${encodeURIComponent(targetUrl)}`;
   const rendered = renderSitePreviewView(dom, preview, {
