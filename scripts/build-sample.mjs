@@ -119,7 +119,7 @@ export async function generateSampleReportHtml() {
           <li><a href="/sample-report/backlog.md">Markdown backlog</a></li>
           <li><a href="/sample-report/evidence.json">JSON evidence</a></li>
         </ul>
-        <p><a class="btn" href="/report/#precheck">Get a report for your code (A$79)</a></p>
+        <p><a class="btn" href="/report/#precheck">Get the report (A$79)</a></p>
         <p>Have a private ZIP or several repositories? Check your sources on the report page first. <a href="/#invoice">Request an invoice instead.</a></p>
       </section>
       <section class="block wrap">

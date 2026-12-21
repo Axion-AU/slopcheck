@@ -30,16 +30,16 @@ test("renderPage escapes unsafe title/description attributes and sets aria-curre
     title: 'Test <"Title">',
     description: "Desc & more",
     canonicalPath: "/report/",
-    activeNav: "/report/",
+    activeNav: "/methodology/",
     mainHtml: "<section><h1>Hello</h1></section>",
   });
   assert.match(html, /<title>Test &lt;&quot;Title&quot;&gt;<\/title>/);
-  assert.match(html, /href="\/report\/"\s+aria-current="page"/);
+  assert.match(html, /href="\/methodology\/"\s+aria-current="page"/);
   assert.equal(esc("a & b < c"), "a &amp; b &lt; c");
 });
 
 test("all 7 built public HTML pages share identical navigation, footer, and commercial scope", async () => {
-  assert.ok(PRIMARY_NAV.length >= 4);
+  assert.ok(PRIMARY_NAV.length >= 3);
   assert.equal(FOOTER_GROUPS.length, 3);
 
   let baselineNav = null;

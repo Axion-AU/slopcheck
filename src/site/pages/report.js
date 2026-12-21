@@ -1,7 +1,7 @@
 import { renderPage, SITE_URL, STRIPE_URL } from "../layout.js";
 
 export function renderReportPage() {
-  const checkout = `<a id="precheck-checkout-link" class="btn" href="${STRIPE_URL}" data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"purchase-page"}' data-checkout-rail="stripe" data-funnel-price>Continue to Stripe</a>`;
+  const checkout = `<a id="precheck-checkout-link" class="btn" href="${STRIPE_URL}" data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"purchase-page"}' data-checkout-rail="stripe" data-funnel-price>Continue to secure checkout</a>`;
   const invoiceLink = `<a href="/#invoice" data-funnel="lead_form_viewed">Request an invoice</a>`;
 
   return renderPage({
@@ -85,7 +85,7 @@ export function renderReportPage() {
 
         <section id="purchase" class="purchase-panel" aria-labelledby="purchase-heading">
           <div class="offer primary purchase-card">
-            <h2 id="purchase-heading">Comprehensive Assessment</h2>
+            <h2 id="purchase-heading">SlopCheck Comprehensive Assessment</h2>
             <div class="purchase-amount">
               <p class="price" data-funnel-price>A$79</p>
               <p class="purchase-cadence">One-time payment</p>

@@ -111,7 +111,7 @@ const historyList = document.getElementById('local-history-list');
 const clearHistoryBtn = document.getElementById('clear-history-btn');
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-let sourceMode = 'github';
+let sourceMode = 'url';
 let scanning = false;
 let scanToken = 0;
 let activeAbortController = null;
@@ -362,7 +362,7 @@ function insertCompactCta() {
   const link = document.createElement('a');
   link.className = 'btn';
   link.href = href;
-  link.textContent = 'Get my assessment';
+  link.textContent = 'Get the report (A$79)';
   link.setAttribute('data-funnel', 'upgrade_intent');
   link.setAttribute('data-funnel-props', '{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"result-top"}');
   actions.append(link);
@@ -381,7 +381,7 @@ function showRenderedOutcome(resultBundle, parsed, meta) {
   lastRenderState = rendered;
   updateResultAssessmentLinks(resultStripeLink, resultSourceIntakeLink, rendered.privateSource ? 'zip' : 'github');
   if (dom.areasGrid) dom.areasGrid.hidden = false;
-  if (resultStripeLink) resultStripeLink.textContent = 'Get my assessment';
+  if (resultStripeLink) resultStripeLink.textContent = 'Get the report (A$79)';
   if (sponsorSlot) sponsorSlot.hidden = false;
   insertCompactCta();
   const findingsSubtitle = document.getElementById('findings-subtitle');
@@ -455,7 +455,7 @@ function showUrlSurfaceOutcome(urlResult) {
   lastRenderState = rendered;
   updateResultAssessmentLinks(resultStripeLink, resultSourceIntakeLink, 'url');
   if (dom.areasGrid) dom.areasGrid.hidden = false;
-  if (resultStripeLink) resultStripeLink.textContent = 'Get my assessment';
+  if (resultStripeLink) resultStripeLink.textContent = 'Get the report (A$79)';
   insertCompactCta();
   const findingsSubtitle = document.getElementById('findings-subtitle');
   if (findingsSubtitle) findingsSubtitle.textContent = 'Every computed finding in scope is shown in full, with file evidence and a copyable prompt for your coding agent.';
@@ -508,7 +508,7 @@ function showSitePreviewOutcome(preview, source) {
   });
   lastRenderState = rendered;
   updateResultAssessmentLinks(resultStripeLink, resultSourceIntakeLink, 'url');
-  if (resultStripeLink) resultStripeLink.textContent = 'Get the full report';
+  if (resultStripeLink) resultStripeLink.textContent = 'Get the report (A$79)';
 
   if (share) share.hidden = true;
   if (sharePublicRow) sharePublicRow.hidden = true;
@@ -957,11 +957,13 @@ urlInput?.addEventListener('input', () => {
   if (errorBox && !errorBox.hidden) clearError();
 });
 
+updateSourceMode(sourceMode);
 refreshHistoryUi();
 
 const repoParam = new URLSearchParams(window.location.search).get('repo');
 if (repoParam) {
   if (input) input.value = repoParam;
+  updateSourceMode('github');
   runGithubScan(repoParam);
 }
 

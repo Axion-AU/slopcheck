@@ -618,6 +618,14 @@ h1 {
 .btn.ghost:hover { border-color: var(--accent); background: var(--surface-2); color: var(--ink); }
 .fine { font-size: 0.8125rem; color: var(--muted); margin: 0.65rem 0 0; }
 .header-cta { padding: 0.5rem 0.9rem; font-size: 0.82rem; white-space: nowrap; }
+.invoice-details {
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.invoice-details summary { cursor: pointer; font-weight: 650; }
+.invoice-details[open] summary { margin-bottom: 0.75rem; }
 .lead-form { display: grid; gap: 0.9rem; max-width: 34rem; margin: 1.4rem 0 0; }
 .lead-form label { display: grid; gap: 0.35rem; font-size: 0.9rem; color: var(--muted); }
 .lead-form input, .lead-form textarea {
