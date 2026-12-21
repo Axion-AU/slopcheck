@@ -27,6 +27,7 @@ import { assessPublishedUrl, UrlSecurityError } from "./engine/url-assessment.js
 import { redactSecret } from "./engine/schema.js";
 import { CANONICAL_PAYMENT_LINK_ID, isValidCheckoutAmount } from "./stripe/contract.js";
 import { reconcilePaidSessions } from "./stripe/reconcile.js";
+import { sendEmail } from "./email/resend.js";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const MAX_INTAKE_BYTES = 30 * 1024 * 1024;
@@ -149,11 +150,13 @@ function validEmail(value) {
 
 /**
  * No-card invoice request. Validates, rate-limits per IP and stores the lead
- * in KV. It deliberately sends no email: Stripe owns payment receipts and
- * SlopCheck's two transactional messages are report delivery and failure.
- * The mailto form action remains the fallback when this endpoint is unreachable.
+ * in KV. It sends no customer email: Stripe owns payment receipts and
+ * SlopCheck's two customer transactional messages are report delivery and
+ * failure. It does notify the Axion ops inbox, because the KV record expires
+ * after 30 days and an unread request is a lost sale. The mailto form action
+ * remains the fallback when this endpoint is unreachable.
  */
-async function handleLead(request, { env, ctx, seed }) {
+async function handleLead(request, { env, ctx, seed, fetchImpl }) {
   if (request.method !== "POST") {
     return json({ ok: false, error: "method" }, 405, { Allow: "POST" });
   }
@@ -188,6 +191,32 @@ async function handleLead(request, { env, ctx, seed }) {
   const id = crypto.randomUUID();
   const lead = { id, email, repo, note, source: "slopcheck", createdAt: seed.toISOString() };
   await store.put(`lead:${id}`, JSON.stringify(lead), { expirationTtl: 30 * 86400 });
+
+  const notifyTo = env.LEAD_NOTIFY_EMAIL || "hello@axionventures.com.au";
+  if (env.RESEND_API_KEY && notifyTo) {
+    const notice = sendEmail({
+      apiKey: env.RESEND_API_KEY,
+      to: notifyTo,
+      subject: `SlopCheck invoice request: ${repo}`,
+      text: [
+        "A new SlopCheck invoice request arrived.",
+        "",
+        `Lead: ${id}`,
+        `Email: ${email}`,
+        `Repository: ${repo}`,
+        `Note: ${note || "(none)"}`,
+        `Received: ${lead.createdAt}`,
+        "",
+        "Reply to the requester with an invoice and the delivery window, then record the outcome.",
+        "The lead record expires from KV after 30 days.",
+      ].join("\n"),
+      fetchImpl,
+    }).catch((error) => {
+      console.error("lead notification failed", error && error.message);
+    });
+    if (ctx?.waitUntil) ctx.waitUntil(notice);
+    else await notice;
+  }
 
   if (request.headers.get("DNT") !== "1" && request.headers.get("Sec-GPC") !== "1") {
     const event = emitServerEvent(env, "invoice_request_submitted", { rail: "invoice" });
@@ -1007,7 +1036,7 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
     }
 
     if (path === "/api/lead") {
-      return handleLead(request, { env, ctx, seed });
+      return handleLead(request, { env, ctx, seed, fetchImpl });
     }
 
     if (path === "/api/url-assess") {
