@@ -44,3 +44,12 @@ test("public site preview returns no findings for a clean page", () => {
   });
   assert.equal(preview.findings.length, 0);
 });
+
+test("public site preview does not treat a legitimate coming soon label as placeholder copy", () => {
+  const preview = runPublicSitePreview({
+    html: "<html><body><h1>Roadmap</h1><p>macOS support is coming soon.</p></body></html>",
+    css: "body { font-size: 16px; color: #111; }",
+    url: "https://example.com/",
+  });
+  assert.equal(preview.findings.some((f) => f.ruleId === "copy-placeholder"), false);
+});

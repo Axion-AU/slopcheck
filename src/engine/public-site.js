@@ -13,7 +13,7 @@ import { runCopywritingStructuralAudit } from "./scanners/copywriting-core.js";
 
 export const PUBLIC_SITE_PRIORITY = {
   "copy-placeholder": 100,
-  "copy-empty-claims": 95,
+  "copy-empty-claims": 45,
   "ui-undersized-text": 90,
   "ui-hidden-mobile-nav": 88,
   "ui-a11y-focus-removed": 85,
@@ -24,7 +24,7 @@ export const PUBLIC_SITE_PRIORITY = {
   "ui-accent-border": 70,
   "ui-tracked-label": 68,
   "ui-heading-hierarchy": 64,
-  "copy-redundant-heading": 62,
+  "copy-redundant-heading": 40,
   "copy-repeated-messaging": 60,
   "copy-difficult-language": 58,
   "ui-heading-emphasis-fragment": 54,
@@ -85,7 +85,19 @@ export function runPublicSitePreview({ html, css = [], url = "", limit = 3 } = {
   const profile = classifyRepository(tree);
   const ui = runUiDesignScanner({ tree, profile, commitSha: "public-url" });
   const copy = runCopywritingStructuralAudit({ tree, profile, commitSha: "public-url" });
-  const combined = [...(ui.evidence || []), ...(copy.evidence || [])];
+  const snippetOf = (finding) =>
+    String(finding.evidence?.snippet || finding.evidence?.copy?.originalWording || "");
+  const truePlaceholder = /\b(?:lorem\s+ipsum|acme\s+corp|TBD|TODO:\s*\w+|placeholder\s+text)\b|\[insert\s+[^\]]+\]/i;
+  const combined = [...(ui.evidence || []), ...(copy.evidence || [])].filter((finding) => {
+    const snippet = snippetOf(finding);
+    if (finding.ruleId === "copy-placeholder" && /coming\s+soon/i.test(snippet) && !truePlaceholder.test(snippet)) {
+      return false;
+    }
+    if (finding.ruleId === "copy-repeated-messaging" && snippet && !/[a-z0-9]/i.test(snippet)) {
+      return false;
+    }
+    return true;
+  });
 
   const groups = new Map();
   for (const finding of combined) {
