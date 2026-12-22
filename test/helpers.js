@@ -63,6 +63,17 @@ export class MemoryBucket {
   async delete(key) {
     this.objects.delete(key);
   }
+
+  async list({ prefix = "" } = {}) {
+    return {
+      objects: [...this.objects.keys()]
+        .filter((key) => key.startsWith(prefix))
+        .sort()
+        .map((key) => ({ key })),
+      truncated: false,
+      cursor: undefined,
+    };
+  }
 }
 
 export function makeEnv(overrides = {}) {
