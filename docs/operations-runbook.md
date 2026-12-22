@@ -94,8 +94,10 @@ curl -fsS https://slopcheck.axionventures.com.au/health
 # Sandbox, if checking a test order: https://slopcheck-sandbox.finneh.workers.dev/health
 
 # 2. Protected operational status ledger (counts by status, pending scheduled deliveries, top 20 orders without emails)
-TOK="$(grep '^RUNNER_AUTH_TOKEN=' /mnt/storage/Documents/slopcheck-runner/.env | cut -d= -f2-)"
+TOK="$(grep '^RUNNER_AUTH_TOKEN=' /mnt/storage/Documents/slopcheck-runner/.env.prod | cut -d= -f2-)"
 curl -sS -H "Authorization: Bearer $TOK" https://slopcheck.axionventures.com.au/internal/ops/status
+# Durable invoice leads (private response; only call from an authorised operator session)
+curl -sS -H "Authorization: Bearer $TOK" https://slopcheck.axionventures.com.au/internal/ops/leads
 
 # 3. Docker runner health & structured logs on nexus-debian
 docker inspect --format '{{.State.Health.Status}}' slopcheck-runner

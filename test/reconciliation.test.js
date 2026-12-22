@@ -69,13 +69,50 @@ test("invoice rail stores a lead and notifies ops without emailing the customer"
   assert.equal(stored.note, "hello");
   assert.equal(stored.repo, "owner/repo");
   assert.equal(env.LEADS.map.get(`lead:${body.lead_id}:ttl`), 30 * 86400);
+  const durable = JSON.parse(
+    new TextDecoder().decode(env.REPORT_BUCKET.objects.get(`leads/${body.lead_id}.json`).bytes),
+  );
+  assert.equal(durable.email, "buyer@example.com");
+  assert.equal(durable.repo, "owner/repo");
+  assert.equal(body.durable_stored, true);
   const notices = calls.filter((c) => c.url.includes("api.resend.com"));
   assert.equal(notices.length, 1, "one internal notification is sent");
   assert.deepEqual(notices[0].json.to, ["hello@axionventures.com.au"]);
   assert.notEqual(notices[0].json.to[0], "buyer@example.com", "the customer is not emailed");
   assert.match(notices[0].json.subject, /owner\/repo/);
   assert.match(notices[0].json.text, /buyer@example\.com/);
+  assert.match(notices[0].json.text, /internal\/ops\/leads/);
   assert.equal(serverCalls.filter((c) => c.url.includes("analytics.axionventures.com.au/api/send")).length, 1);
+});
+
+test("durable invoice leads are readable through the authenticated ops endpoint only", async () => {
+  const env = makeEnv({ LEADS: memoryKv(), RUNNER_AUTH_TOKEN: "runner-secret" });
+  const { fetch: fetchImpl } = makeFetch();
+  const handler = app(fetchImpl);
+  const created = await handler(
+    leadRequest({ email: "buyer@example.com", repo: "owner/repo", note: "invoice please" }),
+    env,
+  );
+  assert.equal(created.status, 200);
+  const { lead_id: leadId } = await created.json();
+
+  const denied = await handler(new Request("https://slopcheck.test/internal/ops/leads"), env);
+  assert.equal(denied.status, 401);
+
+  const allowed = await handler(
+    new Request("https://slopcheck.test/internal/ops/leads", {
+      headers: { Authorization: "Bearer runner-secret" },
+    }),
+    env,
+  );
+  assert.equal(allowed.status, 200);
+  const body = await allowed.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.totalLeads, 1);
+  assert.equal(body.leads.length, 1);
+  assert.equal(body.leads[0].id, leadId);
+  assert.equal(body.leads[0].email, "buyer@example.com");
+  assert.equal(body.leads[0].repo, "owner/repo");
 });
 
 test("invoice rail validates input, rate limits and rejects non-POST", async () => {
