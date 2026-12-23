@@ -1,0 +1,18 @@
+{
+  "commit": "02924719f398dee2a53606459f91239c57f6cb3a",
+  "branch": "chore/backmerge-main-20261223",
+  "base": "develop",
+  "scope": "Branch alignment only: back-merge main (ad999bc, including release 147 and hotfix 145) into develop after the 2026-12-23 release. No content is authored, no product code, offer or price is changed. Purpose: stop the next feature branch forking from a develop that lacks production fixes.",
+  "files": [],
+  "checks": {
+    "merge": "git merge --no-ff origin/main: clean, no conflicts",
+    "tree_equality": "git diff HEAD origin/main is empty; the merged tree is byte-identical to main; origin/develop was a strict ancestor of origin/main (21 ahead, 0 behind)",
+    "unit_tests": "npm ci then npm test on the merged tree: 289 tests, 289 pass, 0 fail"
+  },
+  "independent_review": {
+    "reviewer": "cohere/command-a-reasoning-08-2025 via the local FreeLLM router, fresh context, not the author",
+    "verdict": "PASS, risk negligible, no blocking findings",
+    "notes": "Given the git facts and test result; confirmed no content change beyond aligning develop with already-released main; condition: keep a conventional back-merge commit message, which is 'Back-merge main into develop after release 147'."
+  },
+  "rollback": "Before merge: close the PR and delete chore/backmerge-main-20261223; develop is unchanged at 74d9f58. After merge: git revert -m 1 the merge commit, or reset develop to 74d9f58 (no content is lost because the merged tree equals main)."
+}
