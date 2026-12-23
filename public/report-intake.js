@@ -107,6 +107,37 @@ function renderPrecheckResult(submission, relResult) {
     outputBox.append(list);
   }
 
+  const singlePublicRepo = !submission.privateSource && relResult.profiles.length === 1 && lastSubmission?.urls?.length === 1;
+  if (singlePublicRepo) {
+    const repoUrl = lastSubmission.urls[0];
+    const box = el('div', 'precheck-banner ok');
+    box.append(el('strong', null, 'One public repository.'));
+    box.append(el('p', null, 'Continue to secure checkout when you are ready. Paste this URL into the repository field at checkout.'));
+    const row = el('div', 'share-row');
+    const urlField = el('input');
+    urlField.type = 'text';
+    urlField.readOnly = true;
+    urlField.value = repoUrl;
+    urlField.setAttribute('aria-label', 'Repository URL to paste at checkout');
+    const copyBtn = el('button', 'btn-secondary', 'Copy repository URL');
+    copyBtn.type = 'button';
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(repoUrl);
+        copyBtn.textContent = 'Copied';
+      } catch {
+        copyBtn.textContent = 'Copy failed';
+      }
+      setTimeout(() => { copyBtn.textContent = 'Copy repository URL'; }, 2200);
+    });
+    row.append(urlField, copyBtn);
+    box.append(row);
+    const link = el('a', 'btn', 'Continue to secure checkout');
+    link.href = '#purchase';
+    box.append(link);
+    outputBox.append(box);
+  }
+
   const hasClarification = Boolean(clarifyInput?.value?.trim());
   const needsClarification = relResult.ambiguousPairs.length > 0 && !hasClarification;
   if (clarifyWrap) {

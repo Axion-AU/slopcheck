@@ -47,6 +47,7 @@ export { parseZipArchive, ZipSecurityError } from "../ingestion/zip.js";
 export { checkSubmissionEntitlement, getEntitlement, PRODUCTS } from "../products/entitlements.js";
 export { analyseProjectRelationships, RELATIONSHIP_STATUS } from "../project/relationships.js";
 export { consolidateMultiRepoAssessment, runCombinedSystemAnalysis } from "../project/system-analysis.js";
+export { runPublicSitePreview, PUBLIC_SITE_PRIORITY } from "./public-site.js";
 export {
   ASSESSMENT_SCHEMA_VERSION,
   buildPortableContract,

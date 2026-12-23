@@ -5,6 +5,7 @@
  *   GET  /report/:orderId            Signed expiring PDF/MD download
  *   GET  /health                     Binding presence, no secret values
  *   GET  /internal/ops/status        Authenticated read-only order/job status summary
+ *   GET  /internal/ops/leads         Authenticated read-only invoice lead records
  *   POST /internal/jobs/claim        Runner job lease claim (bearer auth)
  *   POST /internal/jobs/:id/heartbeat  Runner lease heartbeat (bearer auth)
  *   POST /internal/jobs/:id/complete Finalise report & deliver emails (bearer auth)
@@ -23,10 +24,11 @@ import { createFulfilment, resolveDeliveryWindow } from "./fulfilment.js";
 import { claimNextJob, heartbeatJob, pinJobRevision } from "./jobs/queue.js";
 import { constantTimeEqual, describeFailure, verifyStripeSignature } from "./webhook/signature.js";
 import { verifyDownload } from "./report/link.js";
-import { assessPublishedUrl, UrlSecurityError } from "./engine/url-assessment.js";
+import { assessPublishedUrl, fetchPublishedSiteSource, UrlSecurityError } from "./engine/url-assessment.js";
 import { redactSecret } from "./engine/schema.js";
 import { CANONICAL_PAYMENT_LINK_ID, isValidCheckoutAmount } from "./stripe/contract.js";
 import { reconcilePaidSessions } from "./stripe/reconcile.js";
+import { sendEmail } from "./email/resend.js";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const MAX_INTAKE_BYTES = 30 * 1024 * 1024;
@@ -149,11 +151,13 @@ function validEmail(value) {
 
 /**
  * No-card invoice request. Validates, rate-limits per IP and stores the lead
- * in KV. It deliberately sends no email: Stripe owns payment receipts and
- * SlopCheck's two transactional messages are report delivery and failure.
- * The mailto form action remains the fallback when this endpoint is unreachable.
+ * in KV and the durable report store. It sends no customer email: Stripe owns
+ * payment receipts and SlopCheck's two customer transactional messages are
+ * report delivery and failure. It notifies the Axion ops inbox so a request
+ * is not dependent on someone opening the KV namespace. The mailto form action
+ * remains the fallback when this endpoint is unreachable.
  */
-async function handleLead(request, { env, ctx, seed }) {
+async function handleLead(request, { env, ctx, seed, fetchImpl, store }) {
   if (request.method !== "POST") {
     return json({ ok: false, error: "method" }, 405, { Allow: "POST" });
   }
@@ -174,27 +178,58 @@ async function handleLead(request, { env, ctx, seed }) {
   if (!parsed) return json({ ok: false, error: "invalid_repo" }, 400);
   const repo = `${parsed.owner}/${parsed.repo}`;
 
-  const store = env.LEADS;
-  if (!store) return json({ ok: false, error: "not_configured" }, 503);
+  const leadKv = env.LEADS;
+  if (!leadKv) return json({ ok: false, error: "not_configured" }, 503);
 
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const day = seed.toISOString().slice(0, 10);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${day}:${ip}`));
   const rateKey = `rl:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
-  const count = Number(await store.get(rateKey)) || 0;
+  const count = Number(await leadKv.get(rateKey)) || 0;
   if (count >= 10) return json({ ok: false, error: "rate_limited" }, 429);
-  await store.put(rateKey, String(count + 1), { expirationTtl: 86400 });
+  await leadKv.put(rateKey, String(count + 1), { expirationTtl: 86400 });
 
   const id = crypto.randomUUID();
   const lead = { id, email, repo, note, source: "slopcheck", createdAt: seed.toISOString() };
-  await store.put(`lead:${id}`, JSON.stringify(lead), { expirationTtl: 30 * 86400 });
+  await leadKv.put(`lead:${id}`, JSON.stringify(lead), { expirationTtl: 30 * 86400 });
+  let durableStored = false;
+  if (store.durable) {
+    await store.putStoredJson(`leads/${id}.json`, lead);
+    durableStored = true;
+  }
+
+  const notifyTo = env.LEAD_NOTIFY_EMAIL || "hello@axionventures.com.au";
+  if (env.RESEND_API_KEY && notifyTo) {
+    const notice = sendEmail({
+      apiKey: env.RESEND_API_KEY,
+      to: notifyTo,
+      subject: `SlopCheck invoice request: ${repo}`,
+      text: [
+        "A new SlopCheck invoice request arrived.",
+        "",
+        `Lead: ${id}`,
+        `Email: ${email}`,
+        `Repository: ${repo}`,
+        `Note: ${note || "(none)"}`,
+        `Received: ${lead.createdAt}`,
+        "",
+        "Reply to the requester with an invoice and the delivery window, then record the outcome.",
+        "The authoritative record is in the private report store and is available through the authenticated /internal/ops/leads endpoint. The short-lived KV copy expires after 30 days.",
+      ].join("\n"),
+      fetchImpl,
+    }).catch((error) => {
+      console.error("lead notification failed", error && error.message);
+    });
+    if (ctx?.waitUntil) ctx.waitUntil(notice);
+    else await notice;
+  }
 
   if (request.headers.get("DNT") !== "1" && request.headers.get("Sec-GPC") !== "1") {
     const event = emitServerEvent(env, "invoice_request_submitted", { rail: "invoice" });
     if (ctx?.waitUntil) ctx.waitUntil(event);
     else await event;
   }
-  return json({ ok: true, lead_id: id, stored: true, email_sent: false }, 200);
+  return json({ ok: true, lead_id: id, stored: true, durable_stored: durableStored, email_sent: false }, 200);
 }
 
 async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
@@ -642,6 +677,47 @@ async function handleUrlAssess(request, { env, fetchImpl, seed }) {
   }
 }
 
+async function handleSitePreview(request, { env, fetchImpl, seed }) {
+  if (request.method !== "POST") {
+    return json({ ok: false, error: "method" }, 405, { Allow: "POST" });
+  }
+  const body = await readJsonBody(request);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ ok: false, code: "bad_json", error: "Send JSON with a url field." }, 400);
+  }
+  const rawUrl = typeof body.url === "string" ? body.url.trim() : "";
+  if (!rawUrl) {
+    return json({ ok: false, code: "invalid_url", error: "Enter a public http:// or https:// website URL." }, 400);
+  }
+
+  if (env.LEADS) {
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const hourBucket = seed.toISOString().slice(0, 13);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`site:${hourBucket}:${ip}`));
+    const rateKey = `siterl:${Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+    const count = Number(await env.LEADS.get(rateKey)) || 0;
+    if (count >= 30) {
+      return json({
+        ok: false,
+        code: "rate_limited",
+        error: "Rate limit reached for public page previews (30 per hour). Try again shortly or use Local ZIP mode.",
+      }, 429);
+    }
+    await env.LEADS.put(rateKey, String(count + 1), { expirationTtl: 3600 });
+  }
+
+  try {
+    const result = await fetchPublishedSiteSource(rawUrl, { fetchImpl });
+    return json(result, 200);
+  } catch (err) {
+    if (err instanceof UrlSecurityError) {
+      const status = err.code === "timeout" ? 504 : err.code === "fetch_failed" ? 502 : err.code === "not_html" ? 415 : 400;
+      return json({ ok: false, code: err.code, error: err.message }, status);
+    }
+    return json({ ok: false, code: "site_preview_failed", error: "Could not read that public page." }, 502);
+  }
+}
+
 const FEEDBACK_KINDS = new Set([
   "false_positive",
   "legitimate_exception",
@@ -927,6 +1003,7 @@ async function handleOpsStatus(request, { env, store }) {
   const orderKeys = await store.listKeys("orders/");
   const jobKeys = await store.listStoredKeys("jobs/");
   const scheduledKeys = await store.listStoredKeys("scheduled-deliveries/");
+  const leadKeys = await store.listStoredKeys("leads/");
   const orders = [];
   for (const key of orderKeys.slice(-50)) {
     const rec = await store.getJson(key);
@@ -957,10 +1034,46 @@ async function handleOpsStatus(request, { env, store }) {
     ok: true,
     totalOrders: orderKeys.length,
     totalJobs: jobKeys.length,
+    totalLeads: leadKeys.length,
     pendingScheduledDeliveries: scheduledKeys.length,
     countsByStatus,
     recentOrders,
   });
+}
+
+async function handleOpsLeads(request, { env, store }) {
+  if (!methodAllowed(request, ["GET"])) return json({ error: "Method not allowed." }, 405);
+  if (!verifyRunnerAuth(request, env.RUNNER_AUTH_TOKEN)) {
+    return json({ error: "Unauthorised runner token." }, 401);
+  }
+  const keys = await store.listStoredKeys("leads/");
+  const leads = [];
+  for (const key of keys) {
+    const record = await store.getStoredJson(key);
+    if (record) leads.push(record);
+  }
+  leads.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  return json({
+    ok: true,
+    totalLeads: keys.length,
+    returnedLeads: leads.length,
+    leads,
+  });
+}
+
+async function cleanupExpiredLeads(store, now) {
+  if (!store.durableReports) return 0;
+  const keys = await store.listStoredKeys("leads/");
+  let removed = 0;
+  for (const key of keys) {
+    const record = await store.getStoredJson(key);
+    const created = Date.parse(record?.createdAt || "");
+    if (!Number.isFinite(created) || now.getTime() - created > 30 * 86400 * 1000) {
+      await store.deleteStored(key);
+      removed += 1;
+    }
+  }
+  return removed;
 }
 
 async function handleOpsDispatchDue(request, { env, fulfilment }) {
@@ -1007,11 +1120,15 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
     }
 
     if (path === "/api/lead") {
-      return handleLead(request, { env, ctx, seed });
+      return handleLead(request, { env, ctx, seed, fetchImpl, store });
     }
 
     if (path === "/api/url-assess") {
       return handleUrlAssess(request, { env, fetchImpl, seed });
+    }
+
+    if (path === "/api/site-preview") {
+      return handleSitePreview(request, { env, fetchImpl, seed });
     }
 
     if (path === "/api/feedback") {
@@ -1029,6 +1146,10 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
 
     if (path === "/internal/ops/status") {
       return handleOpsStatus(request, { env, store });
+    }
+
+    if (path === "/internal/ops/leads") {
+      return handleOpsLeads(request, { env, store });
     }
 
     if (path === "/internal/ops/dispatch-due") {
@@ -1081,8 +1202,10 @@ export function createScheduledHandler({ fetchImpl = fetch, now = () => new Date
       // than depending solely on the public Worker's separate cron.
     }
     const deliveries = await fulfilment.dispatchDueDeliveries();
-    if (env.ASSETS && store.durableReports && new Date(_controller?.scheduledTime ?? now()).getUTCMinutes() === 7) {
+    const scheduledAt = new Date(_controller?.scheduledTime ?? now());
+    if (env.ASSETS && store.durableReports && scheduledAt.getUTCMinutes() === 7) {
       await refreshAssessmentActivity(store);
+      await cleanupExpiredLeads(store, scheduledAt);
     }
     return reconciliation ? { ...deliveries, reconciliation } : deliveries;
   };

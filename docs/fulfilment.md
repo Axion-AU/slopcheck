@@ -171,7 +171,7 @@ Before activating checkout, verify the hooks health endpoint, the runner’s hoo
 
 ### Invoice requests
 
-The public Worker stores an invoice request under `lead:` in the LEADS KV namespace for 30 days. The invoice owner should review that prefix in the Cloudflare dashboard or use `wrangler kv key list --binding LEADS --prefix lead: --remote` from an authorised operator session. Reply with invoice and delivery details, then remove the processed lead. Existing records written before the expiry policy need an operator review and deletion. The form also offers a separate email link.
+The public Worker stores an invoice request in the private `REPORT_BUCKET` under `leads/<id>.json` for up to 30 days and keeps a short-lived `lead:` KV copy. The durable record is readable from `/internal/ops/leads` with the existing `RUNNER_AUTH_TOKEN`; no account-level KV permission is required. A scheduled cleanup removes records older than 30 days. The Worker also sends one internal notification to the Axion ops inbox. Reply with invoice and delivery details, then remove the processed lead. The form also offers a separate email link.
 
 ## Current offer state
 
