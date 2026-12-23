@@ -8,6 +8,7 @@ import {
   parseRepo,
   pickFiles,
   runBrowserAssessment,
+  runPublicSitePreview,
 } from './assessment-engine.js';
 import { ScanError, getRepoMeta, getRepoRevision, getTree, sampleFiles } from './github.js';
 import { updateScoreSharing } from './score-sharing.js';
@@ -21,6 +22,7 @@ import {
   renderResultView,
   renderUrlSurfaceView,
 } from './render-result.js';
+import { renderSitePreviewView } from './render-site-preview.js';
 
 const HISTORY_KEY = 'slopcheck_local_history_v1';
 const HISTORY_PREF_KEY = 'slopcheck_save_history_v1';
@@ -109,7 +111,7 @@ const historyList = document.getElementById('local-history-list');
 const clearHistoryBtn = document.getElementById('clear-history-btn');
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-let sourceMode = 'github';
+let sourceMode = 'url';
 let scanning = false;
 let scanToken = 0;
 let activeAbortController = null;
@@ -157,7 +159,7 @@ function setBusy(isBusy) {
     } else if (sourceMode === 'zip') {
       button.textContent = 'Assess ZIP archive';
     } else if (sourceMode === 'url') {
-      button.textContent = 'Assess published URL';
+      button.textContent = 'Check the public page';
     } else {
       button.textContent = 'Assess repository';
     }
@@ -340,6 +342,34 @@ function downloadTextFile(filename, mimeType, text) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function insertCompactCta() {
+  document.getElementById('result-cta-compact')?.remove();
+  const scorecard = document.getElementById('scorecard');
+  const href = resultStripeLink?.getAttribute('href');
+  if (!scorecard || !href) return;
+  const card = document.createElement('div');
+  card.id = 'result-cta-compact';
+  card.className = 'result-cta compact';
+  const copy = document.createElement('div');
+  copy.className = 'result-cta-copy';
+  const title = document.createElement('p');
+  title.innerHTML = '<strong>Want the full-tree report?</strong>';
+  const detail = document.createElement('p');
+  detail.textContent = 'A$79. Full-tree assessment, PDF report, prioritised Markdown backlog and JSON evidence by email in 30 to 90 minutes.';
+  copy.append(title, detail);
+  const actions = document.createElement('div');
+  actions.className = 'result-cta-actions';
+  const link = document.createElement('a');
+  link.className = 'btn';
+  link.href = href;
+  link.textContent = 'Get the report (A$79)';
+  link.setAttribute('data-funnel', 'upgrade_intent');
+  link.setAttribute('data-funnel-props', '{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"result-top"}');
+  actions.append(link);
+  card.append(copy, actions);
+  scorecard.insertAdjacentElement('afterend', card);
+}
+
 function showRenderedOutcome(resultBundle, parsed, meta) {
   if (feedbackPanel) feedbackPanel.hidden = true;
   const rendered = renderResultView(dom, {
@@ -350,6 +380,12 @@ function showRenderedOutcome(resultBundle, parsed, meta) {
   });
   lastRenderState = rendered;
   updateResultAssessmentLinks(resultStripeLink, resultSourceIntakeLink, rendered.privateSource ? 'zip' : 'github');
+  if (dom.areasGrid) dom.areasGrid.hidden = false;
+  if (resultStripeLink) resultStripeLink.textContent = 'Get the report (A$79)';
+  if (sponsorSlot) sponsorSlot.hidden = false;
+  insertCompactCta();
+  const findingsSubtitle = document.getElementById('findings-subtitle');
+  if (findingsSubtitle) findingsSubtitle.textContent = 'Every computed finding in scope is shown in full, with file evidence and a copyable prompt for your coding agent.';
 
   for (const btn of filterBtns) {
     btn.classList.toggle('active', btn.dataset.areaFilter === 'all');
@@ -395,7 +431,10 @@ function showRenderedOutcome(resultBundle, parsed, meta) {
 
   updateScoreSharing(rendered, meta?.treeSha);
   saveHistoryEntry(rendered);
-  if (sponsorSlot) mountSponsorSlot(sponsorSlot);
+  if (sponsorSlot) {
+    sponsorSlot.hidden = false;
+    mountSponsorSlot(sponsorSlot);
+  }
 
   clearProgress();
   if (result) result.hidden = false;
@@ -415,6 +454,11 @@ function showUrlSurfaceOutcome(urlResult) {
   rendered.portableContract = buildPortableContract({ urlResult });
   lastRenderState = rendered;
   updateResultAssessmentLinks(resultStripeLink, resultSourceIntakeLink, 'url');
+  if (dom.areasGrid) dom.areasGrid.hidden = false;
+  if (resultStripeLink) resultStripeLink.textContent = 'Get the report (A$79)';
+  insertCompactCta();
+  const findingsSubtitle = document.getElementById('findings-subtitle');
+  if (findingsSubtitle) findingsSubtitle.textContent = 'Every computed finding in scope is shown in full, with file evidence and a copyable prompt for your coding agent.';
 
   if (share) share.hidden = false;
   if (sharePublicRow) sharePublicRow.hidden = true;
@@ -441,7 +485,10 @@ function showUrlSurfaceOutcome(urlResult) {
     result.removeAttribute('data-score');
   }
 
-  if (sponsorSlot) mountSponsorSlot(sponsorSlot);
+  if (sponsorSlot) {
+    sponsorSlot.hidden = false;
+    mountSponsorSlot(sponsorSlot);
+  }
 
   clearProgress();
   if (result) result.hidden = false;
@@ -449,8 +496,66 @@ function showUrlSurfaceOutcome(urlResult) {
   result?.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
 }
 
+function showSitePreviewOutcome(preview, source) {
+  if (feedbackPanel) feedbackPanel.hidden = true;
+  document.getElementById('result-cta-compact')?.remove();
+  const targetUrl = source.finalUrl || source.requestedUrl;
+  const shareUrl = `https://slopcheck.axionventures.com.au/?url=${encodeURIComponent(targetUrl)}`;
+  const rendered = renderSitePreviewView(dom, preview, {
+    url: targetUrl,
+    shareUrl,
+    cssCount: (source.css || []).length,
+  });
+  lastRenderState = rendered;
+  updateResultAssessmentLinks(resultStripeLink, resultSourceIntakeLink, 'url');
+  if (resultStripeLink) resultStripeLink.textContent = 'Get the report (A$79)';
+
+  if (share) share.hidden = true;
+  if (sharePublicRow) sharePublicRow.hidden = true;
+  if (sharePrivateNote) sharePrivateNote.hidden = true;
+  if (scoreSharing) scoreSharing.hidden = true;
+  if (copyRepoUrlBtn) copyRepoUrlBtn.hidden = true;
+  if (copyStatus) copyStatus.textContent = '';
+  if (sponsorSlot) sponsorSlot.hidden = true;
+
+  lastSummaryText = [
+    `SlopCheck public page preview: ${targetUrl}`,
+    "",
+    ...preview.findings.map(
+      (finding) =>
+        `${finding.title}\nWhy it matters: ${finding.why}\nWhat we found: ${finding.evidence}\nWhat to do: ${finding.action}`,
+    ),
+  ].join("\n");
+
+  if (result) {
+    result.setAttribute('data-repo-public', 'true');
+    result.setAttribute('data-source-mode', 'url');
+    result.setAttribute('data-grade', rendered.verdictLabel || '');
+    result.setAttribute('data-findings', String(preview.findings.length));
+    result.removeAttribute('data-score');
+  }
+
+  clearProgress();
+  if (result) result.hidden = false;
+  resultHeading?.focus({ preventScroll: true });
+  result?.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
+}
+
+function looksLikeWebsite(value) {
+  const v = String(value || '').trim();
+  if (!v || /github\.com/i.test(v)) return false;
+  if (/^https?:\/\//i.test(v)) return true;
+  return /^[^/\s]+\.[^/\s]+(?:\/.*)?$/.test(v);
+}
+
 async function runGithubScan(rawInput) {
   if (scanning) return;
+  const raw = String(rawInput || '').trim();
+  if (looksLikeWebsite(raw)) {
+    if (urlInput) urlInput.value = raw;
+    updateSourceMode('url');
+    return runUrlScan(raw);
+  }
   clearError();
   if (zipPickerModal) zipPickerModal.hidden = true;
   if (result) result.hidden = true;
@@ -463,7 +568,7 @@ async function runGithubScan(rawInput) {
 
   let parsed = null;
   try {
-    parsed = parseRepo(String(rawInput || '').trim());
+    parsed = parseRepo(raw);
   } catch {
     parsed = null;
   }
@@ -472,7 +577,7 @@ async function runGithubScan(rawInput) {
     setBusy(false);
     showError(
       'Enter a public GitHub repository',
-      'Use owner/repository (for example expressjs/express) or paste the full GitHub URL, or switch to Local ZIP to upload private source.'
+      'Use owner/repository (for example expressjs/express), paste the full GitHub URL, switch to Published App URL for a live site, or switch to Local ZIP to upload private source.'
     );
     input?.focus();
     return;
@@ -667,8 +772,8 @@ async function runUrlScan(rawInput) {
   activeAbortController = controller;
 
   try {
-    setProgress('Inspecting published headers, HTML metadata, and links', 45);
-    const res = await fetch('/api/url-assess', {
+    setProgress('Reading the public page and its stylesheets', 35);
+    const res = await fetch('/api/site-preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: candidate }),
@@ -677,15 +782,22 @@ async function runUrlScan(rawInput) {
     const body = await res.json().catch(() => null);
     if (token !== scanToken) return;
     if (!res.ok || !body?.ok) {
-      showError('Published URL could not be assessed', body?.error || `Request failed with HTTP ${res.status}.`);
+      showError('Published URL could not be previewed', body?.error || `Request failed with HTTP ${res.status}.`);
       return;
     }
     if (urlInput) urlInput.value = body.finalUrl || candidate;
-    showUrlSurfaceOutcome(body);
+    setProgress('Ranking the design and copy findings', 70);
+    const preview = runPublicSitePreview({
+      html: body.html,
+      css: body.css || [],
+      url: body.finalUrl || candidate,
+      limit: 3,
+    });
+    showSitePreviewOutcome(preview, body);
   } catch (err) {
     if (token !== scanToken) return;
     if (err?.name === 'AbortError') return;
-    showError('Published URL could not be assessed', err?.message || 'The surface check request failed.');
+    showError('Published URL could not be previewed', err?.message || 'The public page preview request failed.');
   } finally {
     if (token === scanToken) {
       activeAbortController = null;
@@ -845,10 +957,19 @@ urlInput?.addEventListener('input', () => {
   if (errorBox && !errorBox.hidden) clearError();
 });
 
+updateSourceMode(sourceMode);
 refreshHistoryUi();
 
 const repoParam = new URLSearchParams(window.location.search).get('repo');
 if (repoParam) {
   if (input) input.value = repoParam;
+  updateSourceMode('github');
   runGithubScan(repoParam);
+}
+
+const urlParam = new URLSearchParams(window.location.search).get('url');
+if (urlParam) {
+  if (urlInput) urlInput.value = urlParam;
+  updateSourceMode('url');
+  runUrlScan(urlParam);
 }

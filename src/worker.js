@@ -24,7 +24,7 @@ import { createFulfilment, resolveDeliveryWindow } from "./fulfilment.js";
 import { claimNextJob, heartbeatJob, pinJobRevision } from "./jobs/queue.js";
 import { constantTimeEqual, describeFailure, verifyStripeSignature } from "./webhook/signature.js";
 import { verifyDownload } from "./report/link.js";
-import { assessPublishedUrl, UrlSecurityError } from "./engine/url-assessment.js";
+import { assessPublishedUrl, fetchPublishedSiteSource, UrlSecurityError } from "./engine/url-assessment.js";
 import { redactSecret } from "./engine/schema.js";
 import { CANONICAL_PAYMENT_LINK_ID, isValidCheckoutAmount } from "./stripe/contract.js";
 import { reconcilePaidSessions } from "./stripe/reconcile.js";
@@ -677,6 +677,47 @@ async function handleUrlAssess(request, { env, fetchImpl, seed }) {
   }
 }
 
+async function handleSitePreview(request, { env, fetchImpl, seed }) {
+  if (request.method !== "POST") {
+    return json({ ok: false, error: "method" }, 405, { Allow: "POST" });
+  }
+  const body = await readJsonBody(request);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ ok: false, code: "bad_json", error: "Send JSON with a url field." }, 400);
+  }
+  const rawUrl = typeof body.url === "string" ? body.url.trim() : "";
+  if (!rawUrl) {
+    return json({ ok: false, code: "invalid_url", error: "Enter a public http:// or https:// website URL." }, 400);
+  }
+
+  if (env.LEADS) {
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const hourBucket = seed.toISOString().slice(0, 13);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`site:${hourBucket}:${ip}`));
+    const rateKey = `siterl:${Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+    const count = Number(await env.LEADS.get(rateKey)) || 0;
+    if (count >= 30) {
+      return json({
+        ok: false,
+        code: "rate_limited",
+        error: "Rate limit reached for public page previews (30 per hour). Try again shortly or use Local ZIP mode.",
+      }, 429);
+    }
+    await env.LEADS.put(rateKey, String(count + 1), { expirationTtl: 3600 });
+  }
+
+  try {
+    const result = await fetchPublishedSiteSource(rawUrl, { fetchImpl });
+    return json(result, 200);
+  } catch (err) {
+    if (err instanceof UrlSecurityError) {
+      const status = err.code === "timeout" ? 504 : err.code === "fetch_failed" ? 502 : err.code === "not_html" ? 415 : 400;
+      return json({ ok: false, code: err.code, error: err.message }, status);
+    }
+    return json({ ok: false, code: "site_preview_failed", error: "Could not read that public page." }, 502);
+  }
+}
+
 const FEEDBACK_KINDS = new Set([
   "false_positive",
   "legitimate_exception",
@@ -1084,6 +1125,10 @@ export function createApp({ fetchImpl = fetch, now = () => new Date(), logger = 
 
     if (path === "/api/url-assess") {
       return handleUrlAssess(request, { env, fetchImpl, seed });
+    }
+
+    if (path === "/api/site-preview") {
+      return handleSitePreview(request, { env, fetchImpl, seed });
     }
 
     if (path === "/api/feedback") {

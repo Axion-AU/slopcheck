@@ -26,7 +26,7 @@ test("E2E site assets, SEO internal links, JSON-LD offers, and browser import pa
   assert.match(indexHtml, /rel="canonical"/);
   assert.ok(indexHtml.includes(`href="${STRIPE_URL}"`));
   assert.ok(reportHtml.includes(`href="${STRIPE_URL}"`));
-  assert.match(reportHtml, /Continue to Stripe/);
+  assert.match(reportHtml, /Continue to secure checkout/);
   assert.doesNotMatch(reportHtml, /Checkout is paused/);
   assert.match(indexHtml, /"@type":\s*"Offer"/);
   assert.match(indexHtml, /"price":\s*"79"/);

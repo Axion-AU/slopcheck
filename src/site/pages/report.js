@@ -1,7 +1,7 @@
 import { renderPage, SITE_URL, STRIPE_URL } from "../layout.js";
 
 export function renderReportPage() {
-  const checkout = `<a id="precheck-checkout-link" class="btn" href="${STRIPE_URL}" data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"purchase-page"}' data-checkout-rail="stripe" data-funnel-price>Continue to Stripe</a>`;
+  const checkout = `<a id="precheck-checkout-link" class="btn" href="${STRIPE_URL}" data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"purchase-page"}' data-checkout-rail="stripe" data-funnel-price>Continue to secure checkout</a>`;
   const invoiceLink = `<a href="/#invoice" data-funnel="lead_form_viewed">Request an invoice</a>`;
 
   return renderPage({
@@ -10,6 +10,7 @@ export function renderReportPage() {
       "Assess one repository or a connected multi-repository software system and receive a consolidated PDF report with a prioritised remediation backlog.",
     canonicalPath: "/report/",
     activeNav: "/report/",
+    useReportIntake: true,
     jsonLd: {
       "@context": "https://schema.org",
       "@type": "SoftwareApplication",
@@ -37,13 +38,17 @@ export function renderReportPage() {
         <h1>A codebase assessment with a backlog you can act on</h1>
         <p class="lede">Assess one repository or a connected system. Get a PDF report, a prioritised Markdown backlog, and the evidence behind each finding.</p>
         <a class="report-sample-link" href="/sample-report/">View a sample report <span aria-hidden="true">→</span></a>
-        <a class="report-price-link" href="#purchase">A$79 · Checkout options</a>
+        <div class="report-mobile-offer">
+          <strong>A$79 Comprehensive Assessment</strong>
+          <p>PDF report, Markdown backlog and JSON evidence by email in 30 to 90 minutes.</p>
+          <a class="btn" href="#purchase">Continue to secure checkout</a>
+        </div>
       </section>
 
       <div class="report-workspace wrap">
         <section id="precheck" class="report-sources" aria-labelledby="precheck-heading">
           <h2 id="precheck-heading">Add your source code</h2>
-          <p>For a private ZIP or several repositories, check your sources and prepare checkout here. For one public repository, you can enter its URL directly in Stripe.</p>
+          <p>For a private ZIP or several repositories, check your sources and prepare checkout here. For one public repository, check it below and continue to secure checkout; we will show the URL to paste.</p>
           <form id="precheck-form" class="precheck-box" novalidate>
             <div class="precheck-field">
               <label for="precheck-urls">Public GitHub repositories</label>
@@ -65,7 +70,7 @@ export function renderReportPage() {
             </div>
             <div id="precheck-output" class="precheck-feedback" role="status" aria-live="polite"></div>
             <div id="intake-token-box" class="intake-token-box" hidden>
-              <p tabindex="-1"><strong>Checkout reference ready.</strong> In Stripe, paste this reference into the field labelled “Public GitHub repository URL (owner/repo)”. You do not need to make your code public.</p>
+              <p tabindex="-1"><strong>Checkout reference ready.</strong> In Stripe, paste this reference into the repository field. If the label asks for a public GitHub repository URL, paste the reference there; you do not need to make your code public.</p>
               <p class="hint">This reference expires 2 hours after it was prepared. If it expires before you pay, prepare checkout again to get a new one.</p>
               <p id="intake-expiry-note" class="hint" hidden></p>
               <label for="intake-token-value">Checkout reference</label>
@@ -80,7 +85,7 @@ export function renderReportPage() {
 
         <section id="purchase" class="purchase-panel" aria-labelledby="purchase-heading">
           <div class="offer primary purchase-card">
-            <h2 id="purchase-heading">Comprehensive Assessment</h2>
+            <h2 id="purchase-heading">SlopCheck Comprehensive Assessment</h2>
             <div class="purchase-amount">
               <p class="price" data-funnel-price>A$79</p>
               <p class="purchase-cadence">One-time payment</p>

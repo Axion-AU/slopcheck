@@ -12,7 +12,6 @@ const FAVICON_URI =
 
 export const PRIMARY_NAV = [
   { href: "/", label: "Scanner" },
-  { href: "/report/", label: "Paid report" },
   { href: "/methodology/", label: "Methodology" },
   { href: "/ci/", label: "GitHub Action" },
 ];
@@ -22,7 +21,7 @@ export const FOOTER_GROUPS = [
     heading: "Product",
     links: [
       { href: "/", label: "Free browser scanner" },
-      { href: "/report/", label: "Paid assessment (A$79)" },
+      { href: "/report/", label: "Comprehensive Assessment (A$79)" },
       { href: "/#invoice", label: "Request an invoice", funnel: "lead_form_viewed", funnelProps: { rail: "invoice" } },
       { href: "/sample-report/", label: "Sample report" },
       { href: "/ci/", label: "GitHub Action" },
@@ -54,18 +53,13 @@ export function esc(value) {
     .replace(/"/g, "&quot;");
 }
 
-function renderHeader(activeNav, useReportIntake) {
+function renderHeader(activeNav) {
   const links = PRIMARY_NAV.map((item) => {
     const current = item.href === activeNav ? ' aria-current="page"' : "";
     return `<a href="${esc(item.href)}"${current}>${esc(item.label)}</a>`;
   }).join("\n      ");
 
-  const cta = useReportIntake
-    ? `<a class="btn header-cta" href="/report/#precheck">Get a report (A$79)</a>`
-    : `<a class="btn header-cta" href="${STRIPE_URL}"
-       data-funnel="upgrade_intent"
-       data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"header"}'
-       data-funnel-price data-checkout-rail="stripe">Fix report (A$79)</a>`;
+  const cta = `<a class="btn header-cta" href="/report/#precheck">Get the report (A$79)</a>`;
 
   return `<header class="site">
   <div class="wrap site-inner">
@@ -113,7 +107,6 @@ export function renderPage({
   description,
   canonicalPath = "/",
   activeNav = "/",
-  useReportIntake = false,
   robots = "index,follow",
   ogType = "website",
   ogTitle = title,
@@ -158,7 +151,7 @@ ${jsonLdTags}
 <body>
 <a class="skip" href="${esc(skipTarget)}">${esc(skipLabel)}</a>
 
-${renderHeader(activeNav, useReportIntake)}
+${renderHeader(activeNav)}
 
 <main${mainId ? ` id="${esc(mainId)}"` : ""}>
 ${mainHtml}
