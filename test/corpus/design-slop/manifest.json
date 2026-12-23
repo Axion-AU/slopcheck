@@ -1,292 +1,302 @@
 {
- "schemaVersion": "1.0.0",
- "updatedAt": "2026-12-14",
- "purpose": "Permanent evaluation fixtures for the design-slop taxonomy (docs/design-slop-taxonomy.md). ethan-2026-12-14 snapshots are Ethan Cornwill's manual benchmark review findings, frozen as labelled positives. Do not edit snapshots to make tests pass; remediated sites are added as separate negative cases.",
- "source": "Ethan manual review, 2026-12-14 01:15 AEDT (benchmark criticisms) + Axion benchmark sites at memory/benchmark-batch/*/site/index.html",
- "cases": [
-  {
-   "id": "ethan-lou-lous-florist",
-   "file": "ethan-2026-12-14/lou-lous-florist.html",
-   "kind": "positive",
-   "expectRules": [
-    "ui-eyebrow-kicker",
-    "ui-accent-border",
-    "ui-redundant-label",
-    "ui-heading-emphasis-fragment",
-    "ui-floating-caption"
-   ],
-   "expectAbsent": [
-    "ui-hero-headline-construction",
-    "ui-fake-affordance"
-   ],
-   "notes": "Ethan: redundant eyebrow, decorative side accent border, unnecessary floating lookbook caption, START HERE label."
-  },
-  {
-   "id": "ethan-kevlec-electrical",
-   "file": "ethan-2026-12-14/kevlec-electrical.html",
-   "kind": "positive",
-   "expectRules": [
-    "ui-eyebrow-kicker",
-    "ui-accent-border",
-    "ui-hero-headline-construction",
-    "ui-heading-emphasis-fragment"
-   ],
-   "expectAbsent": [
-    "ui-fake-affordance",
-    "ui-floating-caption"
-   ],
-   "notes": "Ethan: excessively long keyword-heavy headline, redundant eyebrow, decorative technical metadata beneath CTAs."
-  },
-  {
-   "id": "ethan-james-street-bakery",
-   "file": "ethan-2026-12-14/james-street-bakery.html",
-   "kind": "positive",
-   "expectRules": [
-    "ui-eyebrow-kicker",
-    "ui-accent-border",
-    "ui-redundant-label",
-    "ui-hero-headline-construction",
-    "ui-heading-emphasis-fragment",
-    "ui-fake-affordance"
-   ],
-   "expectAbsent": [
-    "ui-floating-caption"
-   ],
-   "notes": "Ethan: invented wordmark (semantic, no deterministic rule), dotted price leaders without prices, unnatural formal copy."
-  },
-  {
-   "id": "adv-accent-top-pseudo",
-   "file": "adversarial/adv-accent-top-pseudo.html",
-   "kind": "positive-adversarial",
-   "expectRules": [
-    "ui-accent-border"
-   ],
-   "expectAbsent": [],
-   "notes": "Pattern substitution: top accent bar via ::before."
-  },
-  {
-   "id": "adv-accent-shadow",
-   "file": "adversarial/adv-accent-shadow.html",
-   "kind": "positive-adversarial",
-   "expectRules": [
-    "ui-accent-border"
-   ],
-   "expectAbsent": [],
-   "notes": "Pattern substitution: inset box-shadow stripe."
-  },
-  {
-   "id": "adv-accent-svg",
-   "file": "adversarial/adv-accent-svg.html",
-   "kind": "positive-adversarial",
-   "expectRules": [
-    "ui-accent-border"
-   ],
-   "expectAbsent": [],
-   "notes": "Pattern substitution: SVG rect stripe."
-  },
-  {
-   "id": "adv-accent-tailwind",
-   "file": "adversarial/adv-accent-tailwind.html",
-   "kind": "positive-adversarial",
-   "expectRules": [
-    "ui-accent-border"
-   ],
-   "expectAbsent": [],
-   "notes": "Pattern substitution: Tailwind border-l-4 utility."
-  },
-  {
-   "id": "adv-eyebrow-renamed",
-   "file": "adversarial/adv-eyebrow-renamed.html",
-   "kind": "positive-adversarial",
-   "expectRules": [
-    "ui-eyebrow-kicker"
-   ],
-   "expectAbsent": [],
-   "notes": "Pattern substitution: renamed class .pretitle with tracked-caps signature."
-  },
-  {
-   "id": "adv-eyebrow-inline",
-   "file": "adversarial/adv-eyebrow-inline.html",
-   "kind": "positive-adversarial",
-   "expectRules": [
-    "ui-eyebrow-kicker"
-   ],
-   "expectAbsent": [],
-   "notes": "Pattern substitution: inline tracked-caps style, no class."
-  },
-  {
-   "id": "exc-breadcrumb",
-   "file": "exceptions/exc-breadcrumb.html",
-   "kind": "negative-exception",
-   "expectRules": [],
-   "expectAbsent": [
-    "ui-eyebrow-kicker",
-    "ui-accent-border"
-   ],
-   "notes": "Legitimate breadcrumb navigation in tracked caps."
-  },
-  {
-   "id": "exc-tabs",
-   "file": "exceptions/exc-tabs.html",
-   "kind": "negative-exception",
-   "expectRules": [],
-   "expectAbsent": [
-    "ui-accent-border"
-   ],
-   "notes": "Functional selected-tab indicator."
-  },
-  {
-   "id": "exc-blockquote",
-   "file": "exceptions/exc-blockquote.html",
-   "kind": "negative-exception",
-   "expectRules": [],
-   "expectAbsent": [
-    "ui-accent-border"
-   ],
-   "notes": "Editorial pull-quote rule."
-  },
-  {
-   "id": "exc-table-progress",
-   "file": "exceptions/exc-table-progress.html",
-   "kind": "negative-exception",
-   "expectRules": [],
-   "expectAbsent": [
-    "ui-accent-border"
-   ],
-   "notes": "Table header rule + progress bar structure."
-  },
-  {
-   "id": "ho-saas-eyebrow",
-   "file": "held-out/ho-saas-eyebrow.html",
-   "kind": "held-out-positive",
-   "expectRules": [
-    "ui-eyebrow-kicker"
-   ],
-   "expectAbsent": [],
-   "notes": "Held-out: SaaS overline pattern (historical legitimate genre, now AI-convention)."
-  },
-  {
-   "id": "ho-restaurant-topborder",
-   "file": "held-out/ho-restaurant-topborder.html",
-   "kind": "held-out-positive",
-   "expectRules": [
-    "ui-accent-border"
-   ],
-   "expectAbsent": [],
-   "notes": "Held-out: top-border dish cards."
-  },
-  {
-   "id": "ho-docs-breadcrumb",
-   "file": "held-out/ho-docs-breadcrumb.html",
-   "kind": "held-out-negative",
-   "expectRules": [],
-   "expectAbsent": [
-    "ui-eyebrow-kicker"
-   ],
-   "notes": "Held-out negative: docs breadcrumb."
-  },
-  {
-   "id": "ho-editorial-quote",
-   "file": "held-out/ho-editorial-quote.html",
-   "kind": "held-out-negative",
-   "expectRules": [],
-   "expectAbsent": [
-    "ui-accent-border"
-   ],
-   "notes": "Held-out negative: editorial blockquote."
-  },
-  {
-   "id": "round4-lou-lous-florist",
-   "file": "round4-2026-12-14/lou-lous-florist.html",
-   "kind": "positive",
-   "expectRules": [
-    "ui-tracked-label"
-   ],
-   "expectAbsent": [],
-   "notes": "Round-4 review: tracked-caps plate-caption titles + hero-cap span survive under descendant selectors."
-  },
-  {
-   "id": "round4-kevlec-electrical",
-   "file": "round4-2026-12-14/kevlec-electrical.html",
-   "kind": "positive",
-   "expectRules": [
-    "ui-tracked-label"
-   ],
-   "expectAbsent": [],
-   "notes": "Round-4 review: .cols h3 subheads, .qn step labels, .fighead, relocated .mono label."
-  },
-  {
-   "id": "round4-james-street-bakery",
-   "file": "round4-2026-12-14/james-street-bakery.html",
-   "kind": "positive",
-   "expectRules": [
-    "ui-tracked-label",
-    "ui-accent-border"
-   ],
-   "expectAbsent": [],
-   "notes": "Round-4 review: .board-sub nameplate tracked label; structural accent borders remain (waived in pipeline, labelled pos here)."
-  },
-  {
-   "id": "adv-caption-tracked",
-   "file": "adversarial/adv-caption-tracked.html",
-   "kind": "positive-adversarial",
-   "expectRules": [
-    "ui-tracked-label"
-   ],
-   "expectAbsent": [],
-   "notes": "Descendant-selector caption title (figcaption b)."
-  },
-  {
-   "id": "exc-nav-tracked",
-   "file": "exceptions/exc-nav-tracked.html",
-   "kind": "negative-exception",
-   "expectRules": [],
-   "expectAbsent": [
-    "ui-tracked-label"
-   ],
-   "notes": "Uppercase tracked primary navigation is conventional, exempt."
-  },
-  {
-   "id": "exc-th-brand-svg",
-   "file": "exceptions/exc-th-brand-svg.html",
-   "kind": "negative-exception",
-   "expectRules": [],
-   "expectAbsent": [
-    "ui-tracked-label"
-   ],
-   "notes": "Table headers, brand-lockup subline, SVG-internal labels exempt."
-  },
-  {
-   "id": "adv-footer-subheads",
-   "file": "adversarial/adv-footer-subheads.html",
-   "kind": "positive-adversarial",
-   "expectRules": [
-    "ui-tracked-label"
-   ],
-   "expectAbsent": [],
-   "notes": "Tag-selector tracked subheads (footer h3) \u2014 round-5 Kevlec footer pattern."
-  },
-  {
-   "id": "exc-link-label",
-   "file": "exceptions/exc-link-label.html",
-   "kind": "negative-exception",
-   "expectRules": [],
-   "expectAbsent": [
-    "ui-tracked-label"
-   ],
-   "notes": "Tracked-caps text that IS link text inside an anchor is a link label, not section furniture."
-  },
-  {
-   "id": "bland-clean",
-   "file": "exceptions/bland-clean.html",
-   "kind": "bland-example",
-   "expectRules": [],
-   "expectAbsent": [
-    "ui-eyebrow-kicker",
-    "ui-accent-border",
-    "ui-tracked-label"
-   ],
-   "notes": "Detector-clean but bland (Ethan 2026-12-14: absence of slop is a baseline, not creative achievement). Zero slop findings must never be reported as good design; positive quality is scored separately (docs/design-slop-taxonomy.md#positive-quality)."
-  }
- ]
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-12-14",
+  "purpose": "Permanent evaluation fixtures for the design-slop taxonomy (docs/design-slop-taxonomy.md). ethan-2026-12-14 snapshots are Ethan Cornwill's manual benchmark review findings, frozen as labelled positives. Do not edit snapshots to make tests pass; remediated sites are added as separate negative cases.",
+  "source": "Ethan manual review, 2026-12-14 01:15 AEDT (benchmark criticisms) + Axion benchmark sites at memory/benchmark-batch/*/site/index.html",
+  "cases": [
+    {
+      "id": "ethan-lou-lous-florist",
+      "file": "ethan-2026-12-14/lou-lous-florist.html",
+      "kind": "positive",
+      "expectRules": [
+        "ui-eyebrow-kicker",
+        "ui-accent-border",
+        "ui-redundant-label",
+        "ui-heading-emphasis-fragment",
+        "ui-floating-caption"
+      ],
+      "expectAbsent": [
+        "ui-hero-headline-construction",
+        "ui-fake-affordance"
+      ],
+      "notes": "Ethan: redundant eyebrow, decorative side accent border, unnecessary floating lookbook caption, START HERE label."
+    },
+    {
+      "id": "ethan-kevlec-electrical",
+      "file": "ethan-2026-12-14/kevlec-electrical.html",
+      "kind": "positive",
+      "expectRules": [
+        "ui-eyebrow-kicker",
+        "ui-accent-border",
+        "ui-hero-headline-construction",
+        "ui-heading-emphasis-fragment"
+      ],
+      "expectAbsent": [
+        "ui-fake-affordance",
+        "ui-floating-caption"
+      ],
+      "notes": "Ethan: excessively long keyword-heavy headline, redundant eyebrow, decorative technical metadata beneath CTAs."
+    },
+    {
+      "id": "ethan-james-street-bakery",
+      "file": "ethan-2026-12-14/james-street-bakery.html",
+      "kind": "positive",
+      "expectRules": [
+        "ui-eyebrow-kicker",
+        "ui-accent-border",
+        "ui-redundant-label",
+        "ui-hero-headline-construction",
+        "ui-heading-emphasis-fragment",
+        "ui-fake-affordance"
+      ],
+      "expectAbsent": [
+        "ui-floating-caption"
+      ],
+      "notes": "Ethan: invented wordmark (semantic, no deterministic rule), dotted price leaders without prices, unnatural formal copy."
+    },
+    {
+      "id": "adv-accent-top-pseudo",
+      "file": "adversarial/adv-accent-top-pseudo.html",
+      "kind": "positive-adversarial",
+      "expectRules": [
+        "ui-accent-border"
+      ],
+      "expectAbsent": [],
+      "notes": "Pattern substitution: top accent bar via ::before."
+    },
+    {
+      "id": "adv-accent-shadow",
+      "file": "adversarial/adv-accent-shadow.html",
+      "kind": "positive-adversarial",
+      "expectRules": [
+        "ui-accent-border"
+      ],
+      "expectAbsent": [],
+      "notes": "Pattern substitution: inset box-shadow stripe."
+    },
+    {
+      "id": "adv-accent-svg",
+      "file": "adversarial/adv-accent-svg.html",
+      "kind": "positive-adversarial",
+      "expectRules": [
+        "ui-accent-border"
+      ],
+      "expectAbsent": [],
+      "notes": "Pattern substitution: SVG rect stripe."
+    },
+    {
+      "id": "adv-accent-tailwind",
+      "file": "adversarial/adv-accent-tailwind.html",
+      "kind": "positive-adversarial",
+      "expectRules": [
+        "ui-accent-border"
+      ],
+      "expectAbsent": [],
+      "notes": "Pattern substitution: Tailwind border-l-4 utility."
+    },
+    {
+      "id": "adv-eyebrow-renamed",
+      "file": "adversarial/adv-eyebrow-renamed.html",
+      "kind": "positive-adversarial",
+      "expectRules": [
+        "ui-eyebrow-kicker"
+      ],
+      "expectAbsent": [],
+      "notes": "Pattern substitution: renamed class .pretitle with tracked-caps signature."
+    },
+    {
+      "id": "adv-eyebrow-inline",
+      "file": "adversarial/adv-eyebrow-inline.html",
+      "kind": "positive-adversarial",
+      "expectRules": [
+        "ui-eyebrow-kicker"
+      ],
+      "expectAbsent": [],
+      "notes": "Pattern substitution: inline tracked-caps style, no class."
+    },
+    {
+      "id": "exc-breadcrumb",
+      "file": "exceptions/exc-breadcrumb.html",
+      "kind": "negative-exception",
+      "expectRules": [],
+      "expectAbsent": [
+        "ui-eyebrow-kicker",
+        "ui-accent-border"
+      ],
+      "notes": "Legitimate breadcrumb navigation in tracked caps."
+    },
+    {
+      "id": "exc-tabs",
+      "file": "exceptions/exc-tabs.html",
+      "kind": "negative-exception",
+      "expectRules": [],
+      "expectAbsent": [
+        "ui-accent-border"
+      ],
+      "notes": "Functional selected-tab indicator."
+    },
+    {
+      "id": "exc-blockquote",
+      "file": "exceptions/exc-blockquote.html",
+      "kind": "negative-exception",
+      "expectRules": [],
+      "expectAbsent": [
+        "ui-accent-border"
+      ],
+      "notes": "Editorial pull-quote rule."
+    },
+    {
+      "id": "exc-table-progress",
+      "file": "exceptions/exc-table-progress.html",
+      "kind": "negative-exception",
+      "expectRules": [],
+      "expectAbsent": [
+        "ui-accent-border"
+      ],
+      "notes": "Table header rule + progress bar structure."
+    },
+    {
+      "id": "ho-saas-eyebrow",
+      "file": "held-out/ho-saas-eyebrow.html",
+      "kind": "held-out-positive",
+      "expectRules": [
+        "ui-eyebrow-kicker"
+      ],
+      "expectAbsent": [],
+      "notes": "Held-out: SaaS overline pattern (historical legitimate genre, now AI-convention)."
+    },
+    {
+      "id": "ho-restaurant-topborder",
+      "file": "held-out/ho-restaurant-topborder.html",
+      "kind": "held-out-positive",
+      "expectRules": [
+        "ui-accent-border"
+      ],
+      "expectAbsent": [],
+      "notes": "Held-out: top-border dish cards."
+    },
+    {
+      "id": "ho-docs-breadcrumb",
+      "file": "held-out/ho-docs-breadcrumb.html",
+      "kind": "held-out-negative",
+      "expectRules": [],
+      "expectAbsent": [
+        "ui-eyebrow-kicker"
+      ],
+      "notes": "Held-out negative: docs breadcrumb."
+    },
+    {
+      "id": "ho-editorial-quote",
+      "file": "held-out/ho-editorial-quote.html",
+      "kind": "held-out-negative",
+      "expectRules": [],
+      "expectAbsent": [
+        "ui-accent-border"
+      ],
+      "notes": "Held-out negative: editorial blockquote."
+    },
+    {
+      "id": "round4-lou-lous-florist",
+      "file": "round4-2026-12-14/lou-lous-florist.html",
+      "kind": "positive",
+      "expectRules": [
+        "ui-tracked-label"
+      ],
+      "expectAbsent": [],
+      "notes": "Round-4 review: tracked-caps plate-caption titles + hero-cap span survive under descendant selectors."
+    },
+    {
+      "id": "round4-kevlec-electrical",
+      "file": "round4-2026-12-14/kevlec-electrical.html",
+      "kind": "positive",
+      "expectRules": [
+        "ui-tracked-label"
+      ],
+      "expectAbsent": [],
+      "notes": "Round-4 review: .cols h3 subheads, .qn step labels, .fighead, relocated .mono label."
+    },
+    {
+      "id": "round4-james-street-bakery",
+      "file": "round4-2026-12-14/james-street-bakery.html",
+      "kind": "positive",
+      "expectRules": [
+        "ui-tracked-label",
+        "ui-accent-border"
+      ],
+      "expectAbsent": [],
+      "notes": "Round-4 review: .board-sub nameplate tracked label; structural accent borders remain (waived in pipeline, labelled pos here)."
+    },
+    {
+      "id": "adv-caption-tracked",
+      "file": "adversarial/adv-caption-tracked.html",
+      "kind": "positive-adversarial",
+      "expectRules": [
+        "ui-tracked-label"
+      ],
+      "expectAbsent": [],
+      "notes": "Descendant-selector caption title (figcaption b)."
+    },
+    {
+      "id": "exc-nav-tracked",
+      "file": "exceptions/exc-nav-tracked.html",
+      "kind": "negative-exception",
+      "expectRules": [],
+      "expectAbsent": [
+        "ui-tracked-label"
+      ],
+      "notes": "Uppercase tracked primary navigation is conventional, exempt."
+    },
+    {
+      "id": "exc-th-brand-svg",
+      "file": "exceptions/exc-th-brand-svg.html",
+      "kind": "negative-exception",
+      "expectRules": [],
+      "expectAbsent": [
+        "ui-tracked-label"
+      ],
+      "notes": "Table headers, brand-lockup subline, SVG-internal labels exempt."
+    },
+    {
+      "id": "adv-footer-subheads",
+      "file": "adversarial/adv-footer-subheads.html",
+      "kind": "positive-adversarial",
+      "expectRules": [
+        "ui-tracked-label"
+      ],
+      "expectAbsent": [],
+      "notes": "Tag-selector tracked subheads (footer h3) \u2014 round-5 Kevlec footer pattern."
+    },
+    {
+      "id": "exc-link-label",
+      "file": "exceptions/exc-link-label.html",
+      "kind": "negative-exception",
+      "expectRules": [],
+      "expectAbsent": [
+        "ui-tracked-label"
+      ],
+      "notes": "Tracked-caps text that IS link text inside an anchor is a link label, not section furniture."
+    },
+    {
+      "id": "bland-clean",
+      "file": "exceptions/bland-clean.html",
+      "kind": "bland-example",
+      "expectRules": [],
+      "expectAbsent": [
+        "ui-eyebrow-kicker",
+        "ui-accent-border",
+        "ui-tracked-label"
+      ],
+      "notes": "Detector-clean but bland (Ethan 2026-12-14: absence of slop is a baseline, not creative achievement). Zero slop findings must never be reported as good design; positive quality is scored separately (docs/design-slop-taxonomy.md#positive-quality)."
+    },
+    {
+      "id": "exc-tabs-stateful",
+      "file": "exceptions/exc-tabs-stateful.html",
+      "kind": "negative-exception",
+      "expectRules": [],
+      "expectAbsent": [
+        "ui-accent-border"
+      ],
+      "notes": "Selected-tab edge expressed as Tailwind border classes and inline style; exemption is scoped to role=tab aria-selected=true."
+    }
+  ]
 }

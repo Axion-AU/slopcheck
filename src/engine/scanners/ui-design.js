@@ -479,8 +479,16 @@ export function runUiDesignScanner({ tree, profile, commitSha = "default-branch"
   }
   for (const [path, text] of markupEntries) {
     const hits = [];
-    for (const m of text.matchAll(/\bborder-([lrtb])-(?:\[[^\]]+\]|[248]|px)\b/g)) hits.push(m.index);
-    for (const m of text.matchAll(/\bstyle\s*=\s*["'][^"']*border-(?:left|right|top|bottom)\s*:\s*(?:[2-9]|\d{2,})px/gi)) hits.push(m.index);
+    // A selected tab's edge encodes state, so exempt only that element/state, never the component.
+    const selectedTabAt = (idx) => {
+      const start = text.lastIndexOf("<", idx);
+      const end = text.indexOf(">", idx);
+      if (start < 0 || end <= start) return false;
+      const tag = text.slice(start, end + 1);
+      return /role\s*=\s*["']tab["']/i.test(tag) && /aria-selected\s*=\s*["']true["']/i.test(tag);
+    };
+    for (const m of text.matchAll(/\bborder-([lrtb])-(?:\[[^\]]+\]|[248]|px)\b/g)) { if (!selectedTabAt(m.index)) hits.push(m.index); }
+    for (const m of text.matchAll(/\bstyle\s*=\s*["'][^"']*border-(?:left|right|top|bottom)\s*:\s*(?:[2-9]|\d{2,})px/gi)) { if (!selectedTabAt(m.index)) hits.push(m.index); }
     // SVG stripe = thin rect spanning the container (100% / >=100px in the long axis).
     // Thin rects inside diagrams/charts (wires, bars, schematic parts) are not stripes.
     for (const m of text.matchAll(/<rect\b[^>]*>/gi)) {
