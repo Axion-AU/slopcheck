@@ -19,6 +19,7 @@
 
 import ts from "typescript";
 import { CLASSIFICATIONS, DIMENSIONS, SCANNER_STATUS, makeEvidenceItem } from "../schema.js";
+import { classifyShellCommandText, shellInterpolationFindingReason } from "../scanners/shell-interpolation.js";
 
 const JS_TS_EXT_RE = /\.(?:[cm]?[jt]sx?|mjs|cjs)$/i;
 const SECRET_ENV_NAME_RE = /(?:API_KEY|SECRET|TOKEN|PASSWORD|SIGNING_KEY|PRIVATE_KEY)/i;
@@ -134,6 +135,62 @@ function isRequestDerivedNode(expr, sf, reqVars) {
     return isRequestDerivedNode(n.left, sf, reqVars) || isRequestDerivedNode(n.right, sf, reqVars);
   }
   return false;
+}
+
+function shellCommandSpec({ path, ln, calKind, snippet, verdict, spawnShell = false }) {
+  if (verdict.safe) {
+    return {
+      ruleId: "shell-command-injection",
+      dimension: DIMENSIONS.SECRETS_SECURITY,
+      path,
+      startLine: ln,
+      classification: CLASSIFICATIONS.INFERRED_RISK,
+      severity: "low",
+      confidence: "medium",
+      title: spawnShell
+        ? "Subprocess `shell: true` interpolation uses program-derived values"
+        : "Shell command interpolation uses program-derived values",
+      summary: `${path}:${ln} interpolates ${shellInterpolationFindingReason(verdict.reasons)} value(s) into a shell command passed to \`${calKind}\`; no untrusted input path is visible in this module.`,
+      evidence: {
+        snippet,
+        consequence: "The observed values cannot carry shell metacharacters, but the command still passes through a shell parser. If a value's derivation changes to include external input, command injection becomes possible.",
+        recommendedAction: "Prefer `execFile`/`execFileSync` or `spawn` with a static binary name, an explicit `argv` array and `shell: false` so safety does not depend on value provenance.",
+      },
+    };
+  }
+  return spawnShell
+    ? {
+        ruleId: "shell-command-injection",
+        dimension: DIMENSIONS.SECRETS_SECURITY,
+        path,
+        startLine: ln,
+        classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+        severity: "high",
+        confidence: "high",
+        title: "Subprocess spawned with `shell: true` and interpolated command expression",
+        summary: `${path}:${ln} invokes \`${calKind}\` with \`shell: true\` and a concatenated/interpolated command string.`,
+        evidence: {
+          snippet,
+          consequence: "Shell metacharacters in arguments can execute arbitrary host commands.",
+          recommendedAction: "Pass argv elements separately and remove `shell: true`.",
+        },
+      }
+    : {
+        ruleId: "shell-command-injection",
+        dimension: DIMENSIONS.SECRETS_SECURITY,
+        path,
+        startLine: ln,
+        classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+        severity: "high",
+        confidence: "high",
+        title: "Shell command constructed with non-literal expression passed to exec/execSync",
+        summary: `${path}:${ln} passes a dynamically interpolated command string to \`${calKind}\`, invoking a shell parser.`,
+        evidence: {
+          snippet,
+          consequence: "Untrusted URLs, branch refs, or arguments can inject arbitrary shell commands.",
+          recommendedAction: "Use `execFile`/`execFileSync` or `spawn` with a static binary name, explicit argument array, and `shell: false`.",
+        },
+      };
 }
 
 function hasShellTrueOption(args) {
@@ -642,43 +699,36 @@ export function runJsTsSemanticScanner({ tree, profile, commitSha = "default-bra
           const cmdArg = node.arguments[0];
           if (cmdArg && hasDynamicConcatOrTemplate(cmdArg)) {
             const ln = getLine(sf, node);
-            record(`shell-command-injection:${path}:${ln}`, role, {
-              ruleId: "shell-command-injection",
-              dimension: DIMENSIONS.SECRETS_SECURITY,
-              path,
-              startLine: ln,
-              classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
-              severity: "high",
-              confidence: "high",
-              title: "Shell command constructed with non-literal expression passed to exec/execSync",
-              summary: `${path}:${ln} passes a dynamically interpolated command string to \`${calKind}\`, invoking a shell parser.`,
-              evidence: {
-                snippet: node.getText(sf).slice(0, 180),
-                consequence: "Untrusted URLs, branch refs, or arguments can inject arbitrary shell commands.",
-                recommendedAction: "Use `execFile`/`execFileSync` or `spawn` with a static binary name, explicit argument array, and `shell: false`.",
-              },
+            const scopeNode = getEnclosingFunctionNode(node);
+            const scopeText = scopeNode ? scopeNode.getText(sf) : text;
+            const verdict = classifyShellCommandText(cmdArg.getText(sf), text, scopeText, {
+              useOffset: scopeNode ? node.getStart(sf) - scopeNode.getStart(sf) : node.getStart(sf),
             });
+            record(`shell-command-injection:${path}:${ln}`, role, shellCommandSpec({
+              path,
+              ln,
+              calKind,
+              snippet: node.getText(sf).slice(0, 180),
+              verdict,
+            }));
           }
         } else if ((calKind === "spawn" || calKind === "execFile" || calKind === "execFileSync") && hasShellTrueOption(node.arguments)) {
           const cmdArg = node.arguments[0];
           if (cmdArg && hasDynamicConcatOrTemplate(cmdArg)) {
             const ln = getLine(sf, node);
-            record(`shell-command-injection:${path}:${ln}`, role, {
-              ruleId: "shell-command-injection",
-              dimension: DIMENSIONS.SECRETS_SECURITY,
-              path,
-              startLine: ln,
-              classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
-              severity: "high",
-              confidence: "high",
-              title: "Subprocess spawned with `shell: true` and interpolated command expression",
-              summary: `${path}:${ln} invokes \`${calKind}\` with \`shell: true\` and a concatenated/interpolated command string.`,
-              evidence: {
-                snippet: node.getText(sf).slice(0, 180),
-                consequence: "Shell metacharacters in arguments can execute arbitrary host commands.",
-                recommendedAction: "Pass argv elements separately and remove `shell: true`.",
-              },
+            const scopeNode = getEnclosingFunctionNode(node);
+            const scopeText = scopeNode ? scopeNode.getText(sf) : text;
+            const verdict = classifyShellCommandText(cmdArg.getText(sf), text, scopeText, {
+              useOffset: scopeNode ? node.getStart(sf) - scopeNode.getStart(sf) : node.getStart(sf),
             });
+            record(`shell-command-injection:${path}:${ln}`, role, shellCommandSpec({
+              path,
+              ln,
+              calKind,
+              snippet: node.getText(sf).slice(0, 180),
+              verdict,
+              spawnShell: true,
+            }));
           }
         }
 
