@@ -374,6 +374,40 @@ test("a failed confirmation email never blocks a queued order", async () => {
   assert.equal(calls.filter((c) => c.url.startsWith("https://api.resend.com/emails")).length, 1);
 });
 
+test("a stalled confirmation email is bounded and never blocks the queued order", async () => {
+  const env = makeEnv({
+    ANALYSIS_MODE: "async",
+    CHECKOUT_LIVEMODE: "true",
+    RUNNER_AUTH_TOKEN: "tok_confirm_timeout",
+    CONFIRMATION_EMAIL_TIMEOUT_MS: "20",
+  });
+  const base = makeFetch();
+  const fetchImpl = (url, options = {}) => {
+    const href = typeof url === "string" ? url : url.url;
+    if (href.startsWith("https://api.resend.com/emails")) {
+      return new Promise((_, reject) => {
+        if (!options.signal) return reject(new Error("confirmation send has no abort signal"));
+        if (options.signal.aborted) return reject(new Error("The operation was aborted"));
+        options.signal.addEventListener("abort", () => reject(new Error("The operation was aborted")));
+      });
+    }
+    return base.fetch(url, options);
+  };
+  const event = checkoutEvent({ sessionId: "cs_test_confirm_timeout" });
+  event.livemode = true;
+  event.data.object.payment_link = "plink_1UjBewFT12KWgNTDGCfmmIBQ";
+  const payload = JSON.stringify(event);
+  const header = await stripeHeader(payload, SECRET, nowSeconds);
+
+  const res = await app(fetchImpl)(webhookRequest(payload, header), env);
+  assert.equal(res.status, 200);
+  const order = await orderRecord(env, "cs_test_confirm_timeout");
+  assert.equal(order.status, "queued", "the queued job is unaffected by the email timeout");
+  assert.equal(order.confirmationEmailSent, false);
+  assert.match(order.confirmationEmailError, /abort/i);
+  assert.ok(await env.REPORT_BUCKET.get("jobs/cs_test_confirm_timeout.json"), "job still enqueued");
+});
+
 test("confirmation save does not overwrite runner state written during the send", async () => {
   const env = makeEnv({ ANALYSIS_MODE: "async", CHECKOUT_LIVEMODE: "true", RUNNER_AUTH_TOKEN: "tok_confirm_race" });
   const base = makeFetch();
