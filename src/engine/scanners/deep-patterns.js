@@ -6,6 +6,7 @@
  */
 
 import { CLASSIFICATIONS, DIMENSIONS, SCANNER_STATUS, makeEvidenceItem } from "../schema.js";
+import { classifyShellCommandText, extractFirstArgument, findEnclosingFunctionRange, shellInterpolationFindingReason } from "./shell-interpolation.js";
 
 const SOURCE_EXT_RE = /\.(?:[cm]?[jt]sx?|mjs|cjs)$/i;
 
@@ -21,6 +22,62 @@ function maskJsComments(source) {
 
 function isProductionRole(role) {
   return role === "production" || role === "framework-entrypoint";
+}
+
+function shellCommandSpec({ path, ln, verdict, snippet, spawnShell = false }) {
+  if (verdict.safe) {
+    return {
+      ruleId: "shell-command-injection",
+      dimension: DIMENSIONS.SECRETS_SECURITY,
+      path,
+      startLine: ln,
+      classification: CLASSIFICATIONS.INFERRED_RISK,
+      severity: "low",
+      confidence: "medium",
+      title: spawnShell
+        ? "Subprocess `shell: true` interpolation uses program-derived values"
+        : "Shell command interpolation uses program-derived values",
+      summary: `${path}:${ln} interpolates ${shellInterpolationFindingReason(verdict.reasons)} value(s) into a shell command; no untrusted input path is visible in this file.`,
+      evidence: {
+        snippet,
+        consequence: "The observed values cannot carry shell metacharacters, but the command still passes through a shell parser. If a value's derivation changes to include external input, command injection becomes possible.",
+        recommendedAction: "Replace `execSync`/`exec` shell strings with `execFile`/`execFileSync` or `spawn` passing static binary names and an explicit `argv` array with `shell: false` so safety does not depend on value provenance.",
+      },
+    };
+  }
+  return spawnShell
+    ? {
+        ruleId: "shell-command-injection",
+        dimension: DIMENSIONS.SECRETS_SECURITY,
+        path,
+        startLine: ln,
+        classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+        severity: "high",
+        confidence: "high",
+        title: "Subprocess spawned with `shell: true` and interpolated command expression",
+        summary: `${path}:${ln} invokes subprocess with \`shell: true\` and a concatenated/interpolated command string.`,
+        evidence: {
+          snippet,
+          consequence: "Shell metacharacters in arguments can execute arbitrary host commands.",
+          recommendedAction: "Pass argv elements separately and remove `shell: true`.",
+        },
+      }
+    : {
+        ruleId: "shell-command-injection",
+        dimension: DIMENSIONS.SECRETS_SECURITY,
+        path,
+        startLine: ln,
+        classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
+        severity: "high",
+        confidence: "high",
+        title: "Shell command constructed by string interpolation passed to exec/execSync",
+        summary: `Constructing shell commands with interpolated variables at ${path}:${ln} allows command injection if arguments contain shell metacharacters, spaces, or untrusted URLs/branches.`,
+        evidence: {
+          snippet,
+          consequence: "Remote or operator-supplied URLs, branch names, or module names can execute arbitrary shell commands on the host.",
+          recommendedAction: "Replace `execSync`/`exec` shell strings with `execFile`/`execFileSync` or `spawn` passing static binary names and an explicit `argv` array with `shell: false`.",
+        },
+      };
 }
 
 function pushItem(items, commitSha, role, spec) {
@@ -157,41 +214,34 @@ export function runDeepPatternsScanner({ tree, profile, commitSha = "default-bra
     // 1. Unsafe shell command construction (execSync / exec with template interpolation or string concat, or spawn with shell: true)
     for (const m of text.matchAll(/\b(?:execSync|exec)\s*\(\s*(?:`([^`]*\$\{[^}]+\}[^`]*)`|(['"][^'"]*['"]\s*\+\s*[A-Za-z_]))/g)) {
       const ln = lineOf(text, m.index);
-      record(`shell-command-injection:${path}`, role, {
-        ruleId: "shell-command-injection",
-        dimension: DIMENSIONS.SECRETS_SECURITY,
-        path,
-        startLine: ln,
-        classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
-        severity: "high",
-        confidence: "high",
-        title: "Shell command constructed by string interpolation passed to exec/execSync",
-        summary: `Constructing shell commands with interpolated variables at ${path}:${ln} allows command injection if arguments contain shell metacharacters, spaces, or untrusted URLs/branches.`,
-        evidence: {
-          snippet: m[0].slice(0, 180),
-          consequence: "Remote or operator-supplied URLs, branch names, or module names can execute arbitrary shell commands on the host.",
-          recommendedAction: "Replace `execSync`/`exec` shell strings with `execFile`/`execFileSync` or `spawn` passing static binary names and an explicit `argv` array with `shell: false`.",
-        },
+      const commandText = extractFirstArgument(text, m.index);
+      const scopeRange = findEnclosingFunctionRange(text, m.index);
+      const scopeText = scopeRange ? text.slice(scopeRange.start, scopeRange.end) : text;
+      const verdict = classifyShellCommandText(commandText, text, scopeText, {
+        useOffset: scopeRange ? m.index - scopeRange.start : m.index,
       });
+      record(`shell-command-injection:${path}:${verdict.safe ? "program-derived" : "untrusted"}`, role, shellCommandSpec({
+        path,
+        ln,
+        verdict,
+        snippet: m[0].slice(0, 180),
+      }));
     }
     for (const m of text.matchAll(/\b(?:spawn|execFile|execFileSync)\s*\(\s*(?:`[^`]*\$\{[^}]+\}[^`]*`|['"][^'"]*['"]\s*\+\s*[A-Za-z_])[^)\n]*\{[^}\n]*\bshell\s*:\s*true\b/g)) {
       const ln = lineOf(text, m.index);
-      record(`shell-command-injection:${path}`, role, {
-        ruleId: "shell-command-injection",
-        dimension: DIMENSIONS.SECRETS_SECURITY,
-        path,
-        startLine: ln,
-        classification: CLASSIFICATIONS.CONFIRMED_DEFECT,
-        severity: "high",
-        confidence: "high",
-        title: "Subprocess spawned with `shell: true` and interpolated command expression",
-        summary: `${path}:${ln} invokes subprocess with \`shell: true\` and a concatenated/interpolated command string.`,
-        evidence: {
-          snippet: m[0].slice(0, 180),
-          consequence: "Shell metacharacters in arguments can execute arbitrary host commands.",
-          recommendedAction: "Pass argv elements separately and remove `shell: true`.",
-        },
+      const commandText = extractFirstArgument(text, m.index);
+      const scopeRange = findEnclosingFunctionRange(text, m.index);
+      const scopeText = scopeRange ? text.slice(scopeRange.start, scopeRange.end) : text;
+      const verdict = classifyShellCommandText(commandText, text, scopeText, {
+        useOffset: scopeRange ? m.index - scopeRange.start : m.index,
       });
+      record(`shell-command-injection:${path}:${verdict.safe ? "program-derived" : "untrusted"}`, role, shellCommandSpec({
+        path,
+        ln,
+        verdict,
+        snippet: m[0].slice(0, 180),
+        spawnShell: true,
+      }));
     }
 
     // 2. Hardcoded fallback credentials on env reads (`process.env.API_KEY || 'fallback'`)
