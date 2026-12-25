@@ -89,9 +89,22 @@ export function renderAssessmentSummaryVisual(pdf, report) {
       if (area.confirmedCount > 0) parts.push(`${area.confirmedCount} fix now`);
       if (area.inferredCount > 0) parts.push(`${area.inferredCount} to check`);
       if (area.simplificationCount > 0) parts.push(`${area.simplificationCount} to simplify`);
-      detailLine = areaTickets.length > 0
-        ? `${areaTickets.length} ticket${areaTickets.length === 1 ? "" : "s"} (${parts.join(", ")})`
-        : parts.join("  |  ");
+      if (areaTickets.length > 0) {
+        // The prefix counts tickets, so the breakdown must count the same tickets.
+        const countKind = (kind) => areaTickets.filter((t) => t.kind === kind).length;
+        const fixTickets = countKind("remediation");
+        const checkTickets = countKind("investigation");
+        const simplifyTickets = countKind("simplification");
+        const otherTickets = areaTickets.length - fixTickets - checkTickets - simplifyTickets;
+        const ticketParts = [];
+        if (fixTickets > 0) ticketParts.push(`${fixTickets} fix now`);
+        if (checkTickets > 0) ticketParts.push(`${checkTickets} to check`);
+        if (simplifyTickets > 0) ticketParts.push(`${simplifyTickets} to simplify`);
+        if (otherTickets > 0) ticketParts.push(`${otherTickets} other`);
+        detailLine = `${areaTickets.length} ticket${areaTickets.length === 1 ? "" : "s"} (${ticketParts.join(", ")})`;
+      } else {
+        detailLine = parts.join("  |  ");
+      }
     }
     const wrapped = wrapText(detailLine, { font: "regular", size: 8.2, maxWidth: cardW - 20 });
     wrapped.slice(0, 2).forEach((ln, idx) => {
