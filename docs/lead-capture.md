@@ -4,14 +4,25 @@ SlopCheck offers a no-card invoice route for the A$79 assessment. This document 
 
 ## Request path
 
-`POST /api/lead` validates the email, repository and optional note, enforces the per-IP hash rate limit, then:
+`POST /api/lead` validates the email, repository, optional note and optional `submission_id`
+(16 to 100 letters, digits, `_` or `-`), enforces the per-IP hash rate limit, then:
 
-1. writes a short-lived 30 day copy to the `LEADS` KV namespace;
-2. writes the authoritative record to the private `REPORT_BUCKET` at `leads/<lead-id>.json`;
-3. sends one internal notification to `hello@axionventures.com.au` through the existing Resend binding;
+1. writes the authoritative record to the private `REPORT_BUCKET` at `leads/<lead-id>.json`.
+   With a `submission_id`, the lead id is derived from its SHA-256 digest and created with an
+   atomic `If-None-Match` write. A duplicate delivery returns the original `lead_id` with
+   `duplicate: true` and does no second notification or analytics event.
+2. writes a short-lived 30 day copy to the `LEADS` KV namespace;
+3. sends one internal notification to `hello@axionventures.com.au` through the existing Resend
+   binding, with an idempotency key for the lead;
 4. emits the `invoice_request_submitted` analytics event when tracking is allowed.
 
-The customer receives no acknowledgement from this route. Stripe owns payment receipts; the two customer messages remain report delivery and failure.
+Without durable report storage, or when the durable write fails, the route returns HTTP 503
+`{"ok":false,"error":"storage_unavailable"}`, writes no KV cache copy, sends no notification and
+emits no analytics event. It never acknowledges a lead that cannot be read later.
+
+The customer receives no acknowledgement email from this route; the on-page form status is the
+acknowledgement and appears only after the durable write succeeds. Stripe owns payment receipts;
+the two customer messages remain report delivery and failure.
 
 A lead is not a buyer. Only the record's content, a reply, a payment or an invoice request with valid delivery details establishes commercial intent.
 

@@ -26,7 +26,7 @@ under the site content security policy.
 | `scorecard_downloaded` | Scorecard PNG download initiated | none |
 | `score_share_opened` | Ordinary share destination opened | `platform` |
 | `share_promotion_started`, `share_promotion_qualified` | Browser receives a share draft or a verified checkout | `platform` |
-| `purchase_completed` | Server, once per accepted live paid order | `amount_minor`, `price`, `currency`, `rail`, `offer` |
+| `purchase_completed` | Server, once per accepted live paid order, including a live paid order recovered by scheduled reconciliation | `amount_minor`, `price`, `currency`, `rail`, `offer` |
 | `outbound_click` | outbound links marked with the event | declared static properties |
 
 ## Privacy boundary
