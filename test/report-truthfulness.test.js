@@ -2,8 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { analyse } from "../src/analysis.js";
+import { deterministicSynthesis } from "../src/engine/reasoning.js";
 import { runEngineAssessment } from "../src/engine/scanners/runner-orchestrator.js";
 import { extractTarGz } from "../src/repo/tar.js";
+import { areaDetailLine } from "../src/report/diagrams.js";
 import { buildReport } from "../src/report/report.js";
 import { renderReportPdf } from "../src/report/render.js";
 import { SAMPLE_DISABLED_TOOLS } from "../scripts/build-sample.mjs";
@@ -110,3 +112,31 @@ test("the sample report pins scanners that depend on host-installed binaries", (
   assert.ok(SAMPLE_DISABLED_TOOLS.includes("impeccable"));
   assert.ok(SAMPLE_DISABLED_TOOLS.includes("vale-copywriting"));
 });
+
+test("area cards count tickets by kind for singular, unknown and signal-only cases", () => {
+  const signals = { applicable: true, confirmedCount: 9, inferredCount: 9, simplificationCount: 9 };
+  assert.equal(areaDetailLine(signals, [{ kind: "remediation" }]), "1 ticket (1 fix now)");
+  assert.equal(areaDetailLine(signals, [{ kind: "investigation" }]), "1 ticket (1 to check)");
+  assert.equal(areaDetailLine(signals, [{ kind: "simplification" }]), "1 ticket (1 to simplify)");
+  assert.equal(areaDetailLine(signals, [{ kind: "unexpected-kind" }]), "1 ticket (1 other)");
+  assert.equal(
+    areaDetailLine({ applicable: true, confirmedCount: 0, inferredCount: 0, simplificationCount: 0 }, [{ kind: "investigation" }]),
+    "1 ticket (1 to check)"
+  );
+  assert.equal(
+    areaDetailLine({ applicable: true, confirmedCount: 2, inferredCount: 1, simplificationCount: 0 }, []),
+    "2 fix now  |  1 to check"
+  );
+  assert.equal(areaDetailLine({ applicable: false }), "Not applicable to this type of software.");
+});
+
+test("one non-blocking observation is singular in the deterministic reasoning note", () => {
+  const note = deterministicSynthesis({
+    profile: { applicationType: "web-app", languages: ["JavaScript"], frameworks: [] },
+    triaged: { confirmedDefects: [], inferredRisks: [], coverageGaps: [], observations: [{}] },
+  }).executiveNote;
+  assert.match(note, /1 non-blocking observation\./);
+  assert.doesNotMatch(note, /1 non-blocking observations/);
+});
+
+

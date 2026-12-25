@@ -540,8 +540,9 @@ function renderLegacySummary(pdf, r) {
   pdf.subheading("Effort and scope at a glance");
   if (r.decisionPosture) pdf.para(`${r.decisionPosture.label}: ${r.decisionPosture.guidance}`, { gap: 6 });
   // The cover and backlog report the backlog total, so the summary uses the same total.
-  const effortBand = r.backlog?.totalEffort
-    ? `${r.backlog.totalEffort.min} to ${r.backlog.totalEffort.max} hours across ${r.backlog.tickets.length} ticket${r.backlog.tickets.length === 1 ? "" : "s"}`
+  const ticketCount = r.backlog?.tickets?.length || 0;
+  const effortBand = ticketCount > 0
+    ? `${r.backlog.totalEffort.min} to ${r.backlog.totalEffort.max} hours across ${ticketCount} ticket${ticketCount === 1 ? "" : "s"}`
     : r.plan.band;
   pdf.para(effortBand, { gap: 4 });
   pdf.para(r.summary.inventoryLine, { gap: 10 });

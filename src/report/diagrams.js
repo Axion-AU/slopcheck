@@ -36,6 +36,32 @@ function truncateLabel(str, maxWidth, font = "bold", size = 8.4) {
 /**
  * 1. Four-area assessment summary strip (Engineering, Design, Copywriting, Product).
  */
+export function areaDetailLine(area, areaTickets = []) {
+  if (!area?.applicable) return "Not applicable to this type of software.";
+  if (areaTickets.length > 0) {
+    // The prefix counts tickets, so the breakdown must count the same tickets.
+    const countKind = (kind) => areaTickets.filter((t) => t.kind === kind).length;
+    const fixTickets = countKind("remediation");
+    const checkTickets = countKind("investigation");
+    const simplifyTickets = countKind("simplification");
+    const otherTickets = areaTickets.length - fixTickets - checkTickets - simplifyTickets;
+    const ticketParts = [];
+    if (fixTickets > 0) ticketParts.push(`${fixTickets} fix now`);
+    if (checkTickets > 0) ticketParts.push(`${checkTickets} to check`);
+    if (simplifyTickets > 0) ticketParts.push(`${simplifyTickets} to simplify`);
+    if (otherTickets > 0) ticketParts.push(`${otherTickets} other`);
+    return `${areaTickets.length} ticket${areaTickets.length === 1 ? "" : "s"} (${ticketParts.join(", ")})`;
+  }
+  if (area.confirmedCount === 0 && area.simplificationCount === 0 && area.inferredCount === 0) {
+    return area.gapCount > 0 ? "Check incomplete coverage details." : "No urgent fixes or simplifications flagged.";
+  }
+  const parts = [];
+  if (area.confirmedCount > 0) parts.push(`${area.confirmedCount} fix now`);
+  if (area.inferredCount > 0) parts.push(`${area.inferredCount} to check`);
+  if (area.simplificationCount > 0) parts.push(`${area.simplificationCount} to simplify`);
+  return parts.join("  |  ");
+}
+
 export function renderAssessmentSummaryVisual(pdf, report) {
   const areas = report?.triaged?.areas;
   if (!Array.isArray(areas) || areas.length === 0) {
@@ -79,33 +105,7 @@ export function renderAssessmentSummaryVisual(pdf, report) {
     const areaTickets = Array.isArray(report?.backlog?.tickets)
       ? report.backlog.tickets.filter((t) => (t.area || "engineering") === area.id)
       : [];
-    let detailLine;
-    if (!area.applicable) {
-      detailLine = "Not applicable to this type of software.";
-    } else if (area.confirmedCount === 0 && area.simplificationCount === 0 && area.inferredCount === 0) {
-      detailLine = area.gapCount > 0 ? "Check incomplete coverage details." : "No urgent fixes or simplifications flagged.";
-    } else {
-      const parts = [];
-      if (area.confirmedCount > 0) parts.push(`${area.confirmedCount} fix now`);
-      if (area.inferredCount > 0) parts.push(`${area.inferredCount} to check`);
-      if (area.simplificationCount > 0) parts.push(`${area.simplificationCount} to simplify`);
-      if (areaTickets.length > 0) {
-        // The prefix counts tickets, so the breakdown must count the same tickets.
-        const countKind = (kind) => areaTickets.filter((t) => t.kind === kind).length;
-        const fixTickets = countKind("remediation");
-        const checkTickets = countKind("investigation");
-        const simplifyTickets = countKind("simplification");
-        const otherTickets = areaTickets.length - fixTickets - checkTickets - simplifyTickets;
-        const ticketParts = [];
-        if (fixTickets > 0) ticketParts.push(`${fixTickets} fix now`);
-        if (checkTickets > 0) ticketParts.push(`${checkTickets} to check`);
-        if (simplifyTickets > 0) ticketParts.push(`${simplifyTickets} to simplify`);
-        if (otherTickets > 0) ticketParts.push(`${otherTickets} other`);
-        detailLine = `${areaTickets.length} ticket${areaTickets.length === 1 ? "" : "s"} (${ticketParts.join(", ")})`;
-      } else {
-        detailLine = parts.join("  |  ");
-      }
-    }
+    const detailLine = areaDetailLine(area, areaTickets);
     const wrapped = wrapText(detailLine, { font: "regular", size: 8.2, maxWidth: cardW - 20 });
     wrapped.slice(0, 2).forEach((ln, idx) => {
       pdf.doc.text(x + 10, y + 32 + idx * 11, ln, { font: "regular", size: 8.2, color: BODY });
