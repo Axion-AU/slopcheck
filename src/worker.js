@@ -1245,9 +1245,9 @@ export function createScheduledHandler({ fetchImpl = fetch, now = () => new Date
     const fulfilment = createFulfilment({ env, fetchImpl, now, logger, store });
     const scheduledAt = new Date(_controller?.scheduledTime ?? now());
     let reconciliation = null;
-    // The hooks Worker's configured cron is "* * * * *" (wrangler.jsonc and
-    // cloudflare.config.ts), so reconcile on every hooks tick, not only on a
-    // "*/5 * * * *" expression that is never scheduled.
+    // The hooks Worker runs on the "*/5 * * * *" cron in wrangler.hooks.jsonc;
+    // the public and sandbox Workers use "* * * * *" and are excluded by the
+    // ASSETS and CHECKOUT_LIVEMODE guards. Run reconciliation on every hooks tick.
     if (_controller?.cron && !env.ASSETS && env.CHECKOUT_LIVEMODE === "true") {
       try {
         reconciliation = await reconcilePaidSessions({

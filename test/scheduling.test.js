@@ -414,7 +414,7 @@ test("hooks cron reconciles and still dispatches due deliveries without the publ
   });
 
   const cron = createScheduledHandler({ fetchImpl, now: () => now, logger: { info() {}, warn() {}, error() {} } });
-  const result = await cron({ cron: "* * * * *", scheduledTime: now.getTime() }, env);
+  const result = await cron({ cron: "*/5 * * * *", scheduledTime: now.getTime() }, env);
   assert.equal(result.reconciliation?.ok, false, "reconciliation branch ran (missing Stripe key)");
   assert.equal(result.dispatched, 1);
   assert.equal(await bucket.get(`scheduled-deliveries/${orderId}.json`), null);
