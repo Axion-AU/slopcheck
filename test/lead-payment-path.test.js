@@ -274,7 +274,10 @@ test("a successful test-mode checkout is processed once and never counted as rev
   assert.equal(liveFetch.calls.filter((call) => call.url.includes("api.resend.com")).length, 0);
 });
 
-test("hooks cron reconciles only live paid sessions under the configured one-minute schedule, once", async () => {
+test("hooks cron reconciles only live paid sessions once on the wrangler.hooks.jsonc schedule", async () => {
+  const hooksConfig = JSON.parse(await readFile("wrangler.hooks.jsonc", "utf8"));
+  const hooksCron = hooksConfig.triggers.crons[0];
+  assert.equal(hooksCron, "*/5 * * * *");
   const env = leadEnv({
     ANALYSIS_MODE: "async",
     CHECKOUT_LIVEMODE: "true",
@@ -311,8 +314,8 @@ test("hooks cron reconciles only live paid sessions under the configured one-min
   });
 
   await captureServerEvents(async (events) => {
-    const first = await cron({ cron: "* * * * *", scheduledTime: NOW.getTime() }, env);
-    assert.equal(stripeRequests.length, 1, "the production cron expression must run reconciliation");
+    const first = await cron({ cron: hooksCron, scheduledTime: NOW.getTime() }, env);
+    assert.equal(stripeRequests.length, 1, "the configured hooks cron must run reconciliation");
     assert.equal(first.reconciliation.ok, true);
     assert.equal(first.reconciliation.pages, 1);
     assert.equal(first.reconciliation.examined, 2);
@@ -327,7 +330,7 @@ test("hooks cron reconciles only live paid sessions under the configured one-min
     assert.equal(base.calls.filter((call) => call.url.includes("api.resend.com")).length, 1);
     assert.equal(events.filter((call) => String(call.options.body).includes("purchase_completed")).length, 1);
 
-    const second = await cron({ cron: "* * * * *", scheduledTime: NOW.getTime() }, env);
+    const second = await cron({ cron: hooksCron, scheduledTime: NOW.getTime() }, env);
     assert.equal(second.reconciliation.ok, true);
     assert.equal(second.reconciliation.imported, 1);
     assert.deepEqual(
