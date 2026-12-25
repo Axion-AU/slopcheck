@@ -89,7 +89,7 @@ export function deterministicSynthesis({ profile, triaged }) {
   return {
     mode: "deterministic",
     posture: { label: postureLabel, guidance: postureGuidance },
-    executiveNote: `Classified as ${profile.applicationType} (${[...profile.languages, ...profile.frameworks].join(", ") || "polyglot"}). Identified ${confirmedCount} confirmed defects, ${inferredCount} investigation items, and ${triaged.observations.length} non-blocking observations.`,
+    executiveNote: `Classified as ${profile.applicationType} (${[...profile.languages, ...profile.frameworks].join(", ") || "polyglot"}). Identified ${confirmedCount} confirmed defects, ${inferredCount} investigation items, and ${triaged.observations.length} non-blocking observation${triaged.observations.length === 1 ? "" : "s"}.`,
     priorities: [],
   };
 }

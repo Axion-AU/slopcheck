@@ -25,6 +25,21 @@ async function loadFixture(root) {
   return files;
 }
 
+// Pin every scanner that depends on a host-installed binary so the illustrative
+// sample is identical on every build machine (the Cloudflare build host does not
+// carry the local Impeccable or Vale engines).
+export const SAMPLE_DISABLED_TOOLS = [
+  "gitleaks",
+  "opengrep",
+  "oxlint",
+  "dependency-cruiser",
+  "lizard",
+  "trivy-config",
+  "ruff",
+  "impeccable",
+  "vale-copywriting",
+];
+
 const SAMPLE_HTML = `<!doctype html>
 <html lang="en">
 <head>
@@ -67,7 +82,7 @@ export async function generateSampleReportHtml() {
     tree,
     commitSha: "sample-taskflow",
     offlineOnly: true,
-    disabledTools: ["gitleaks", "opengrep", "oxlint", "dependency-cruiser", "lizard", "trivy-config", "ruff"],
+    disabledTools: SAMPLE_DISABLED_TOOLS,
   });
   const report = buildReport({
     repo: { owner: "sample", repo: "taskflow" },
