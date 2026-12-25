@@ -150,11 +150,35 @@ function validEmail(value) {
 }
 
 /**
+ * Record a live paid order in analytics exactly once. The marker in the
+ * durable store makes a retried webhook or a later reconciliation pass a no-op.
+ * Test-mode sessions never reach this function; callers gate on livemode.
+ */
+async function emitPurchaseCompletedOnce({ store, env, orderId, session, seed, offer = "payment_link" }) {
+  if (!env.UMAMI_URL || !env.UMAMI_WEBSITE_ID) return false;
+  const recorded = await store.createJson(`purchase-events/${orderId}.json`, {
+    recordedAt: seed.toISOString(),
+  });
+  if (!recorded) return false;
+  await emitServerEvent(env, "purchase_completed", {
+    amount_minor: session.amount_total,
+    price: session.amount_total / 100,
+    currency: String(session.currency || "aud").toUpperCase(),
+    rail: "stripe",
+    offer,
+  });
+  return true;
+}
+
+/**
  * No-card invoice request. Validates, rate-limits per IP and stores the lead
- * in KV and the durable report store. It sends no customer email: Stripe owns
- * payment receipts and SlopCheck's two customer transactional messages are
- * report delivery and failure. It notifies the Axion ops inbox so a request
- * is not dependent on someone opening the KV namespace. The mailto form action
+ * in the durable report store first, with a short-lived KV cache copy. A
+ * client-supplied submission_id makes a retried delivery idempotent; without
+ * durable storage the request fails closed rather than acknowledging a lead
+ * that cannot be read later. It sends no customer email: Stripe owns payment
+ * receipts and SlopCheck's two customer transactional messages are report
+ * delivery and failure. It notifies the Axion ops inbox so a request is not
+ * dependent on someone opening the KV namespace. The mailto form action
  * remains the fallback when this endpoint is unreachable.
  */
 async function handleLead(request, { env, ctx, seed, fetchImpl, store }) {
@@ -177,6 +201,12 @@ async function handleLead(request, { env, ctx, seed, fetchImpl, store }) {
   if (email.length > 254 || !validEmail(email)) return json({ ok: false, error: "invalid_email" }, 400);
   if (!parsed) return json({ ok: false, error: "invalid_repo" }, 400);
   const repo = `${parsed.owner}/${parsed.repo}`;
+  const submissionId = body.submission_id === undefined || body.submission_id === null
+    ? ""
+    : String(body.submission_id).trim();
+  if (submissionId && !/^[A-Za-z0-9_-]{16,100}$/.test(submissionId)) {
+    return json({ ok: false, error: "invalid_submission_id" }, 400);
+  }
 
   const leadKv = env.LEADS;
   if (!leadKv) return json({ ok: false, error: "not_configured" }, 503);
@@ -187,15 +217,49 @@ async function handleLead(request, { env, ctx, seed, fetchImpl, store }) {
   const rateKey = `rl:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
   const count = Number(await leadKv.get(rateKey)) || 0;
   if (count >= 10) return json({ ok: false, error: "rate_limited" }, 429);
-  await leadKv.put(rateKey, String(count + 1), { expirationTtl: 86400 });
 
-  const id = crypto.randomUUID();
+  if (!store.durableReports) {
+    return json({ ok: false, error: "storage_unavailable" }, 503);
+  }
+
+  let id;
+  if (submissionId) {
+    const submissionDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(submissionId));
+    const hex = Array.from(new Uint8Array(submissionDigest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    id = `sub_${hex.slice(0, 32)}`;
+  } else {
+    id = crypto.randomUUID();
+  }
   const lead = { id, email, repo, note, source: "slopcheck", createdAt: seed.toISOString() };
-  await leadKv.put(`lead:${id}`, JSON.stringify(lead), { expirationTtl: 30 * 86400 });
-  let durableStored = false;
-  if (store.durable) {
-    await store.putStoredJson(`leads/${id}.json`, lead);
-    durableStored = true;
+
+  let created = true;
+  try {
+    if (submissionId) {
+      created = await store.createJson(`leads/${id}.json`, lead);
+    } else {
+      await store.putStoredJson(`leads/${id}.json`, lead);
+    }
+  } catch (error) {
+    console.error("lead storage failed", error && error.message);
+    return json({ ok: false, error: "storage_unavailable" }, 503);
+  }
+  if (!created) {
+    return json({
+      ok: true,
+      lead_id: id,
+      stored: true,
+      durable_stored: true,
+      duplicate: true,
+      email_sent: false,
+    }, 200);
+  }
+
+  try {
+    await leadKv.put(rateKey, String(count + 1), { expirationTtl: 86400 });
+    await leadKv.put(`lead:${id}`, JSON.stringify(lead), { expirationTtl: 30 * 86400 });
+  } catch (error) {
+    // The durable record is authoritative; a failed cache write must not hide the lead.
+    console.error("lead cache write failed", error && error.message);
   }
 
   const notifyTo = env.LEAD_NOTIFY_EMAIL || "hello@axionventures.com.au";
@@ -204,6 +268,7 @@ async function handleLead(request, { env, ctx, seed, fetchImpl, store }) {
       apiKey: env.RESEND_API_KEY,
       to: notifyTo,
       subject: `SlopCheck invoice request: ${repo}`,
+      idempotencyKey: `lead-notification/${id}`,
       text: [
         "A new SlopCheck invoice request arrived.",
         "",
@@ -229,7 +294,7 @@ async function handleLead(request, { env, ctx, seed, fetchImpl, store }) {
     if (ctx?.waitUntil) ctx.waitUntil(event);
     else await event;
   }
-  return json({ ok: true, lead_id: id, stored: true, durable_stored: durableStored, email_sent: false }, 200);
+  return json({ ok: true, lead_id: id, stored: true, durable_stored: true, email_sent: false }, 200);
 }
 
 async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
@@ -296,19 +361,15 @@ async function handleWebhook(request, { env, store, fulfilment, ctx, seed }) {
   const work = fulfilment
     .processCheckoutSession(session, { eventId: event.id, revision: shareCheckout?.revision })
     .then(async (result) => {
-      if (asyncOrder && result?.ok && event.livemode === true && env.UMAMI_URL && env.UMAMI_WEBSITE_ID) {
-        const eventWork = (async () => {
-          const recorded = await store.createJson(`purchase-events/${result.order.id}.json`, {
-            recordedAt: seed.toISOString(),
-          });
-          if (recorded) await emitServerEvent(env, "purchase_completed", {
-            amount_minor: session.amount_total,
-            price: session.amount_total / 100,
-            currency: session.currency.toUpperCase(),
-            rail: "stripe",
-            offer: shareCheckout ? "share" : "payment_link",
-          });
-        })().catch(() => {});
+      if (asyncOrder && result?.ok && event.livemode === true) {
+        const eventWork = emitPurchaseCompletedOnce({
+          store,
+          env,
+          orderId: result.order.id,
+          session,
+          seed,
+          offer: shareCheckout ? "share" : "payment_link",
+        }).catch(() => {});
         if (ctx?.waitUntil) ctx.waitUntil(eventWork);
         else await eventWork;
       }
@@ -1182,15 +1243,31 @@ export function createScheduledHandler({ fetchImpl = fetch, now = () => new Date
   return async function scheduled(_controller, env = {}) {
     const store = createOrderStore(env);
     const fulfilment = createFulfilment({ env, fetchImpl, now, logger, store });
+    const scheduledAt = new Date(_controller?.scheduledTime ?? now());
     let reconciliation = null;
-    if (_controller?.cron === "*/5 * * * *" && !env.ASSETS && env.CHECKOUT_LIVEMODE === "true") {
+    // The hooks Worker's configured cron is "* * * * *" (wrangler.jsonc and
+    // cloudflare.config.ts), so reconcile on every hooks tick, not only on a
+    // "*/5 * * * *" expression that is never scheduled.
+    if (_controller?.cron && !env.ASSETS && env.CHECKOUT_LIVEMODE === "true") {
       try {
         reconciliation = await reconcilePaidSessions({
           env,
           store,
           fetchImpl,
           now,
-          processSession: (session) => fulfilment.processCheckoutSession(session),
+          processSession: async (session) => {
+            const result = await fulfilment.processCheckoutSession(session);
+            if (result?.ok && result.order?.id === session.id) {
+              await emitPurchaseCompletedOnce({
+                store,
+                env,
+                orderId: result.order.id,
+                session,
+                seed: scheduledAt,
+              }).catch(() => {});
+            }
+            return result;
+          },
         });
         if (!reconciliation.ok) logger.warn("Stripe reconciliation incomplete", reconciliation.reason, reconciliation.httpStatus ?? null);
       } catch (error) {
@@ -1202,7 +1279,6 @@ export function createScheduledHandler({ fetchImpl = fetch, now = () => new Date
       // than depending solely on the public Worker's separate cron.
     }
     const deliveries = await fulfilment.dispatchDueDeliveries();
-    const scheduledAt = new Date(_controller?.scheduledTime ?? now());
     if (env.ASSETS && store.durableReports && scheduledAt.getUTCMinutes() === 7) {
       await refreshAssessmentActivity(store);
       await cleanupExpiredLeads(store, scheduledAt);
