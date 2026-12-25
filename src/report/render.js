@@ -45,7 +45,7 @@ function renderPartAStartHere(pdf, r, tocAnchors) {
     const w2 = r.backlog.waves?.[1]?.tickets?.length || 0;
     const w3 = r.backlog.waves?.[2]?.tickets?.length || 0;
     pdf.para(
-      `Totals: ${r.backlog.tickets.length} backlog tickets (Launch blockers: ${w1}, Short-term fixes: ${w2}, Structural hardening: ${w3}) consolidated from ${c.confirmedSignals} confirmed findings, ${c.inferredSignals} items to check, and ${c.simplificationSignals} simplification candidates (${c.observations} non-blocking observations in Appendix C).`,
+      `Totals: ${r.backlog.tickets.length} backlog tickets (Launch blockers: ${w1}, Short-term fixes: ${w2}, Structural hardening: ${w3}) consolidated from ${c.confirmedSignals} confirmed findings, ${c.inferredSignals} items to check, and ${c.simplificationSignals} simplification candidates (${c.observations} non-blocking observation${c.observations === 1 ? "" : "s"} in Appendix C).`,
       { size: 8.3, color: MUTED, gap: 7 }
     );
   }
@@ -439,7 +439,7 @@ function renderAppendixArchitectureAndInventory(pdf, r) {
     pdf.heading("Appendix C: Triage audit trail", "Downgraded or non-blocking observations", 140);
     pdf.recordSection("app-c", "Appendix C: Downgraded Observations and Triage Audit Trail");
     pdf.para(
-      `${triaged.observations.length} observation${triaged.observations.length === 1 ? "" : "s"} were reviewed and kept out of actionable defects (showing up to 15 below).`,
+      `${triaged.observations.length} observation${triaged.observations.length === 1 ? "" : "s"} ${triaged.observations.length === 1 ? "was" : "were"} reviewed and kept out of actionable defects (showing up to 15 below).`,
       { gap: 8 }
     );
     const OBS_DIM_ORDER = {
@@ -539,7 +539,12 @@ function renderLegacySummary(pdf, r) {
 
   pdf.subheading("Effort and scope at a glance");
   if (r.decisionPosture) pdf.para(`${r.decisionPosture.label}: ${r.decisionPosture.guidance}`, { gap: 6 });
-  pdf.para(r.plan.band, { gap: 4 });
+  // The cover and backlog report the backlog total, so the summary uses the same total.
+  const ticketCount = r.backlog?.tickets?.length || 0;
+  const effortBand = ticketCount > 0
+    ? `${r.backlog.totalEffort.min} to ${r.backlog.totalEffort.max} hours across ${ticketCount} ticket${ticketCount === 1 ? "" : "s"}`
+    : r.plan.band;
+  pdf.para(effortBand, { gap: 4 });
   pdf.para(r.summary.inventoryLine, { gap: 10 });
   pdf.panel({ label: "Boundary", lines: [r.boundary[0], r.boundary[2]], tone: "warn" });
 }
