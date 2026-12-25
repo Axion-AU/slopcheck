@@ -93,12 +93,30 @@
     check();
   }
 
+  function newSubmissionId() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    var bytes = new Uint8Array(16);
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      crypto.getRandomValues(bytes);
+    } else {
+      for (var i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    var hex = '';
+    for (var j = 0; j < bytes.length; j += 1) {
+      hex += (bytes[j] < 16 ? '0' : '') + bytes[j].toString(16);
+    }
+    return 'lead-' + hex;
+  }
+
   function bindLeadForm() {
     var form = document.getElementById('leadForm');
     if (!form || typeof form.addEventListener !== 'function') return;
 
     var status = document.getElementById('leadStatus');
     var submit = form.querySelector('button[type="submit"]');
+    var submissionId = null;
 
     form.addEventListener('submit', async function (event) {
       if (typeof window.fetch !== 'function') return;
@@ -108,7 +126,9 @@
       status.textContent = 'Sending request…';
 
       try {
+        if (!submissionId) submissionId = newSubmissionId();
         var data = Object.fromEntries(new FormData(form));
+        data.submission_id = submissionId;
         var response = await fetch('/api/lead', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -120,6 +140,7 @@
           form.hidden = true;
           return;
         }
+        if (response.status >= 400 && response.status < 500) submissionId = null;
         status.textContent = result.error === 'invalid_repo'
           ? 'Enter a public GitHub repository URL or owner/repo.'
           : result.error === 'rate_limited'
