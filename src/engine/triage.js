@@ -79,7 +79,7 @@ function dimensionForToolFallback(toolName) {
   if (toolName === "oxlint" || toolName === "dependency-cruiser" || toolName === "lizard") {
     return DIMENSIONS.ARCHITECTURE_COMPLEXITY;
   }
-  if (toolName === "impeccable" || toolName === "ui-design") return DIMENSIONS.INTERFACE_DESIGN;
+  if (toolName === "impeccable" || toolName === "impeccable-browser" || toolName === "ui-design") return DIMENSIONS.INTERFACE_DESIGN;
   if (toolName === "vale-copywriting") return DIMENSIONS.COPYWRITING;
   if (toolName === "product-journeys") return DIMENSIONS.PRODUCT_JOURNEYS;
   return DIMENSIONS.TESTING_CI;
