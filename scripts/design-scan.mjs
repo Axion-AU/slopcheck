@@ -123,7 +123,13 @@ out.scanners = {
   impeccableBrowser: impBrowserRes ? impBrowserRes.scannerRun : null,
 };
 
-const acceptance = evaluateDesignAcceptance(out.findings);
+const requestedScanners = [
+  { id: "uiDesign", ...uiRes.scannerRun },
+  ...(copyRes ? [{ id: "copywritingAudit", ...copyRes.scannerRun }] : []),
+  ...(impRes ? [{ id: "impeccable", ...impRes.scannerRun }] : []),
+  ...(impBrowserRes ? [{ id: "impeccableBrowser", ...impBrowserRes.scannerRun }] : []),
+];
+const acceptance = evaluateDesignAcceptance(out.findings, { scanners: requestedScanners });
 for (const { finding, reason } of acceptance.failures) {
   finding.hardFailure = true;
   finding.failureReason = reason;
@@ -131,8 +137,11 @@ for (const { finding, reason } of acceptance.failures) {
 out.acceptance = {
   verdict: acceptance.verdict,
   hardFailureCount: acceptance.hardFailureCount,
+  findingFailureCount: acceptance.findingFailureCount,
+  scannerFailureCount: acceptance.scannerFailureCount,
   reasons: acceptance.reasons,
   failedRules: acceptance.failedRules,
+  scannerFailures: acceptance.scannerFailures,
 };
 
 console.log(JSON.stringify(out, null, 1));

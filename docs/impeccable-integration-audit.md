@@ -55,6 +55,37 @@ Before: SlopCheck's adapter only ever staged files and ran source mode. It never
 
 After: `runImpeccableBrowserScanner` runs `impeccable detect --json --no-config --no-design-system --viewport <WxH> <file:// or https:// URL>` per target per viewport. `scripts/design-scan.mjs` runs 1280x800 and 390x844 by default (disable with `--no-browser`). Findings carry `mode: "browser"`, `viewport`, `selector` and stay under the `impeccable` tool/rule ids.
 
+Browser children run with an isolated temporary `HOME` and `IMPECCABLE_HOME` (matching source mode), a 120s timeout and one retry on a failed run. The browser child's `PATH` is also guaranteed to contain the standard system directories (`/usr/local/sbin`, `/usr/local/bin`, `/usr/sbin`, `/usr/bin`, `/sbin`, `/bin`): on this host `/usr/bin/google-chrome` is a bash wrapper that calls `readlink`, `dirname`, `mkdir`, `touch` and `cat`, so a clean daemon shell with a minimal `PATH` makes the static detector succeed while browser mode fails with `Failed to launch the browser process! ... command not found`. Reproduced with `env -i HOME=/home/ethan PATH=<node dir only> node scripts/design-scan.mjs ...`: before the PATH fix the browser scanner returned `failed`; after the fix it returns `ok`. If a run still fails, the real process reason is placed in `scannerRun.error` and `scannerRun.failures` (each with path, viewport, exit code and error text) instead of being discarded.
+
+## 2a. Fail-closed acceptance
+
+`evaluateDesignAcceptance(findings, { scanners })` now also fails when any requested scanner reports `failed`, `unavailable`, `partial` or `skipped`; the verdict is `fail` even when `findings` is empty. The returned object carries `scannerFailureCount` and `scannerFailures`, and `design-scan.mjs` passes every requested scanner run into it.
+
+Repro of the pre-fix fail-open bug (old commit `3ae687e`):
+
+```text
+$ CHROME_PATH=/nonexistent-chrome-for-ax223-test node scripts/design-scan.mjs \
+    test/corpus/compliant-design/index.html --viewports 1280x800 --gate
+exit=0
+impeccableStatus failed
+acceptance {"verdict":"pass","hardFailureCount":0,"reasons":{},"failedRules":[]}
+```
+
+After the fix, the same command:
+
+```text
+$ CHROME_PATH=/nonexistent-chrome-for-ax223-test node scripts/design-scan.mjs \
+    test/corpus/compliant-design/index.html --viewports 1280x800 --gate
+exit=1
+impeccableStatus failed
+acceptance.verdict fail
+acceptance.scannerFailureCount 1
+acceptance.scannerFailures[0] {"id":"impeccableBrowser","tool":"impeccable-browser","status":"failed","reason":"index.html@1280x800: Error: Browser was not found at the configured executablePath (/nonexistent-chrome-for-ax223-test) from CHROME_PATH"}
+scanners.impeccableBrowser.error "index.html@1280x800: Error: Browser was not found at the configured executablePath (/nonexistent-chrome-for-ax223-test) from CHROME_PATH"
+```
+
+A regression test covers both the pure `evaluateDesignAcceptance` fail-closed cases (`failed`, `unavailable`, `partial`, `skipped`) and the CLI exit code / surfaced error.
+
 Raw browser evidence on AX-216 (Impeccable 0.1.46, file:// URLs for the exact commit 62d4ef8 fixtures):
 
 | Preview | 1280x800 warnings/advisories | 390x844 warnings/advisories |

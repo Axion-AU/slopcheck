@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { classifyRepository } from "../src/engine/classify.js";
@@ -327,6 +327,83 @@ test("design-scan --gate exits 1 for an AX-216 preview and 0 for the compliant c
   const passOut = JSON.parse(passRun.stdout);
   assert.equal(passOut.acceptance.verdict, "pass");
   assert.equal(passOut.findings.length, 0);
+});
+
+test("Design acceptance fails closed when a requested scanner is failed or unavailable", () => {
+  const failed = evaluateDesignAcceptance([], {
+    scanners: [
+      { id: "uiDesign", tool: "ui-design", status: "ok" },
+      { id: "impeccableBrowser", tool: "impeccable-browser", status: "failed", error: "Browser was not found" },
+    ],
+  });
+  assert.equal(failed.verdict, "fail");
+  assert.equal(failed.hardFailureCount, 1);
+  assert.equal(failed.findingFailureCount, 0);
+  assert.equal(failed.scannerFailureCount, 1);
+  assert.equal(failed.scannerFailures[0].id, "impeccableBrowser");
+  assert.match(failed.scannerFailures[0].reason, /Browser was not found/);
+
+  const unavailable = evaluateDesignAcceptance([], {
+    scanners: [{ id: "impeccable", tool: "impeccable", status: "unavailable", error: "impeccable binary not installed on host" }],
+  });
+  assert.equal(unavailable.verdict, "fail");
+  assert.equal(unavailable.scannerFailures[0].status, "unavailable");
+
+  const partial = evaluateDesignAcceptance([], {
+    scanners: [{ id: "impeccableBrowser", tool: "impeccable-browser", status: "partial", error: "one viewport failed" }],
+  });
+  assert.equal(partial.verdict, "fail");
+
+  const skipped = evaluateDesignAcceptance([], {
+    scanners: [{ id: "impeccableBrowser", tool: "impeccable-browser", status: "skipped", reason: "disabled" }],
+  });
+  assert.equal(skipped.verdict, "fail");
+  assert.equal(skipped.scannerFailures[0].reason, "disabled");
+
+  const ok = evaluateDesignAcceptance([], {
+    scanners: [{ id: "impeccableBrowser", tool: "impeccable-browser", status: "ok" }],
+  });
+  assert.equal(ok.verdict, "pass");
+});
+
+test("browser checks work with a minimal PATH where the Chrome wrapper cannot find coreutils", () => {
+  const run = spawnSync(
+    process.execPath,
+    ["scripts/design-scan.mjs", "test/corpus/compliant-design/index.html", "--viewports", "1280x800", "--gate"],
+    {
+      encoding: "utf8",
+      timeout: 120000,
+      env: { HOME: process.env.HOME || "", PATH: dirname(process.execPath) },
+    }
+  );
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+  const out = JSON.parse(run.stdout);
+  assert.equal(out.impeccableStatus, "ok");
+  assert.equal(out.scanners.impeccableBrowser.status, "ok");
+  assert.equal(out.scanners.impeccableBrowser.findingsCount, 0);
+  assert.equal(out.acceptance.verdict, "pass");
+});
+
+test("design-scan --gate fails closed and surfaces the browser failure reason when Impeccable cannot launch", () => {
+  const run = spawnSync(
+    process.execPath,
+    ["scripts/design-scan.mjs", "test/corpus/compliant-design/index.html", "--viewports", "1280x800", "--gate"],
+    {
+      encoding: "utf8",
+      timeout: 120000,
+      env: { ...process.env, CHROME_PATH: "/nonexistent-chrome-for-ax223-test" },
+    }
+  );
+  assert.equal(run.status, 1, "fail-closed gate must exit 1 even with zero ui/copy findings");
+  const out = JSON.parse(run.stdout);
+  assert.equal(out.impeccableStatus, "failed");
+  assert.equal(out.acceptance.verdict, "fail");
+  assert.equal(out.acceptance.scannerFailureCount, 1);
+  assert.equal(out.acceptance.scannerFailures[0].id, "impeccableBrowser");
+  assert.match(out.acceptance.scannerFailures[0].reason, /Browser was not found/);
+  assert.equal(out.scanners.impeccableBrowser.status, "failed");
+  assert.match(out.scanners.impeccableBrowser.error, /Browser was not found/);
+  assert.ok(out.scanners.impeccableBrowser.failures.length >= 1);
 });
 
 test("Design acceptance hard-fails eyebrows and tautological copy at any severity", () => {

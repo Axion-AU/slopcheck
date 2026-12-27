@@ -6,7 +6,9 @@
  *   - tautological copy (SlopCheck copy-redundant-heading / copy-repeated-messaging);
  *   - any Impeccable slop rule, source or browser, advisory included;
  *   - any non-advisory Impeccable quality warning/error;
- *   - any non-observation SlopCheck finding (commercial assessment parity).
+ *   - any non-observation SlopCheck finding (commercial assessment parity);
+ *   - fail-closed: any requested scanner that reported failed, unavailable,
+ *     partial or skipped makes the acceptance fail even when no findings exist.
  */
 
 export const EYEBROW_RULES = new Set([
@@ -22,6 +24,13 @@ export const TAUTOLOGICAL_COPY_RULES = new Set([
 ]);
 
 export const HARD_FAILURE_RULES = new Set([...EYEBROW_RULES, ...TAUTOLOGICAL_COPY_RULES]);
+
+export const FAIL_CLOSED_SCANNER_STATUSES = new Set([
+  "failed",
+  "unavailable",
+  "partial",
+  "skipped",
+]);
 
 export function failureReasonForFinding(finding) {
   if (!finding) return null;
@@ -46,19 +55,35 @@ export function failureReasonForFinding(finding) {
   return null;
 }
 
-export function evaluateDesignAcceptance(findings = []) {
+export function evaluateDesignAcceptance(findings = [], { scanners = [] } = {}) {
   const failures = [];
   for (const finding of findings) {
     const reason = failureReasonForFinding(finding);
     if (reason) failures.push({ finding, reason });
   }
+  const scannerFailures = [];
+  for (const scanner of scanners) {
+    if (!scanner) continue;
+    const status = String(scanner.status || "");
+    if (!FAIL_CLOSED_SCANNER_STATUSES.has(status)) continue;
+    scannerFailures.push({
+      id: String(scanner.id || scanner.tool || "scanner"),
+      tool: String(scanner.tool || scanner.id || "scanner"),
+      status,
+      reason: String(scanner.error || scanner.reason || `scanner reported ${status}`).slice(0, 600),
+    });
+  }
   const reasons = {};
   for (const { reason } of failures) reasons[reason] = (reasons[reason] || 0) + 1;
+  const verdict = failures.length > 0 || scannerFailures.length > 0 ? "fail" : "pass";
   return {
-    verdict: failures.length > 0 ? "fail" : "pass",
-    hardFailureCount: failures.length,
+    verdict,
+    hardFailureCount: failures.length + scannerFailures.length,
+    findingFailureCount: failures.length,
+    scannerFailureCount: scannerFailures.length,
     reasons,
     failedRules: [...new Set(failures.map(({ finding }) => finding.ruleId))].sort(),
+    scannerFailures,
     failures,
   };
 }

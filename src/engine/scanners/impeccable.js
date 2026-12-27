@@ -221,6 +221,14 @@ function parseDetectJson(stdout) {
   }
 }
 
+function processFailureReason(res, fallback) {
+  const stderr = String(res?.stderr || "").trim();
+  const stdout = String(res?.stdout || "").trim();
+  const message = String(res?.errorMessage || "").trim();
+  const detail = stderr || message || stdout || fallback || `impeccable exited with code ${res?.exitCode ?? "unknown"}`;
+  return detail.replace(/\s+/g, " ").slice(0, 600);
+}
+
 function buildImpeccableEvidence({
   parsed,
   pathFor,
@@ -392,7 +400,8 @@ export async function runImpeccableScanner({ tree, profile, commitSha = "default
           status: SCANNER_STATUS.FAILED,
           durationMs: res.durationMs,
           findingsCount: 0,
-          error: res.errorMessage || res.stderr.slice(0, 200),
+          exitCode: res.exitCode,
+          error: processFailureReason(res),
         },
         evidence: [],
       };
@@ -437,7 +446,8 @@ export async function runImpeccableBrowserScanner({
   profile,
   commitSha = "default-branch",
   viewports = DEFAULT_BROWSER_VIEWPORTS,
-  timeoutMs = 60000,
+  timeoutMs = 120000,
+  retries = 1,
 }) {
   const appCheck = profile?.applicableChecks?.impeccable;
   if (appCheck && !appCheck.applicable) {
@@ -507,41 +517,73 @@ export async function runImpeccableBrowserScanner({
   const runs = [];
   let totalDuration = 0;
   let findingsCount = 0;
+  const stageDir = await mkdtemp(join(tmpdir(), "slopcheck-imp-browser-"));
+  const homeDir = join(stageDir, ".home");
+  await mkdir(homeDir, { recursive: true });
+  // The Linux Chrome launcher (/usr/bin/google-chrome) is a bash wrapper that
+  // needs coreutils on PATH (readlink, dirname, mkdir, touch, cat). A clean
+  // daemon shell can have a minimal PATH even though the browser is installed,
+  // so ensure the standard system directories are present without dropping any
+  // caller-provided entries.
+  const browserPath = String(process.env.PATH || "").split(":").filter(Boolean);
+  for (const dir of ["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"]) {
+    if (!browserPath.includes(dir)) browserPath.push(dir);
+  }
+  const browserEnv = {
+    ...process.env,
+    PATH: browserPath.join(":"),
+    HOME: homeDir,
+    IMPECCABLE_HOME: join(homeDir, ".impeccable"),
+  };
 
-  for (const target of normalizedTargets) {
-    for (const viewport of cleanViewports) {
-      const res = await runProcess(
-        bin,
-        ["detect", "--json", "--no-config", "--no-design-system", "--viewport", viewport, target.url],
-        { timeoutMs, allowedExitCodes: [0, 2] }
-      );
-      totalDuration += res.durationMs;
-      const parsed = res.ok ? parseDetectJson(res.stdout) : [];
-      const runEvidence = res.ok
-        ? buildImpeccableEvidence({
-            parsed,
-            pathFor: () => target.path,
-            profile,
-            version,
-            commitSha,
-            mode: "browser",
-            viewport,
-            targetUrl: target.url,
-          })
-        : [];
-      runs.push({
-        path: target.path,
-        url: target.url,
-        viewport,
-        status: res.ok ? "ok" : "failed",
-        exitCode: res.exitCode,
-        durationMs: res.durationMs,
-        findingsCount: runEvidence.length,
-        error: res.ok ? null : res.errorMessage || res.stderr.slice(0, 200),
-      });
-      evidence.push(...runEvidence);
-      findingsCount += runEvidence.length;
+  try {
+    for (const target of normalizedTargets) {
+      for (const viewport of cleanViewports) {
+        let res = null;
+        let attempts = 0;
+        const maxAttempts = Math.max(1, 1 + Math.max(0, Number(retries) || 0));
+        while (attempts < maxAttempts) {
+          attempts += 1;
+          res = await runProcess(
+            bin,
+            ["detect", "--json", "--no-config", "--no-design-system", "--viewport", viewport, target.url],
+            { timeoutMs, allowedExitCodes: [0, 2], env: browserEnv }
+          );
+          totalDuration += res.durationMs;
+          if (res.ok) break;
+          if (attempts < maxAttempts) await new Promise((resolveDelay) => setTimeout(resolveDelay, 300));
+        }
+        const parsed = res.ok ? parseDetectJson(res.stdout) : [];
+        const runEvidence = res.ok
+          ? buildImpeccableEvidence({
+              parsed,
+              pathFor: () => target.path,
+              profile,
+              version,
+              commitSha,
+              mode: "browser",
+              viewport,
+              targetUrl: target.url,
+            })
+          : [];
+        const runError = res.ok ? null : processFailureReason(res);
+        runs.push({
+          path: target.path,
+          url: target.url,
+          viewport,
+          status: res.ok ? "ok" : "failed",
+          attempts,
+          exitCode: res.exitCode,
+          durationMs: res.durationMs,
+          findingsCount: runEvidence.length,
+          error: runError,
+        });
+        evidence.push(...runEvidence);
+        findingsCount += runEvidence.length;
+      }
     }
+  } finally {
+    await rm(stageDir, { recursive: true, force: true });
   }
 
   const failed = runs.filter((r) => r.status !== "ok");
@@ -550,6 +592,12 @@ export async function runImpeccableBrowserScanner({
     : failed.length === runs.length
       ? SCANNER_STATUS.FAILED
       : SCANNER_STATUS.PARTIAL;
+  const failures = failed.map((r) => ({
+    path: r.path,
+    viewport: r.viewport,
+    exitCode: r.exitCode,
+    error: r.error,
+  }));
 
   return {
     scannerRun: {
@@ -561,6 +609,12 @@ export async function runImpeccableBrowserScanner({
       viewports: cleanViewports,
       targets: normalizedTargets.length,
       attribution: "Impeccable browser UI detector (Apache-2.0)",
+      ...(failures.length > 0
+        ? {
+            error: failures.map((f) => `${f.path}@${f.viewport}: ${f.error}`).join("; ").slice(0, 1200),
+            failures,
+          }
+        : {}),
     },
     evidence,
     runs,
