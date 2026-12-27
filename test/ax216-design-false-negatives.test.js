@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 
 import { classifyRepository } from "../src/engine/classify.js";
@@ -382,6 +383,53 @@ test("browser checks work with a minimal PATH where the Chrome wrapper cannot fi
   assert.equal(out.scanners.impeccableBrowser.status, "ok");
   assert.equal(out.scanners.impeccableBrowser.findingsCount, 0);
   assert.equal(out.acceptance.verdict, "pass");
+});
+
+test("browser checks survive a long TMPDIR that exceeds Chrome's Unix socket path limit", () => {
+  const base = mkdtempSync(join(tmpdir(), "ax223-long-tmp-"));
+  const longDir = join(base, "a".repeat(80), "b".repeat(80));
+  mkdirSync(longDir, { recursive: true });
+  try {
+    const run = spawnSync(
+      process.execPath,
+      ["scripts/design-scan.mjs", "test/corpus/compliant-design/index.html", "--viewports", "1280x800", "--gate"],
+      { encoding: "utf8", timeout: 120000, env: { ...process.env, TMPDIR: longDir } }
+    );
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const out = JSON.parse(run.stdout);
+    assert.equal(out.impeccableStatus, "ok");
+    assert.equal(out.scanners.impeccableBrowser.status, "ok");
+    assert.equal(out.acceptance.verdict, "pass");
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("browser launch failures preserve raw multi-line Chrome stderr in scannerRun.error", () => {
+  const base = mkdtempSync(join(tmpdir(), "ax223-fake-chrome-"));
+  const script = join(base, "chrome.sh");
+  writeFileSync(
+    script,
+    "#!/bin/bash\necho 'FAKE-CHROME-LINE-1: cannot open display' >&2\necho 'FAKE-CHROME-LINE-2: sandbox failure' >&2\nexit 1\n"
+  );
+  chmodSync(script, 0o755);
+  try {
+    const run = spawnSync(
+      process.execPath,
+      ["scripts/design-scan.mjs", "test/corpus/compliant-design/index.html", "--viewports", "1280x800", "--gate"],
+      { encoding: "utf8", timeout: 120000, env: { ...process.env, CHROME_PATH: script } }
+    );
+    assert.equal(run.status, 1);
+    const out = JSON.parse(run.stdout);
+    assert.equal(out.scanners.impeccableBrowser.status, "failed");
+    const error = out.scanners.impeccableBrowser.error;
+    assert.match(error, /FAKE-CHROME-LINE-1: cannot open display/);
+    assert.match(error, /FAKE-CHROME-LINE-2: sandbox failure/);
+    assert.ok(error.includes("\n"), "raw stderr newlines are preserved in scannerRun.error");
+    assert.match(out.acceptance.scannerFailures[0].reason, /FAKE-CHROME-LINE-1/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });
 
 test("design-scan --gate fails closed and surfaces the browser failure reason when Impeccable cannot launch", () => {

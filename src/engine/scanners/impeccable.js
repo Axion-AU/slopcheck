@@ -226,7 +226,7 @@ function processFailureReason(res, fallback) {
   const stdout = String(res?.stdout || "").trim();
   const message = String(res?.errorMessage || "").trim();
   const detail = stderr || message || stdout || fallback || `impeccable exited with code ${res?.exitCode ?? "unknown"}`;
-  return detail.replace(/\s+/g, " ").slice(0, 600);
+  return detail.slice(0, 4000);
 }
 
 function buildImpeccableEvidence({
@@ -517,9 +517,15 @@ export async function runImpeccableBrowserScanner({
   const runs = [];
   let totalDuration = 0;
   let findingsCount = 0;
-  const stageDir = await mkdtemp(join(tmpdir(), "slopcheck-imp-browser-"));
+  // Chrome's Unix sockets and Playwright's profile live under TMPDIR; paths
+  // beyond the Unix socket limit (~108 bytes) make Chrome fail to launch even
+  // when the Chrome binary itself works. Keep browser scratch paths short.
+  const shortTempBase = existsSync("/tmp") ? "/tmp" : tmpdir();
+  const stageDir = await mkdtemp(join(shortTempBase, "scb-"));
   const homeDir = join(stageDir, ".home");
+  const chromeTmpDir = join(stageDir, "tmp");
   await mkdir(homeDir, { recursive: true });
+  await mkdir(chromeTmpDir, { recursive: true });
   // The Linux Chrome launcher (/usr/bin/google-chrome) is a bash wrapper that
   // needs coreutils on PATH (readlink, dirname, mkdir, touch, cat). A clean
   // daemon shell can have a minimal PATH even though the browser is installed,
@@ -534,6 +540,9 @@ export async function runImpeccableBrowserScanner({
     PATH: browserPath.join(":"),
     HOME: homeDir,
     IMPECCABLE_HOME: join(homeDir, ".impeccable"),
+    TMPDIR: chromeTmpDir,
+    TMP: chromeTmpDir,
+    TEMP: chromeTmpDir,
   };
 
   try {
