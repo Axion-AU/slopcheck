@@ -121,14 +121,14 @@ let pendingZipFile = null;
 
 function setProgress(message, percent = 25) {
   if (progressLabel) progressLabel.textContent = message;
-  if (progressFill) progressFill.style.width = `${Math.min(100, Math.max(8, percent))}%`;
+  if (progressFill) progressFill.style.transform = `scaleX(${Math.min(1, Math.max(0.08, percent / 100))})`;
   if (progress) progress.hidden = false;
 }
 
 function clearProgress() {
   if (progress) progress.hidden = true;
   if (progressLabel) progressLabel.textContent = '';
-  if (progressFill) progressFill.style.width = '0%';
+  if (progressFill) progressFill.style.transform = 'scaleX(0)';
 }
 
 function clearError() {
@@ -180,19 +180,26 @@ function shareUrlFor(owner, repo) {
 
 function updateSourceMode(mode) {
   sourceMode = mode === 'zip' || mode === 'url' ? mode : 'github';
-  for (const btn of sourceModeBtns) {
-    const active = btn.dataset.sourceMode === sourceMode;
-    btn.classList.toggle('active', active);
-    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  const applyMode = () => {
+    for (const btn of sourceModeBtns) {
+      const active = btn.dataset.sourceMode === sourceMode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    if (githubPanel) githubPanel.hidden = sourceMode !== 'github';
+    if (zipPanel) zipPanel.hidden = sourceMode !== 'zip';
+    if (urlPanel) urlPanel.hidden = sourceMode !== 'url';
+    if (zipExportGuide) zipExportGuide.hidden = sourceMode !== 'zip';
+    if (corpusOptInWrap) corpusOptInWrap.hidden = sourceMode !== 'github';
+    if (zipPickerModal) zipPickerModal.hidden = true;
+    clearError();
+    setBusy(false);
+  };
+  if (document.startViewTransition && !reducedMotion.matches && document.body.contains(form)) {
+    document.startViewTransition(applyMode);
+  } else {
+    applyMode();
   }
-  if (githubPanel) githubPanel.hidden = sourceMode !== 'github';
-  if (zipPanel) zipPanel.hidden = sourceMode !== 'zip';
-  if (urlPanel) urlPanel.hidden = sourceMode !== 'url';
-  if (zipExportGuide) zipExportGuide.hidden = sourceMode !== 'zip';
-  if (corpusOptInWrap) corpusOptInWrap.hidden = sourceMode !== 'github';
-  if (zipPickerModal) zipPickerModal.hidden = true;
-  clearError();
-  setBusy(false);
 }
 
 for (const btn of sourceModeBtns) {
