@@ -59,89 +59,154 @@ const HOME_SCHEMA = {
 
 export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
   const mainHtml = `  <section class="hero wrap">
-    <h1>Find the slop in your AI-built app.</h1>
-    <p class="lede">
-      Paste a public URL and see the three design and copy problems a visitor notices first. Or scan a GitHub repo or local ZIP for the full four-area check.
-    </p>
+    <div class="hero-grid">
+      <div class="hero-main">
+        <h1>Find the <span class="volt-word">slop</span> in your AI-built app</h1>
+        <p class="lede">
+          Paste a public URL for the three design and copy issues a visitor notices first, or inspect a GitHub repository or private ZIP across all four areas.
+        </p>
 
-    <div class="source-tabs" role="group" aria-label="Source input method">
-      <button type="button" class="source-tab active" data-source-mode="url" aria-pressed="true">Published App URL</button>
-      <button type="button" class="source-tab" data-source-mode="github" aria-pressed="false">Public GitHub URL</button>
-      <button type="button" class="source-tab" data-source-mode="zip" aria-pressed="false">Local ZIP archive</button>
-    </div>
+        <div class="source-tabs" role="group" aria-label="Source input method">
+          <button type="button" class="source-tab active" data-source-mode="url" aria-pressed="true">Published app URL</button>
+          <button type="button" class="source-tab" data-source-mode="github" aria-pressed="false">Public GitHub URL</button>
+          <button type="button" class="source-tab" data-source-mode="zip" aria-pressed="false">Local ZIP archive</button>
+        </div>
 
-    <form id="scan-form" class="scanbar" autocomplete="off" novalidate data-funnel-scan-form>
-      <div id="source-panel-url" class="source-panel">
-        <label class="sr-only" for="url-input">Published app URL</label>
-        <input id="url-input" name="url" type="url" placeholder="https://your-app.example.com" spellcheck="false" autocapitalize="off" autocorrect="off" aria-describedby="scan-hint">
-      </div>
-      <div id="source-panel-github" class="source-panel" hidden>
-        <label class="sr-only" for="repo-input">Public GitHub repository</label>
-        <span class="prefix" aria-hidden="true">github.com/</span>
-        <input id="repo-input" name="repo" type="text" placeholder="owner/repository" spellcheck="false" autocapitalize="off" autocorrect="off" aria-describedby="scan-hint">
-      </div>
-      <div id="source-panel-zip" class="source-panel zip-panel" hidden>
-        <label id="zip-dropzone" class="zip-dropzone" for="zip-input">
-          <span class="drop-label">Drop a .zip archive here or click to choose a local repository (up to 500 files, 6 MB)</span>
-          <input id="zip-input" type="file" accept=".zip,application/zip" class="sr-only">
+        <form id="scan-form" class="scanbar" autocomplete="off" novalidate data-funnel-scan-form>
+          <svg class="scanbar-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+            <path d="M8.4 11.6a3.5 3.5 0 0 0 4.95 0l2.8-2.8a3.5 3.5 0 0 0-4.95-4.95L9.8 5.25"></path>
+            <path d="M11.6 8.4a3.5 3.5 0 0 0-4.95 0l-2.8 2.8a3.5 3.5 0 0 0 4.95 4.95l1.4-1.4"></path>
+          </svg>
+          <div id="source-panel-url" class="source-panel">
+            <label class="sr-only" for="url-input">Published app URL</label>
+            <input id="url-input" name="url" type="url" placeholder="https://your-app.example.com" spellcheck="false" autocapitalize="off" autocorrect="off" aria-describedby="scan-hint">
+          </div>
+          <div id="source-panel-github" class="source-panel" hidden>
+            <label class="sr-only" for="repo-input">Public GitHub repository</label>
+            <span class="prefix" aria-hidden="true">github.com/</span>
+            <input id="repo-input" name="repo" type="text" placeholder="owner/repository" spellcheck="false" autocapitalize="off" autocorrect="off" aria-describedby="scan-hint">
+          </div>
+          <div id="source-panel-zip" class="source-panel zip-panel" hidden>
+            <label id="zip-dropzone" class="zip-dropzone" for="zip-input">
+              <span class="drop-label">Drop a .zip archive here or choose a local repository (up to 500 files, 6 MB)</span>
+              <input id="zip-input" type="file" accept=".zip,application/zip" class="sr-only">
+            </label>
+          </div>
+          <button type="submit" id="scan-btn">Check the public page</button>
+        </form>
+
+        <details id="zip-export-guide" class="export-guide" hidden>
+          <summary>How to export a ZIP from Lovable, Bolt, Replit, or a local folder</summary>
+          <ul>
+            <li><strong>Lovable:</strong> On any Lovable plan, sync to a private GitHub repository, then download its ZIP from GitHub. Lovable also offers direct ZIP download on paid plans. <a href="/guides/lovable-code-assessment/">See the steps for both options</a>.</li>
+            <li><strong>Bolt.new:</strong> Click the Download or Export project button in the workspace header to save a <code>.zip</code> archive.</li>
+            <li><strong>Replit:</strong> Open the three-dot menu in the Files sidebar and select Download as zip.</li>
+            <li><strong>Cursor or local folder:</strong> Right-click your project folder and choose Compress to ZIP. Dependency and build folders are skipped automatically in your browser.</li>
+          </ul>
+        </details>
+
+        <div class="trust-row" id="scan-hint">
+          <span class="trust-item"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.4l3 3 6.6-6.8"></path></svg>Free preview</span>
+          <span class="trust-item"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.4l3 3 6.6-6.8"></path></svg>No account</span>
+          <span class="trust-item"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.4l3 3 6.6-6.8"></path></svg>Private ZIPs stay local</span>
+        </div>
+
+        <label class="history-toggle">
+          <input type="checkbox" id="history-opt-in">
+          <span>Save scan summaries in this browser only</span>
         </label>
+
+        <div id="corpus-optin-wrap" class="corpus-optin" hidden>
+          <label class="history-toggle">
+            <input type="checkbox" id="corpus-optin">
+            <span>Optional: share this public GitHub repo reference and commit SHA for SlopCheck research</span>
+          </label>
+          <p class="hint">Unchecked by default. Private ZIP archives and published URLs are never collected.</p>
+        </div>
+
+        <div id="local-history" class="local-history" hidden>
+          <div class="history-head">
+            <strong>Recent browser scans</strong>
+            <button type="button" id="clear-history-btn" class="link-btn">Clear history</button>
+          </div>
+          <ul id="local-history-list"></ul>
+        </div>
+
+        <div id="multi-repo-picker" class="notice" hidden>
+          <strong>Multiple repositories detected in this ZIP archive</strong>
+          <p>SlopCheck Free assesses one repository at a time (legitimate monorepos are supported as one). Choose one repository below to inspect free, or <a href="/report/">assess the whole multi-repository system together (A$79)</a>.</p>
+          <div id="multi-repo-options" class="picker-actions"></div>
+        </div>
+
+        <div id="progress" class="progress" role="status" aria-live="polite" hidden>
+          <div class="progress-head">
+            <p class="progress-label" id="progress-label"></p>
+            <button type="button" id="cancel-scan-btn" class="btn-secondary btn-xs">Cancel scan</button>
+          </div>
+          <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress-fill"></div></div>
+        </div>
+        <div id="error" class="notice error" role="alert" hidden></div>
+        <noscript>
+          <p class="notice error">SlopCheck needs JavaScript enabled to inspect repositories and archives locally in your browser.</p>
+        </noscript>
       </div>
-      <button type="submit" id="scan-btn">Check the public page</button>
-    </form>
 
-    <details id="zip-export-guide" class="export-guide" hidden>
-      <summary>How to export a ZIP from Lovable, Bolt, Replit, or a local folder</summary>
-      <ul>
-        <li><strong>Lovable:</strong> On any Lovable plan, sync to a private GitHub repository, then download its ZIP from GitHub. Lovable also offers direct ZIP download on paid plans. <a href="/guides/lovable-code-assessment/">See the steps for both options</a>.</li>
-        <li><strong>Bolt.new:</strong> Click the Download or Export project button in the workspace header to save a <code>.zip</code> archive.</li>
-        <li><strong>Replit:</strong> Open the three-dot menu in the Files sidebar and select Download as zip.</li>
-        <li><strong>Cursor or local folder:</strong> Right-click your project folder and choose Compress to ZIP. Dependency and build folders are skipped automatically in your browser.</li>
-      </ul>
-    </details>
+      <aside class="hero-stage" aria-label="Interactive public-page inspection example">
+        <div class="volt-beam" aria-hidden="true"></div>
+        <div class="xray-scene" id="xray-scene">
+          <div class="xray-window">
+            <div class="xray-chrome">
+              <div class="xray-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <span class="xray-url">sample-site.example</span>
+              <span class="xray-status"><span class="xray-pulse" aria-hidden="true"></span>3 flagged</span>
+            </div>
+            <div class="xray-canvas" id="xray-canvas">
+              <div class="xray-target" data-defect="0" tabindex="-1">
+                <span class="mock-tiny">NEW RELEASE BETA</span>
+              </div>
+              <div class="xray-target mock-hero-copy" data-defect="2" tabindex="-1">
+                <span class="mock-h2">Launch faster</span>
+                <span class="mock-lead">Launch faster with our dashboard</span>
+              </div>
+              <div class="mock-media" aria-hidden="true">
+                <svg viewBox="0 0 280 120" preserveAspectRatio="xMidYMid slice">
+                  <rect width="280" height="120" fill="#d8ddd5"></rect>
+                  <circle cx="88" cy="40" r="14" fill="#18201b" opacity="0.22"></circle>
+                  <path d="M0 108 L82 48 L148 92 L204 54 L280 106 L280 120 L0 120 Z" fill="#2d3a33" opacity="0.82"></path>
+                  <path d="M116 120 L204 54 L280 106 L280 120 Z" fill="#0f1210" opacity="0.9"></path>
+                </svg>
+              </div>
+              <div class="xray-target mock-effects" data-defect="1" tabindex="-1">
+                <span class="mock-chip">PRO</span>
+                <span class="mock-chip">HOT</span>
+                <span class="mock-chip">v4</span>
+                <span class="mock-chip">LIVE</span>
+                <span class="mock-chip">+106</span>
+              </div>
+              <div class="xray-reticle" id="xray-reticle" aria-hidden="true">
+                <span class="reticle-corner tl"></span>
+                <span class="reticle-corner tr"></span>
+                <span class="reticle-corner bl"></span>
+                <span class="reticle-corner br"></span>
+              </div>
+            </div>
+            <div class="xray-readout" id="xray-readout" aria-live="polite">
+              <div class="readout-top">
+                <span class="readout-rule" id="readout-rule">ui-undersized-text</span>
+                <span class="readout-area" id="readout-area">Design</span>
+              </div>
+              <p class="readout-msg" id="readout-msg"><code>font-size: 7px</code> falls below the 12px legibility floor.</p>
+            </div>
+          </div>
 
-    <div class="scan-meta">
-      <p class="hint" id="scan-hint">
-        Free. No account. Public pages are read as a visitor sees them. Private ZIPs stay in your browser.
-      </p>
-      <label class="history-toggle">
-        <input type="checkbox" id="history-opt-in">
-        <span>Save recent scan summaries in this browser only</span>
-      </label>
+          <div class="xray-controls" role="tablist" aria-label="Inspect flagged defects">
+            <button type="button" class="xray-btn active" role="tab" aria-selected="true" data-inspect="0">7px label</button>
+            <button type="button" class="xray-btn" role="tab" aria-selected="false" data-inspect="1">110 badges</button>
+            <button type="button" class="xray-btn" role="tab" aria-selected="false" data-inspect="2">Repeated heading</button>
+          </div>
+        </div>
+      </aside>
     </div>
-
-    <div id="corpus-optin-wrap" class="corpus-optin" hidden>
-      <label class="history-toggle">
-        <input type="checkbox" id="corpus-optin">
-        <span>Optional: share this public GitHub repo reference and commit SHA for SlopCheck research</span>
-      </label>
-      <p class="hint">Unchecked by default. Private ZIP archives and published URLs are never collected.</p>
-    </div>
-
-    <div id="local-history" class="local-history" hidden>
-      <div class="history-head">
-        <strong>Recent browser scans</strong>
-        <button type="button" id="clear-history-btn" class="link-btn">Clear history</button>
-      </div>
-      <ul id="local-history-list"></ul>
-    </div>
-
-    <div id="multi-repo-picker" class="notice" hidden>
-      <strong>Multiple repositories detected in this ZIP archive</strong>
-      <p>SlopCheck Free assesses one repository at a time (legitimate monorepos are supported as one). Choose one repository below to inspect free, or <a href="/report/">assess the whole multi-repository system together (A$79)</a>.</p>
-      <div id="multi-repo-options" class="picker-actions"></div>
-    </div>
-
-    <div id="progress" class="progress" role="status" aria-live="polite" hidden>
-      <div class="progress-head">
-        <p class="progress-label" id="progress-label"></p>
-        <button type="button" id="cancel-scan-btn" class="btn-secondary btn-xs">Cancel scan</button>
-      </div>
-      <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress-fill"></div></div>
-    </div>
-    <div id="error" class="notice error" role="alert" hidden></div>
-    <noscript>
-      <p class="notice error">SlopCheck needs JavaScript enabled to inspect repositories and archives locally in your browser.</p>
-    </noscript>
   </section>
 
   <section id="result" class="result wrap" hidden aria-labelledby="result-heading"
@@ -300,58 +365,107 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
   </section>
 
   <section class="block wrap">
-    <div class="split-band">
-      <div>
-        <h2>What the free check finds</h2>
-        <p class="section-lede">Paste a public URL. SlopCheck reads the page and CSS and returns the three design and copy problems a visitor notices first, with the evidence and the fix.</p>
-        <p>On a recent AI-built site it found a 7px label, a page carrying 110 badge patterns, 17 gradients and 13 heavy shadows, and a heading repeated in the opening sentence.</p>
-        <p class="section-link"><a href="/sample-report/">See a full sample report</a> · <a href="/methodology/">How the checks work</a></p>
+    <div class="evidence-board">
+      <div class="board-head">
+        <div>
+          <h2>What the free check finds</h2>
+          <p class="section-lede">Concrete evidence pulled from the live page, stylesheet, and copy.</p>
+        </div>
+        <a class="volt-link" href="/sample-report/">View sample report →</a>
       </div>
-      <div>
-        <article class="finding medium">
-          <div class="finding-head">
-            <span class="sev medium">Medium</span>
-            <span class="area-tag">Design</span>
-            <h3>Important text is too small to read comfortably</h3>
-          </div>
-          <dl>
-            <div class="row"><dt>Why it matters</dt><dd>Small labels and badges strain readability, especially on mobile screens.</dd></div>
-            <div class="row"><dt>What we found</dt><dd>The stylesheet sets font-size below legible limits (font-size: 7px).</dd></div>
-            <div class="row"><dt>What to do</dt><dd>Increase small labels and metadata to at least 0.75rem (12px).</dd></div>
-          </dl>
-        </article>
+
+      <div class="discipline-grid">
+        <div class="discipline-col">
+          <svg class="discipline-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="3"></rect>
+            <path d="M3 10h18M9 10v10"></path>
+          </svg>
+          <h3>Design issues</h3>
+          <p>Tiny labels, badge overload, excessive gradients, and heavy shadows.</p>
+        </div>
+        <div class="discipline-col">
+          <svg class="discipline-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 6h16M12 6v13M8 19h8"></path>
+          </svg>
+          <h3>Copy problems</h3>
+          <p>Repeated headings, unfinished placeholders, and vague marketing claims.</p>
+        </div>
+        <div class="discipline-col">
+          <svg class="discipline-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"></path>
+          </svg>
+          <h3>Technical risks</h3>
+          <p>Missing tests, unsafe patterns, silenced checks, and dependency drift.</p>
+        </div>
+      </div>
+
+      <div class="finding-showcase">
+        <div class="finding-meta">
+          <span class="sev medium">Medium</span>
+          <span class="area-tag">Design</span>
+          <span class="rule-id">ui-undersized-text</span>
+        </div>
+        <h3>Important text is too small to read comfortably</h3>
+        <dl>
+          <div class="row"><dt>Why it matters</dt><dd>Small labels and badges strain readability, especially on mobile screens.</dd></div>
+          <div class="row"><dt>What we found</dt><dd>On a recent AI-built site, the stylesheet dropped to <code>font-size: 7px</code> alongside 110 badges, 17 gradients, and 13 heavy shadows.</dd></div>
+          <div class="row"><dt>What to do</dt><dd>Increase small labels and metadata to at least <code>0.75rem</code> (12px).</dd></div>
+        </dl>
       </div>
     </div>
   </section>
 
   <section class="block wrap">
     <div class="split-band offer-band">
-      <div>
-        <h2>Free preview. Full report when you need the source.</h2>
-        <p class="section-lede">The free check reads the public page. The A$79 report reads the source and covers engineering, design, copy and product simplicity.</p>
-        <p class="section-link"><a href="/sample-report/">See a sample report</a> · <a href="/methodology/">Methodology and limits</a></p>
+      <div class="offer-copy">
+        <h2>Free preview. Full report when you need the source</h2>
+        <p class="section-lede">The A$79 report inspects the entire repository across engineering, design, copy, and product simplicity.</p>
+        <ul class="volt-checks">
+          <li><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.4l3 3 6.6-6.8"></path></svg>Prioritised remediation backlog in Markdown</li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.4l3 3 6.6-6.8"></path></svg>File-level evidence and JSON export</li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.4l3 3 6.6-6.8"></path></svg>Delivered by email in 30 to 90 minutes</li>
+        </ul>
+        <p class="section-link"><a href="/methodology/">Methodology and limits</a> · <a href="/sample-report/">Inspect sample output</a></p>
       </div>
       <article class="offer primary">
         <div class="offer-top">
-          <h3>SlopCheck Comprehensive Assessment</h3>
+          <h3>Comprehensive Assessment</h3>
           <p class="price">A$79 <small>one-time, inc GST</small></p>
         </div>
         <ul>
           <li>One repository up to 1,500 files, or a connected system up to 2,500 files</li>
-          <li>Engineering, design, copy and product simplicity</li>
-          <li>PDF report, prioritised Markdown backlog and JSON evidence</li>
-          <li>By email in 30 to 90 minutes. Full refund if we cannot read your source.</li>
+          <li>PDF report covering all four assessment areas</li>
+          <li>Actionable ticket backlog for your team or coding agent</li>
+          <li>Full refund if we cannot read your source</li>
         </ul>
         <div class="offer-actions">
-          <a class="btn" href="/report/#purchase" data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"home-offer"}'>Get the A$79 report</a>
+          <a class="btn volt-btn" href="/report/#purchase" data-funnel="upgrade_intent" data-funnel-props='{"price":79,"currency":"AUD","tier":"fix-report","source_cta":"home-offer"}'>Get the A$79 report</a>
           <a class="btn ghost" href="/report/#precheck">Private ZIP or multi-repo</a>
         </div>
       </article>
     </div>
   </section>
 
+  <section class="block wrap volt-band-wrap">
+    <div class="volt-banner">
+      <div class="volt-banner-main">
+        <svg class="volt-banner-mark" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+          <path d="M14 2l10.4 6v12L14 26 3.6 20V8L14 2z" fill="#0f1210"></path>
+          <path d="M10.2 20.5l8.4-12.5M7.5 14.8l3.8-5.6M16.7 18.8l3.8-5.6" stroke="#d4f745" stroke-width="2" stroke-linecap="round"></path>
+        </svg>
+        <div>
+          <h2>See the output before you buy</h2>
+          <p>A 10-file sample with 6 confirmed findings, 6 items to check, and all four areas. Or run the GitHub Action on pull requests.</p>
+        </div>
+      </div>
+      <div class="volt-banner-actions">
+        <a class="btn dark-btn" href="/sample-report/">View sample report</a>
+        <a class="btn dark-ghost-btn" href="/ci/">GitHub Action</a>
+      </div>
+    </div>
+  </section>
 
-  <section id="invoice" class="block wrap narrow">
+  <section id="invoice" class="block wrap narrow invoice-block">
     <details class="invoice-details">
       <summary>Need an invoice?</summary>
       <p>Send the repository and the email address to use. We will reply with an invoice and delivery details. Nothing is charged here.</p>
@@ -362,24 +476,11 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
           <input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label>
         <label>Anything to know? (optional)
           <textarea name="note" rows="2" maxlength="2000"></textarea></label>
-        <button type="submit" class="btn">Request an invoice</button>
+        <button type="submit" class="btn volt-btn">Request an invoice</button>
       </form>
       <p id="leadStatus" role="status"></p>
       <p class="fine">Prefer email? Write to <a href="mailto:reports@axionventures.com.au">reports@axionventures.com.au</a>.</p>
     </details>
-  </section>
-
-  <section class="block wrap">
-    <div class="proof-strip">
-      <div>
-        <h2>See the output before you buy</h2>
-        <p>A 10-file sample with 6 confirmed findings, 6 items to check, and all four assessment areas. Or run the GitHub Action on pull requests.</p>
-      </div>
-      <div class="proof-actions">
-        <a class="btn ghost" href="/sample-report/">View sample report</a>
-        <a class="btn ghost" href="/ci/">GitHub Action</a>
-      </div>
-    </div>
   </section>
 
   <aside class="featured-on wrap" aria-labelledby="featured-on-label">
@@ -401,6 +502,6 @@ export function renderHomePage({ benchmarkAssessments = 0 } = {}) {
     skipTarget: "#scan-form",
     skipLabel: "Skip to the scan form",
     mainHtml,
-    scripts: ["/app.js", "/activity.js"],
+    scripts: ["/app.js", "/activity.js", "/overdrive.js"],
   });
 }
