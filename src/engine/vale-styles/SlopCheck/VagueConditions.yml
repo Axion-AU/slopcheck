@@ -1,0 +1,7 @@
+extends: existence
+message: "Vague condition '%s' hides the exact trigger or requirement; state it directly."
+level: suggestion
+ignorecase: true
+raw:
+  - '\b(?:if|where|when) (?:needed|necessary|appropriate|applicable|possible)\b'
+  - '\bas (?:needed|necessary|appropriate)\b'

@@ -166,3 +166,35 @@ test("copywriting audit flags implementation details in CTAs and checkout plumbi
     "unmatched opening parentheses must not trigger false match or quadratic backtracking"
   );
 });
+
+test("copywriting audit flags vague conditions as contextual review suggestions while preserving explicit and legal qualifications", () => {
+  const tree = {
+    paths: ["package.json", "src/pages/instructions.html"],
+    files: {
+      "package.json": JSON.stringify({ name: "invoice-ui", private: true }),
+      "src/pages/instructions.html": `<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>Instructions</title></head>
+<body><main>
+  <p>Upload the receipt if needed.</p>
+  <p>Complete the remaining fields as appropriate.</p>
+  <p>If your invoice is overdue, pay it now.</p>
+  <p>Retain records as required by law.</p>
+  <p>Attach the receipt before you submit the form.</p>
+</main></body></html>`,
+    },
+  };
+  const res = runCopywritingStructuralAudit({ tree, profile: classifyRepository(tree) });
+  const vagueHits = res.evidence.filter((e) => e.ruleId === "copy-vague-condition");
+  assert.equal(vagueHits.length, 2, "should flag only the two vague conditions");
+  for (const hit of vagueHits) {
+    assert.equal(hit.classification, CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION);
+    assert.equal(hit.severity, "low");
+    assert.equal(hit.evidence.copy.certainty, "review_first");
+    assert.match(hit.evidence.copy.mustPreserve, /legal, safety or eligibility/i);
+  }
+  assert.equal(
+    res.evidence.some((e) => /overdue|required by law|before you submit/.test(e.evidence.copy.originalWording)),
+    false,
+    "explicit conditions and legal qualifications must not be flagged"
+  );
+});

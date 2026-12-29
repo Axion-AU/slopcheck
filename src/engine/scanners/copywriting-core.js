@@ -246,6 +246,17 @@ export const PROSE_PATTERNS = [
     mustPreserve: "Keep any genuine safety, billing, or legal condition intact.",
     certainty: "replace_or_delete",
   },
+  {
+    ruleId: "copy-vague-condition",
+    re: /\b(?:if|where|when)\s+(?:needed|necessary|appropriate|applicable|possible)\b|\bas\s+(?:needed|necessary|appropriate)\b/i,
+    classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
+    severity: "low",
+    title: "Vague condition or optionality obscures whether the reader must act",
+    why: "Phrases like 'if needed' or 'where appropriate' leave the reader guessing about the condition. Treat this as a contextual signal, not an automatic failure.",
+    suggestion: "State the exact trigger, requirement or exception, or make the instruction direct (for example 'If your invoice is overdue, pay it now' or 'Attach the receipt').",
+    mustPreserve: "Keep meaningful legal, safety or eligibility qualifications explicit and intact.",
+    certainty: "review_first",
+  },
 ];
 
 const WEAK_CTA_RE = /^(?:submit|click\s+here|learn\s+more|get\s+started|read\s+more)$/i;
@@ -590,10 +601,10 @@ export function runCopywritingStructuralAudit({ tree, profile, commitSha = "defa
             seg: { ...seg, text: sentence.trim() },
             classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
             severity: "low",
-            title: `Dense ${words.length}-word sentence is hard to scan on screen`,
-            why: "Long multi-clause sentences force users to re-read instructions before acting.",
-            suggestion: "Split the sentence into two short, active sentences or a 2-3 item list.",
-            mustPreserve: "Keep every factual condition, price, or instruction intact.",
+            title: `Long ${words.length}-word sentence may be hard to scan`,
+            why: "Long multi-clause sentences can be harder to scan. Treat length as a contextual signal, not an automatic failure.",
+            suggestion: "Split the sentence into shorter active sentences or a short list where that improves clarity.",
+            mustPreserve: "Keep every factual condition, price, legal qualification or technical instruction intact.",
             certainty: "review_first",
           })
         );
