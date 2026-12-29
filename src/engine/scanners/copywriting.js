@@ -25,6 +25,7 @@ function mapValeCheckToRule(checkName) {
   if (checkName.includes("EmptyMarketingClaims")) return PROSE_PATTERNS[1];
   if (checkName.includes("AiPhrases")) return PROSE_PATTERNS[2];
   if (checkName.includes("ManufacturedContrasts")) return PROSE_PATTERNS[3];
+  if (checkName.includes("VagueConditions")) return PROSE_PATTERNS[5];
   return PROSE_PATTERNS[4];
 }
 
