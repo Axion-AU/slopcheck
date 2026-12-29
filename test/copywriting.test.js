@@ -198,3 +198,40 @@ test("copywriting audit flags vague conditions as contextual review suggestions 
     "explicit conditions and legal qualifications must not be flagged"
   );
 });
+
+test("copywriting audit flags unexplained acronyms as contextual signals while preserving expanded and common terms", () => {
+  const page = (body) => ({
+    paths: ["package.json", "src/pages/food-safety.html"],
+    files: {
+      "package.json": JSON.stringify({ name: "kitchen-ui", private: true }),
+      "src/pages/food-safety.html": `<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>Food safety</title></head>
+<body><main>${body}</main></body></html>`,
+    },
+  });
+  const unexpandedTree = page("<h2>Records</h2><p>Keep HACCP records for inspection.</p><p>Download the PDF for your file.</p>");
+  const unexpanded = runCopywritingStructuralAudit({
+    tree: unexpandedTree,
+    profile: classifyRepository(unexpandedTree),
+  });
+  const hits = unexpanded.evidence.filter((e) => e.ruleId === "copy-unexplained-acronym");
+  assert.equal(hits.length, 1, "should flag only the unexpanded uncommon acronym");
+  assert.equal(hits[0].title.includes("HACCP"), true);
+  assert.equal(hits[0].classification, CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION);
+  assert.equal(hits[0].severity, "low");
+  assert.equal(hits[0].evidence.copy.certainty, "review_first");
+  assert.match(hits[0].evidence.copy.mustPreserve, /technical, legal or brand terminology/i);
+
+  const expandedTree = page(
+    "<p>Hazard Analysis Critical Control Point (HACCP) records help kitchens demonstrate safe food handling.</p><p>Download the PDF for your file.</p><h2>FRESH BREAD</h2>"
+  );
+  const expanded = runCopywritingStructuralAudit({
+    tree: expandedTree,
+    profile: classifyRepository(expandedTree),
+  });
+  assert.equal(
+    expanded.evidence.filter((e) => e.ruleId === "copy-unexplained-acronym").length,
+    0,
+    "expanded acronyms, common terms and all-caps headings must not be flagged"
+  );
+});

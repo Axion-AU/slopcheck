@@ -259,6 +259,22 @@ export const PROSE_PATTERNS = [
   },
 ];
 
+const COMMON_ACRONYMS = new Set([
+  "ABN", "ACN", "ACT", "AI", "API", "APIs", "AUD", "CEO", "CFO", "CI", "CLI", "CMS", "CRM", "CSS", "CSV", "CTO",
+  "DNS", "FAQ", "FAQs", "FTP", "GB", "GST", "HTML", "HTTP", "HTTPS", "ID", "IDs", "IT", "JSON", "KB", "MB", "MIT", "NSW", "NT", "NZ", "OK",
+  "PDF", "PDFs", "PR", "QA", "QLD", "QR", "README", "SA", "SEO", "SHA", "SLA", "SMS", "SQL", "SSL", "TAS", "TB", "TLS", "UI", "UK", "URL",
+  "URLs", "US", "USA", "UX", "VIC", "WA", "YAML", "ZIP", "XML",
+]);
+
+function acronymExpandedOnPage(pageText, code) {
+  const escaped = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const before = new RegExp(
+    `\\b[A-Za-z][A-Za-z-]+(?:\\s+[A-Za-z][A-Za-z-]+){0,5}\\s*\\(\\s*${escaped}\\s*\\)`
+  );
+  const after = new RegExp(`\\b${escaped}\\s*\\([A-Za-z][^)]{3,}\\)`);
+  return before.test(pageText) || after.test(pageText);
+}
+
 const WEAK_CTA_RE = /^(?:submit|click\s+here|learn\s+more|get\s+started|read\s+more)$/i;
 
 const CTA_IMPL_TERM_RE = /\b(?:supports?|accepts?|powered\s+by|via\s+\w+|uses?\s+\w+|promo\s*codes?|coupons?|stripe|paypal|paddle|oauth|saml|sso|jwt|webhook|api|docker|container(?:ised|ized)?|serverless|isolated|encrypted|gdpr|soc\s*2|pci|json|markdown|async|queued|stays?\s+in\s+browser|runs?\s+in\s+browser|in[\s-]browser|zero\s+upload|no\s+upload|client[\s-]side)\b/i;
@@ -549,6 +565,38 @@ export function runCopywritingStructuralAudit({ tree, profile, commitSha = "defa
         );
       }
     }
+  }
+
+  const acronymOccurrences = new Map();
+  const pageText = contentSegs.map((seg) => seg.text).join("\n");
+  for (const seg of contentSegs) {
+    if (!/[a-z]/.test(seg.text)) continue;
+    if (TECHNICAL_DOCS_PATH_RE.test(seg.path)) continue;
+    for (const match of seg.text.matchAll(/\b[A-Z]{2,6}\b/g)) {
+      const code = match[0];
+      if (COMMON_ACRONYMS.has(code)) continue;
+      if (!acronymOccurrences.has(code)) acronymOccurrences.set(code, { seg, count: 0 });
+      acronymOccurrences.get(code).count += 1;
+    }
+  }
+  for (const [code, occurrence] of acronymOccurrences) {
+    if (acronymExpandedOnPage(pageText, code)) continue;
+    evidence.push(
+      makeCopyEvidence({
+        toolName: "copywriting-audit",
+        toolVersion: "4.0.0",
+        ruleId: "copy-unexplained-acronym",
+        commitSha,
+        seg: occurrence.seg,
+        classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION,
+        severity: "low",
+        title: `Acronym "${code}" appears without an expansion`,
+        why: "Unexplained acronyms rely on knowledge some visitors may not share. Treat this as a contextual signal: check whether the intended audience knows the term or explain it on first use.",
+        suggestion: `Spell out "${code}" on first use or link to a plain-English definition.`,
+        mustPreserve: "Keep accurate technical, legal or brand terminology and any established product names.",
+        certainty: "review_first",
+      })
+    );
   }
 
   const seenSentences = new Map();
