@@ -13,14 +13,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install pinned Impeccable engine
-        run: |
-          mkdir -p "$HOME/.impeccable/bin/0.1.46"
-          curl -fsSL -o "$HOME/.impeccable/bin/0.1.46/impeccable" \
-            https://github.com/pbakaus/impeccable/releases/download/engine-v0.1.46/impeccable-linux-x64
-          echo "a00d3aeb0bee19a4264246756f0bb9d7f2cc0ee60c9f9e9b78b3eb7c47be50e4  $HOME/.impeccable/bin/0.1.46/impeccable" | sha256sum -c -
-          chmod +x "$HOME/.impeccable/bin/0.1.46/impeccable"
-          "$HOME/.impeccable/bin/0.1.46/impeccable" --version
+      # The pretest hook provisions the pinned Impeccable 0.1.46 engine
+      # (scripts/ensure-impeccable.mjs), including in centrally-owned workflows
+      # that run plain `npm test` without an install step.
       - run: npm ci
       - run: npm run build
       - run: npm test
