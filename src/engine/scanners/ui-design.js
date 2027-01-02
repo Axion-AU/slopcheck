@@ -526,10 +526,41 @@ export function runUiDesignScanner({ tree, profile, commitSha = "default-branch"
     }
   }
   const eyebrowTextBySite = [];
+  const eyebrowSiteKeys = new Set();
+  const recordEyebrow = (path, text, index, textual) => {
+    const key = `${path}:${index}`;
+    if (eyebrowSiteKeys.has(key)) return;
+    eyebrowSiteKeys.add(key);
+    eyebrowTextBySite.push({ path, startLine: lineAt(text, index), text: textual, hasHeadingAfter: true });
+  };
+  const INLINE_LABEL_TAGS = new Set(["span", "small", "em", "mark"]);
+  const maskBlocks = (raw) => raw.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, (block) => block.replace(/[^\n]/g, " "));
+  const rangesOf = (text, tag) => {
+    const out = [];
+    const lower = text.toLowerCase();
+    const open = `<${tag}`;
+    const close = `</${tag}>`;
+    let i = 0;
+    for (;;) {
+      let s = lower.indexOf(open, i);
+      while (s >= 0 && !/[\s>]/.test(lower[s + open.length] || "")) s = lower.indexOf(open, s + 1);
+      if (s < 0) break;
+      const e = lower.indexOf(close, s + open.length);
+      if (e < 0) break;
+      out.push([s, e + close.length]);
+      i = e + close.length;
+    }
+    return out;
+  };
+  const inRanges = (idx, ranges) => ranges.some(([a, b]) => idx >= a && idx < b);
   for (const [path, rawText] of markupEntries) {
-    const text = rawText.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ");
-    const tagRe = /<([a-z][a-z0-9]*)\b(?=[^>]*(?:class|className|style)\s*=)([^>]*)>([\s\S]{0,120}?)<\/\1>/gi;
-    for (const m of text.matchAll(tagRe)) {
+    const text = maskBlocks(rawText);
+
+    // 10a. Existing class/style signature (literal names, tracked-uppercase CSS,
+    //      inline tracked-caps). Behaviour preserved; line numbers stay exact
+    //      because style/script blocks are masked with newlines, not collapsed.
+    const styleTagRe = /<([a-z][a-z0-9]*)\b(?=[^>]*(?:class|className|style)\s*=)([^>]*)>([\s\S]{0,120}?)<\/\1>/gi;
+    for (const m of text.matchAll(styleTagRe)) {
       const attrs = m[2];
       const classVal = (attrs.match(/(?:class|className)\s*=\s*["']([^"']*)["']/i) || [])[1] || "";
       const styleVal = (attrs.match(/style\s*=\s*["']([^"']*)["']/i) || [])[1] || "";
@@ -549,10 +580,35 @@ export function runUiDesignScanner({ tree, profile, commitSha = "default-branch"
       if (insideNav && (/breadcrumb/i.test(navTag) || /breadcrumb|crumbs/i.test(classVal))) continue;
       // Eyebrow = label that immediately precedes a heading. Tracked-caps labels
       // elsewhere (brand sublines, table heads, badges) are not eyebrows.
+      if (!/<h[1-3]\b/i.test(after)) continue;
       const headingSoon = after.slice(0, after.search(/<h[1-3]\b/i) + 8);
       const interveningBlocks = (headingSoon.match(/<(?:p|div|section|article|header|footer)\b/gi) || []).length;
-      if (!/<h[1-3]\b/i.test(after) || interveningBlocks > 1) continue;
-      eyebrowTextBySite.push({ path, startLine: lineAt(text, m.index), text: textual, hasHeadingAfter: true });
+      if (interveningBlocks > 1) continue;
+      recordEyebrow(path, text, m.index, textual);
+    }
+
+    // 10a-2. Structural signature: a short inline label sitting immediately before
+    //      a heading is an eyebrow even when it is sentence case or a bare
+    //      number and uses no semantic class name. Pattern-level only; never
+    //      keyed to a specific class, business, or wording.
+    const navRanges = rangesOf(text, "nav");
+    const svgRanges = rangesOf(text, "svg");
+    const linkRanges = rangesOf(text, "a");
+    const buttonRanges = rangesOf(text, "button");
+    const headingRanges = ["h1", "h2", "h3", "h4", "h5", "h6"].flatMap((h) => rangesOf(text, h));
+    const leafTagRe = /<([a-z][a-z0-9]*)\b([^>]*)>([^<]{0,120}?)<\/\1>/gi;
+    for (const m of text.matchAll(leafTagRe)) {
+      const tag = m[1].toLowerCase();
+      if (!INLINE_LABEL_TAGS.has(tag)) continue;
+      const textual = stripTags(m[3]);
+      if (!textual || textual.length > 40) continue;
+      if (textual.split(/\s+/).filter(Boolean).length > 4 || /[.!?]$/.test(textual)) continue;
+      if (inRanges(m.index, navRanges) || inRanges(m.index, svgRanges) || inRanges(m.index, linkRanges) || inRanges(m.index, buttonRanges) || inRanges(m.index, headingRanges)) continue;
+      const after = text.slice(m.index + m[0].length, m.index + m[0].length + 400);
+      // Must be directly adjacent to its heading, optionally separated only by
+      // one wrapper element (e.g. <span>01</span><div><h3>).
+      if (!/^\s*(?:<div\b[^>]*>\s*)?<h[1-3]\b/i.test(after)) continue;
+      recordEyebrow(path, text, m.index, textual);
     }
   }
   if (eyebrowTextBySite.length > 0 && !evidence.some((e) => e.ruleId === "ui-eyebrow-kicker")) {
@@ -560,7 +616,7 @@ export function runUiDesignScanner({ tree, profile, commitSha = "default-branch"
       ruleId: "ui-eyebrow-kicker", commitSha, path: eyebrowTextBySite[0].path, startLine: eyebrowTextBySite[0].startLine,
       classification: CLASSIFICATIONS.RECOMMENDED_SIMPLIFICATION, severity: "low", confidence: "high",
       title: "Decorative eyebrow or kicker labels sit above headings",
-      summary: `${eyebrowTextBySite.length} tracked/wide-spaced pre-heading label(s) found by style signature (class name independent): small uppercase labels above headings are a recognisable generated-template convention even when renamed.`,
+      summary: `${eyebrowTextBySite.length} pre-heading label(s) found by style signature or structural position (short inline label immediately before a heading, class name independent): small labels above headings are a recognisable generated-template convention even when renamed or restyled.`,
       consequence: "Pre-heading labels add clutter and rarely carry information the heading does not state; renamed classes do not change the visual pattern.",
       action: "Delete the label and let the heading speak, or fold genuinely needed words into the heading/body. Keep only true breadcrumbs or navigational indices.",
       interfacePurpose, related: eyebrowTextBySite.slice(1, 5).map((s) => ({ path: s.path, startLine: s.startLine })),

@@ -297,6 +297,56 @@
         "ui-accent-border"
       ],
       "notes": "Selected-tab edge expressed as Tailwind border classes and inline style; exemption is scoped to role=tab aria-selected=true."
+    },
+    {
+      "id": "ax216-215-queens-restaurant-bar",
+      "file": "ax216-2026-12-26/215-queens-restaurant-bar/index.html",
+      "kind": "positive-regression",
+      "expectRules": [
+        "ui-eyebrow-kicker"
+      ],
+      "expectAbsent": [],
+      "notes": "AX-216 commit 62d4ef8. Three short pre-heading labels (<span class=\"num\">01..03</span>) before h3 headings; no tracked-uppercase style and no semantic eyebrow class."
+    },
+    {
+      "id": "ax216-billys-central",
+      "file": "ax216-2026-12-26/billys-central/index.html",
+      "kind": "positive-regression",
+      "expectRules": [
+        "ui-eyebrow-kicker"
+      ],
+      "expectAbsent": [],
+      "notes": "AX-216 commit 62d4ef8. Three short pre-heading labels (<span class=\"time\">Morning/Midday/Later</span>) before h3 headings."
+    },
+    {
+      "id": "ax216-cbdway-mover",
+      "file": "ax216-2026-12-26/cbdway-mover/index.html",
+      "kind": "positive-regression",
+      "expectRules": [
+        "ui-eyebrow-kicker"
+      ],
+      "expectAbsent": [],
+      "notes": "AX-216 commit 62d4ef8. Eleven short pre-heading labels (<span class=\"n\" aria-hidden=\"true\">01..07</span>) before h3 headings."
+    },
+    {
+      "id": "ax216-lincoln-property-group",
+      "file": "ax216-2026-12-26/lincoln-property-group/index.html",
+      "kind": "negative-control",
+      "expectRules": [],
+      "expectAbsent": [
+        "ui-eyebrow-kicker"
+      ],
+      "notes": "AX-216 commit 62d4ef8. No short pre-heading label before any heading; its small labels are definition-list <dt> and spec label/value pairs, which are not eyebrows."
+    },
+    {
+      "id": "ax216-melba-mortgage-broker",
+      "file": "ax216-2026-12-26/melba-mortgage-broker/index.html",
+      "kind": "positive-regression",
+      "expectRules": [
+        "ui-eyebrow-kicker"
+      ],
+      "expectAbsent": [],
+      "notes": "AX-216 commit 62d4ef8. Three short pre-heading labels (<span class=\"num\" aria-hidden=\"true\">01..03</span>) before h3 headings."
     }
   ]
 }
