@@ -32,7 +32,7 @@ Every finding carries a class, because they are not the same kind of claim:
 
 | Rule | Pattern | Detection (pattern-level, substitution-aware) | Legitimate exceptions |
 |---|---|---|---|
-| `ui-eyebrow-kicker` | Tracked-uppercase pre-heading label | Literal classes **or** computed signature: text-transform uppercase + letter-spacing ≥0.08em (CSS class, renamed class, or inline style), short text, before a heading | Breadcrumbs, navigational indices, docs section furniture |
+| `ui-eyebrow-kicker` | Tracked-uppercase pre-heading label | Literal classes **or** computed signature: text-transform uppercase + letter-spacing ≥0.08em (CSS class, renamed class, or inline style), short text, before a heading; **or** structural signature: short inline label (`span`, `small`, `em`, `mark`; ≤40 chars, ≤4 words) directly before an `h1`-`h3` (one wrapper element allowed), regardless of case or class name | Breadcrumbs, navigational indices, docs section furniture, labels inside anchors/buttons/headings |
 | `ui-accent-border` | Decorative stripe on one edge | `border-<edge>` ≥2px solid (any edge), Tailwind `border-l-4` etc., `::before/::after` absolute thin bars, inset box-shadow stripes, SVG rect stripes | Selected-tab/focus indicators, progress, table rules, editorial blockquote rules |
 | `ui-redundant-label` | Label restates heading | Eyebrow-class element whose words ≥60% overlap the following heading | None typical |
 | `ui-hero-headline-construction` | Overlong/keyword-list hero headline; name+location repetition | >14 words or >110 chars; ≥3 comma segments that read as a service list; business name repeated >2× around hero | Long editorial headlines in journalism (contextual) |
@@ -41,8 +41,35 @@ Every finding carries a class, because they are not the same kind of claim:
 | `ui-floating-caption` | Caption card floats over hero image | Absolutely-positioned caption-class element over imagery | Photography credits in editorial layout |
 
 Impeccable upstream rules mapped in: `hero-eyebrow-chip`, `kicker-above-heading`,
-`italic-serif-display`, `side-stripe-card` → `recommended_simplification` on
-brand/marketing surfaces (observations on dashboards).
+`italic-serif-display`, `side-stripe-card`, `oversized-h1` → `recommended_simplification` on
+brand/marketing surfaces (observations on dashboards). CSS `clamp()` values in
+`font-size` declarations are resolved at the 1280x800 desktop viewport before
+`impeccable detect` runs, so the upstream `oversized-h1` rule can evaluate
+long display headlines that static HTML sizes with `clamp()`.
+
+## AX-216 regression fixtures (2026-12-26)
+
+`test/corpus/design-slop/ax216-2026-12-26/` preserves the five preview pages from
+`Axion-AU/axion-sites` commit `62d4ef8` verbatim. Before the fix all five passed
+`scripts/design-scan.mjs` with zero findings: four used short, title-case or
+numeric pre-heading labels with no tracked-uppercase signature (`.num`, `.time`,
+`.n`), and all five sized their hero `h1` with CSS `clamp()`, which Impeccable's
+static parser did not resolve. The fixtures are regression inputs for
+`ui-eyebrow-kicker`, Impeccable source/browser `oversized-h1`, and the commercial
+copy audit; Lincoln Property Group is a negative control for `ui-eyebrow-kicker`
+because it has no pre-heading label, and fails on Impeccable's `oversized-h1` and
+`shape-assembled-illustration`.
+
+`scripts/design-scan.mjs` now runs the commercial design/copy scanner set
+(`runUiDesignScanner`, `runCopywritingStructuralAudit`, `runImpeccableScanner`)
+plus Impeccable browser checks at 1280x800 and 390x844, and emits one acceptance
+verdict. Axion's acceptance policy (`src/engine/design-acceptance.js`) makes
+eyebrows (`ui-eyebrow-kicker`, `hero-eyebrow-chip`, `kicker-above-heading`,
+`numbered-section-labels`), tautological copy (`copy-redundant-heading`,
+`copy-repeated-messaging`), all Impeccable slop findings (advisory included),
+non-advisory Impeccable quality findings and every non-observation SlopCheck
+finding hard failures. See `docs/impeccable-integration-audit.md` for the full
+Impeccable catalogue coverage audit.
 
 ## Pattern substitution (adversarial requirement)
 

@@ -8,7 +8,7 @@ export const ACTION_REPO_URL = "https://github.com/Axion-AU/slopcheck-action";
 export const CONTACT_EMAIL = "hello@axionventures.com.au";
 
 const FAVICON_URI =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d5e56'/%3E%3Cpath d='M9 22l5-13 4 9 5-9' stroke='%23ffffff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E";
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f1210'/%3E%3Cpath d='M16 4l10.4 6v12L16 28 5.6 22V10L16 4z' fill='%23d4f745'/%3E%3Cpath d='M12 22l9-12M9.5 16.5l4-5.5M18.5 21l4-5.5' stroke='%230f1210' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E";
 
 export const PRIMARY_NAV = [
   { href: "/", label: "Scanner" },
@@ -64,7 +64,10 @@ function renderHeader(activeNav) {
   return `<header class="site">
   <div class="wrap site-inner">
     <a class="brand" href="/" aria-label="SlopCheck home">
-      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 24l6-16 5 11 6-11"></path></svg>
+      <svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+        <path class="mark-hex" d="M14 2l10.4 6v12L14 26 3.6 20V8L14 2z"></path>
+        <path class="mark-cut" d="M10.2 20.5l8.4-12.5M7.5 14.8l3.8-5.6M16.7 18.8l3.8-5.6"></path>
+      </svg>
       <span>SlopCheck</span>
     </a>
     <nav aria-label="Main">
@@ -72,6 +75,7 @@ function renderHeader(activeNav) {
     </nav>
     ${cta}
   </div>
+  <div class="scroll-meter" aria-hidden="true"></div>
 </header>`;
 }
 
@@ -144,6 +148,8 @@ ${robots ? `<meta name="robots" content="${esc(robots)}">\n` : ""}${canonicalPat
 <meta property="og:type" content="${esc(ogType)}">
 <meta property="og:url" content="${esc(canonicalUrl)}">
 <link rel="icon" href="${FAVICON_URI}">
+<link rel="preload" href="/fonts/bricolage-grotesque-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/commit-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 ${funnelTags}
 ${jsonLdTags}

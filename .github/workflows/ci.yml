@@ -13,6 +13,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # The pretest hook provisions the pinned Impeccable 0.1.46 engine
+      # (scripts/ensure-impeccable.mjs), including in centrally-owned workflows
+      # that run plain `npm test` without an install step.
       - run: npm ci
       - run: npm run build
       - run: npm test
