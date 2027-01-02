@@ -74,7 +74,7 @@ RUN npm install --omit=dev --no-audit --no-fund \
     && chmod -R a+rX /app
 
 # Pinned multi-arch UI & Copywriting engines:
-#   - Impeccable engine-v0.1.37 (Apache-2.0)
+#   - Impeccable engine-v0.1.46 (Apache-2.0)
 #   - Vale v3.29.0 (MIT)
 RUN set -eu; \
     arch="${TARGETARCH:-}"; \
@@ -86,7 +86,7 @@ RUN set -eu; \
       esac; \
     fi; \
     imp_arch="$( [ "$arch" = "arm64" ] && echo "arm64" || echo "x64" )"; \
-    imp_url="https://github.com/pbakaus/impeccable/releases/download/engine-v0.1.37/impeccable-linux-${imp_arch}"; \
+    imp_url="https://github.com/pbakaus/impeccable/releases/download/engine-v0.1.46/impeccable-linux-${imp_arch}"; \
     curl -fsSL "$imp_url" -o /usr/local/bin/impeccable; \
     curl -fsSL "${imp_url}.sha256" -o /tmp/impeccable.sha256; \
     echo "$(cut -d' ' -f1 /tmp/impeccable.sha256)  /usr/local/bin/impeccable" | sha256sum -c -; \
